@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "oh-my-hermes",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "app", "run", "dev", "--", "--port", "5173", "--strictPort"],
+      "port": 5173
+    },
+    {
+      "name": "omh-bridge",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["bridge/server.mjs"],
+      "port": 8787
+    }
+  ]
+}

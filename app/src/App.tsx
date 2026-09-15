@@ -1,0 +1,308 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { GameState, Lesson, LessonJob, QuestOutcome, Stage } from './game/types'
+import { bridge, type HermesStatus } from './agent/bridge'
+import { computeGrowth, STAGE_NAME } from './game/growth'
+import { buildSoul } from './game/persona'
+import { applyLessonResult, applyQuestReward, claimMilestones, newGame, type NewGameOptions } from './game/state'
+import { RACES } from './game/data/races'
+import { activeProfile, loadGame, saveGame, setActiveProfile } from './game/save'
+import { Room } from './components/Room'
+import { GrowthPanel } from './components/GrowthPanel'
+import { Connect } from './components/Connect'
+import { Butler } from './components/Butler'
+import { CurriculumBoard } from './components/CurriculumBoard'
+import { LessonRun } from './components/LessonRun'
+import { Talk } from './components/Talk'
+import { RoomEditor, Shop } from './components/ShopAndRoom'
+import { GrowthBook } from './components/GrowthBook'
+import { SettingsPanel } from './components/SettingsPanel'
+import { Village } from './components/Village'
+import { Modal } from './components/ui'
+import { Setup, StageUp, TitleScreen } from './components/Scenes'
+
+type Screen = 'title' | 'setup' | 'main'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village'
+
+export default function App() {
+  const [profile, setProfile] = useState(() => activeProfile())
+  const [game, setGame] = useState<GameState | undefined>(() => loadGame(activeProfile()))
+  const [screen, setScreen] = useState<Screen>('title')
+  const [modal, setModal] = useState<ModalId | null>(null)
+  const [status, setStatus] = useState<HermesStatus>()
+  const [connected, setConnected] = useState(false)
+  const [loginNeeded, setLoginNeeded] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [runVisible, setRunVisible] = useState(true)
+  const [stageUp, setStageUp] = useState<{ from: Stage; to: Stage }>()
+  const soulSent = useRef('')
+  const metaSent = useRef('')
+
+  useEffect(() => {
+    if (game) saveGame(game.profile, game)
+  }, [game])
+
+  const update = useCallback((fn: (g: GameState) => GameState) => setGame((g) => (g ? fn(g) : g)), [])
+  const growth = useMemo(() => (game ? computeGrowth(game, game.lastSnapshot) : undefined), [game])
+
+  // 실제 Hermes 상태 읽기 → 마일스톤 보상 (다른 주민으로 바뀐 사이 도착한 결과는 버린다)
+  const refresh = useCallback(async (target: string) => {
+    setRefreshing(true)
+    setError('')
+    try {
+      const snap = await bridge.growth(target)
+      setGame((g) => {
+        if (!g || g.profile !== target) return g
+        const withSnap = { ...g, lastSnapshot: snap }
+        const { state, reached } = claimMilestones(withSnap, computeGrowth(withSnap, snap), snap)
+        if (reached.length) setNotice(`🏅 ${reached.map((m) => m.title).join(' · ')}`)
+        return state
+      })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setRefreshing(false)
+    }
+  }, [])
+
+  const checkLogin = useCallback(async (target: string) => {
+    try {
+      const v = await bridge.village()
+      const me = v.residents.find((r) => r.profile === target)
+      setLoginNeeded(!!me && !me.loggedIn)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }, [])
+
+  const onConnected = useCallback((s: HermesStatus) => {
+    setStatus(s)
+    setConnected(true)
+  }, [])
+
+  // 연결되면(또는 주민이 바뀌면) 두뇌 로그인 확인 + 성장 기록 읽기
+  useEffect(() => {
+    if (!connected || screen !== 'main') return
+    void checkLogin(profile)
+    void refresh(profile)
+  }, [connected, screen, profile, checkLogin, refresh])
+
+  // 주민 이름·모습을 마을에 알린다
+  useEffect(() => {
+    if (!connected || !game) return
+    const meta = { name: game.name, race: game.race, look: game.look, hair: game.hair, guardianTitle: game.guardianTitle }
+    const key = `${game.profile}:${JSON.stringify(meta)}`
+    if (key === metaSent.current) return
+    metaSent.current = key
+    bridge.saveMeta(game.profile, meta).catch((e) => setError(e instanceof Error ? e.message : String(e)))
+  }, [connected, game])
+
+  // 성장 단계가 오르면 연출
+  useEffect(() => {
+    if (!game || !growth || growth.stage <= game.seenStage) return
+    setStageUp({ from: game.seenStage, to: growth.stage })
+    update((g) => ({ ...g, seenStage: growth.stage }))
+  }, [game, growth, update])
+
+  // 성장 상태를 실제 에이전트의 SOUL.md에 반영 (바뀐 경우에만)
+  useEffect(() => {
+    if (!connected || !game || !growth || !game.lastSnapshot) return
+    const soul = buildSoul(game, growth)
+    const key = `${game.profile}:${soul}`
+    if (key === soulSent.current) return
+    soulSent.current = key
+    bridge.soul(game.profile, soul).catch((e) => setError(e instanceof Error ? e.message : String(e)))
+  }, [connected, game, growth])
+
+  // 커리큘럼이 없으면 집사 상담부터
+  useEffect(() => {
+    if (connected && !loginNeeded && screen === 'main' && game && !game.curriculum && !game.butlerChat.length && !modal) setModal('butler')
+  }, [connected, loginNeeded, screen, game, modal])
+
+  const switchResident = (target: string) => {
+    setActiveProfile(target)
+    setProfile(target)
+    const g = loadGame(target)
+    setGame(g)
+    setModal(null)
+    setStageUp(undefined)
+    setLoginNeeded(false)
+    setScreen(g ? 'main' : 'setup')
+  }
+
+  const start = (o: Omit<NewGameOptions, 'profile'>) => {
+    setGame(newGame({ ...o, profile }))
+    setScreen('main')
+  }
+
+  const startLesson = async (lesson: Lesson) => {
+    if (!game) return
+    setError('')
+    try {
+      const { jobId } = await bridge.startLesson(game.profile, lesson, game.curriculum?.goal)
+      update((g) => ({ ...g, activeJobId: jobId }))
+      setRunVisible(true)
+      setModal(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const finishLesson = (job: LessonJob | null) => {
+    if (!job?.result) {
+      update((g) => ({ ...g, activeJobId: undefined }))
+      return
+    }
+    const after = job.result.after
+    update((g) => {
+      const next = applyLessonResult(g, job.lesson.id, job.result!)
+      if (!after) return next
+      const withSnap = { ...next, lastSnapshot: after }
+      const { state, reached } = claimMilestones(withSnap, computeGrowth(withSnap, after), after)
+      if (reached.length) setNotice(`🏅 ${reached.map((m) => m.title).join(' · ')}`)
+      return state
+    })
+  }
+
+  const finishQuest = useCallback(
+    (outcome: QuestOutcome) => {
+      for (const step of outcome.steps) {
+        if (step.status === 'waiting' || step.status === 'running') continue
+        const success = step.status === 'done'
+        if (step.profile === profile) update((g) => applyQuestReward(g, outcome.title, step.label, success))
+        else {
+          const other = loadGame(step.profile)
+          if (other) saveGame(step.profile, applyQuestReward(other, outcome.title, step.label, success))
+        }
+      }
+      if (outcome.status === 'done') setNotice(`🏘️ 마을 의뢰 "${outcome.title}" 완료!`)
+      void refresh(profile)
+    },
+    [profile, update, refresh],
+  )
+
+  const toast = notice && (
+    <button className="toast" onClick={() => setNotice('')}>
+      {notice}
+    </button>
+  )
+
+  if (screen === 'setup') return <Setup onStart={start} onBack={() => setScreen(game ? 'main' : 'title')} />
+  if (screen === 'title' || !game || !growth) {
+    return <TitleScreen hasSave={!!game} onNew={() => setScreen('setup')} onContinue={() => setScreen('main')} />
+  }
+
+  const mood = growth.stats.mood >= 75 ? 'happy' : growth.stats.mood < 35 ? 'upset' : 'normal'
+  const greeting = game.activeJobId
+    ? `(${game.name}이(가) 수업 폴더에서 열심히 과제 중…)`
+    : !game.curriculum
+      ? `${game.guardianTitle}, 저는 어떤 헤르메스가 되면 좋을까요? 집사님과 이야기해 주세요!`
+      : growth.stage === 0
+        ? `우우~ ${game.guardianTitle}! 헤르헤르! (수업 듣고 싶어요)`
+        : `${game.guardianTitle}! 오늘은 어떤 걸 배워 볼까요?`
+
+  return (
+    <div className="app">
+      {toast}
+      {!connected && <Connect onReady={onConnected} />}
+      {connected && loginNeeded && (
+        <Modal title="🔑 두뇌 로그인이 필요해요">
+          <p>
+            {game.name}의 전용 프로필(<code>{profile}</code>)은 아직 두뇌(모델)에 로그인하지 않았어요. 로그인은 주민마다 따로 저장돼요. 터미널에서 실행한 뒤 OpenAI Codex를 골라 주세요.
+          </p>
+          <pre className="cmd">hermes -p {profile} model</pre>
+          <footer className="modal-foot">
+            <button className="btn ghost" onClick={() => setModal('village')}>마을로</button>
+            <button className="btn primary" onClick={() => void checkLogin(profile)}>로그인했어요</button>
+          </footer>
+        </Modal>
+      )}
+      <header className="topbar frame">
+        <h1 className="logo small" onClick={() => setScreen('title')}>
+          오 나의 <span>헤르메스</span>
+        </h1>
+        <div className="topbar-info">
+          <button className="pill" onClick={() => setModal('village')} title="마을에서 다른 주민으로 바꾸기">
+            🪽 {game.name} · {RACES[game.race].name} · {STAGE_NAME[growth.stage]}
+          </button>
+          <span className="pill">{growth.job.icon} {growth.job.title}</span>
+          <span className="pill">🪙 {game.gold}C</span>
+          <span className={`pill ${connected && !loginNeeded ? 'live' : ''}`}>🧠 {loginNeeded ? '로그인 필요' : status?.agent?.model ?? '연결 전'}</span>
+          {game.activeJobId && !runVisible && (
+            <button className="pill live" onClick={() => setRunVisible(true)}>
+              📖 수업 중 (보기)
+            </button>
+          )}
+        </div>
+      </header>
+      {error && (
+        <p className="error banner" onClick={() => setError('')}>
+          {error}
+        </p>
+      )}
+
+      <main className="main-grid">
+        <section className="stage-col">
+          <div className="frame room-frame">
+            <Room game={game} stage={growth.stage} mood={mood} bounce={refreshing} />
+            <div className="dialogue">
+              <span className="name-tag">{game.name}</span>
+              <p>{greeting}</p>
+            </div>
+          </div>
+          <nav className="commands">
+            <button className="btn primary cmd" disabled={!connected || loginNeeded} onClick={() => setModal('lessons')}>📚<span>수업</span></button>
+            <button className="btn cmd" disabled={!connected} onClick={() => setModal('butler')}>🎩<span>집사 상담</span></button>
+            <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('talk')}>💬<span>대화하기</span></button>
+            <button className="btn cmd" disabled={!connected} onClick={() => setModal('village')}>🏘️<span>마을</span></button>
+            <button className="btn cmd" onClick={() => setModal('shop')}>🛍️<span>잡화점</span></button>
+            <button className="btn cmd" onClick={() => setModal('room')}>🏠<span>방 꾸미기</span></button>
+            <button className="btn cmd" onClick={() => setModal('book')}>📖<span>성장 일기</span></button>
+            <button className="btn cmd" onClick={() => setModal('settings')}>⚙️<span>설정</span></button>
+          </nav>
+        </section>
+        <GrowthPanel game={game} growth={growth} snapshot={game.lastSnapshot} refreshing={refreshing} onRefresh={() => void refresh(profile)} />
+      </main>
+
+      {modal === 'butler' && <Butler game={game} onUpdate={update} onClose={() => setModal(null)} />}
+      {modal === 'lessons' && (
+        <CurriculumBoard
+          game={game}
+          running={!!game.activeJobId}
+          onStart={(l) => void startLesson(l)}
+          onUpdate={update}
+          onButler={() => setModal('butler')}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {game.activeJobId && runVisible && <LessonRun game={game} jobId={game.activeJobId} onFinish={finishLesson} onHide={() => setRunVisible(false)} />}
+      {modal === 'talk' && <Talk game={game} growth={growth} onUpdate={update} onClose={() => setModal(null)} />}
+      {modal === 'village' && (
+        <Village
+          activeProfile={profile}
+          onSwitch={switchResident}
+          onNewResident={switchResident}
+          onQuestFinished={finishQuest}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal === 'shop' && <Shop game={game} onUpdate={update} onClose={() => setModal(null)} />}
+      {modal === 'room' && <RoomEditor game={game} onUpdate={update} onClose={() => setModal(null)} />}
+      {modal === 'book' && <GrowthBook game={game} snapshot={game.lastSnapshot} onClose={() => setModal(null)} />}
+      {modal === 'settings' && (
+        <SettingsPanel
+          status={status}
+          onReset={() => {
+            saveGame(profile, undefined)
+            setGame(undefined)
+            setModal(null)
+            setScreen('setup')
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {stageUp && <StageUp {...stageUp} name={game.name} look={game.look} race={game.race} hair={game.hair} onClose={() => setStageUp(undefined)} />}
+    </div>
+  )
+}

@@ -1,0 +1,433 @@
+#!/usr/bin/env node
+/**
+ * 오마이헤르메스 브릿지 — 웹 게임과 이 컴퓨터의 Hermes Agent를 잇는 로컬 서버.
+ *
+ *   node bridge/server.mjs            (기본 127.0.0.1:8787)
+ *
+ * 보안: 127.0.0.1에만 바인드하고, 브라우저 요청은 허용된 로컬 origin에서 온 것만 받는다.
+ * (수업은 Hermes가 승인 없이 도구를 실행하는 원샷 모드라, 아무 웹사이트나 호출하면 안 된다)
+ * 주민 프로필은 ohmyhermes / omhNN 만 허용한다 — 기본 프로필(사용자의 다른 에이전트 시스템)과 집사는 절대 대상이 아니다.
+ * 마을 시간 스케줄러도 이 프로세스 안에서 돈다 — 브릿지가 꺼져 있으면 마을도 잠든다.
+ */
+import { randomUUID } from 'node:crypto'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { basename, join } from 'node:path'
+import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
+import { diff, snapshot } from './growth.mjs'
+import { LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir } from './curriculum.mjs'
+import {
+  QUEST_ROLES,
+  RESEARCH_DEPTHS,
+  addNews,
+  createResident,
+  josa,
+  isResident,
+  news,
+  readQuestFile,
+  residentInfo,
+  residentName,
+  residentProfiles,
+  runQuest,
+  saveMeta,
+} from './village.mjs'
+import {
+  STEP_ESTIMATE,
+  cancelBoardItem,
+  claimBoardItem,
+  diaryEstimate,
+  estimateQuest,
+  getSchedule,
+  hhmm,
+  lastFired,
+  ledgerToday,
+  listBoard,
+  markFired,
+  nextWake,
+  postToBoard,
+  spend,
+  todayKey,
+  updateBoardItem,
+  updateSchedule,
+  writeDiaries,
+} from './villageTime.mjs'
+
+const PORT = Number(process.env.OMH_BRIDGE_PORT ?? 8787)
+const ALLOWED_ORIGINS = new Set(
+  (process.env.OMH_ALLOWED_ORIGINS ?? 'http://localhost:5173,http://127.0.0.1:5173').split(','),
+)
+const CHAT_SESSION_FILE = '.omh-chat-session'
+const SOUL_MARK = '<!-- oh-my-hermes:soul -->'
+
+const jobs = new Map()
+
+class HttpError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
+async function readBody(req) {
+  let raw = ''
+  for await (const chunk of req) {
+    raw += chunk
+    if (raw.length > 1_000_000) throw new HttpError(413, 'body too large')
+  }
+  return raw ? JSON.parse(raw) : {}
+}
+
+function send(res, code, data) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' })
+  res.end(JSON.stringify(data))
+}
+
+function allowed(req) {
+  const host = req.headers.host ?? ''
+  if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return false
+  const origin = req.headers.origin
+  return !origin || ALLOWED_ORIGINS.has(origin)
+}
+
+/** 요청이 가리키는 주민 프로필 (없으면 첫 주민) — 주민 목록에 없는 프로필은 거부 */
+function residentFrom(url, body) {
+  const profile = body?.profile ?? url.searchParams.get('profile') ?? AGENT_PROFILE
+  if (!isResident(profile)) throw new HttpError(400, `알 수 없는 주민이에요: ${profile}`)
+  return profile
+}
+
+const runningJob = () => [...jobs.values()].find((j) => j.status === 'running')
+const man = (n) => `${Math.round(n / 1000) / 10}만`
+
+/** Hermes 사용량 리포트 → 게임에 보여줄 요약 */
+const summarizeUsage = (u) =>
+  u
+    ? {
+        totalTokens: u.total_tokens ?? null,
+        inputTokens: u.input_tokens ?? null,
+        outputTokens: u.output_tokens ?? null,
+        cacheReadTokens: u.cache_read_tokens ?? null,
+        reasoningTokens: u.reasoning_tokens ?? null,
+        apiCalls: u.api_calls ?? null,
+        model: u.model ?? null,
+        estimatedCostUsd: u.estimated_cost_usd ?? null,
+      }
+    : null
+
+const learnedNothing = (l) => !l.newSkills.length && !l.improvedSkills.length && !l.newMemories.length && !l.newUserMemories.length
+
+async function runLesson(job) {
+  const { lesson, goal, profile } = job
+  try {
+    const cwd = lessonWorkdir(lesson, profile)
+    const docker = isDockerSandbox(profile)
+    const toolCwd = docker ? `${CONTAINER_LESSONS}/${basename(cwd)}` : cwd
+    job.sandbox = docker ? 'docker' : 'local'
+    const toolsets = LESSON_TOOLSETS[lesson.domain] ?? LESSON_TOOLSETS.planning
+    const reasoning = lessonReasoning(lesson.difficulty)
+    job.settings = { toolsets, reasoning, sandbox: job.sandbox }
+    job.before = await snapshot(profile)
+    job.phase = docker ? '격리된 수업 방에서 수업 중' : '수업 중'
+    const res = await oneshot(profile, lessonPrompt(lesson, goal, toolCwd), { cwd, toolCwd, toolsets, reasoning, timeoutMs: 20 * 60_000 })
+    job.phase = '배운 것 정리 중'
+    const after = await snapshot(profile)
+    const learned = diff(job.before, after)
+    const resultLine = res.text.split('\n').reverse().find((l) => l.includes('RESULT:')) ?? ''
+    const success = !res.failed && /RESULT:\s*성공/.test(resultLine)
+    job.result = {
+      success,
+      reason: success
+        ? null
+        : res.error ||
+          resultLine.replace(/.*RESULT:\s*/, '').trim() ||
+          (learnedNothing(learned) ? '과제를 실제로 수행하지 못했어요 (도구 사용·스킬 저장 없음). 도구를 잘 쓰는 두뇌(모델)가 필요할 수 있어요.' : '결과 보고(RESULT)가 없어요'),
+      text: res.text.slice(-4000),
+      files: existsSync(cwd) ? readdirSync(cwd) : [],
+      workdir: cwd,
+      learned,
+      usage: summarizeUsage(res.usage),
+      settings: job.settings,
+      after,
+    }
+    if (success) {
+      addNews([{ icon: '📚', profile, text: `${josa(residentName(profile), '이', '가')} 수업 "${lesson.title}" 통과했어요${learned.newSkills.length ? ` · 새 스킬 ${learned.newSkills.length}개` : ''}.` }])
+    }
+    job.status = 'done'
+  } catch (error) {
+    job.status = 'failed'
+    job.result = { success: false, reason: String(error?.message ?? error) }
+  } finally {
+    job.finishedAt = Date.now()
+    spend('lesson', job.result?.usage?.totalTokens, `${residentName(profile)} · ${lesson.title}`)
+  }
+}
+
+async function runQuestJob(job) {
+  try {
+    await runQuest(job)
+  } catch (error) {
+    job.status = 'failed'
+    job.error = String(error?.message ?? error)
+  } finally {
+    job.finishedAt = Date.now()
+    const tokens = (job.steps ?? []).reduce((sum, s) => sum + (s.usage?.totalTokens ?? 0), 0)
+    spend('quest', tokens, job.quest.title)
+    if (job.boardId) {
+      updateBoardItem(job.boardId, {
+        status: job.status === 'done' ? 'done' : 'failed',
+        finishedAt: job.finishedAt,
+        jobId: job.id,
+        tokens,
+        summary: (job.steps ?? []).map((s) => ({ profile: s.profile, label: s.label, status: s.status, files: s.files ?? [] })),
+      })
+    }
+  }
+}
+
+function startJob(job, runner) {
+  const running = runningJob()
+  if (running) throw new HttpError(409, running.type === 'quest' ? '마을 의뢰가 진행 중이에요' : '이미 수업 중이에요')
+  jobs.set(job.id, job)
+  void runner(job)
+  return { jobId: job.id }
+}
+
+/** 의뢰 요청 검증 → 의뢰 객체 */
+function buildQuest(body) {
+  const title = String(body.title ?? '').trim().slice(0, 60)
+  const request = String(body.request ?? '').trim().slice(0, 1000)
+  const steps = Array.isArray(body.steps) ? body.steps : []
+  if (!title || !request) throw new HttpError(400, '의뢰 제목과 내용을 적어 주세요')
+  if (steps.length < 1 || steps.length > 4) throw new HttpError(400, '의뢰 단계는 1~4개예요')
+  for (const s of steps) {
+    if (!isResident(s.profile)) throw new HttpError(400, `알 수 없는 주민이에요: ${s.profile}`)
+    if (!QUEST_ROLES[s.role]) throw new HttpError(400, `알 수 없는 역할이에요: ${s.role}`)
+    if (!residentInfo(s.profile).loggedIn) throw new HttpError(400, `${josa(residentName(s.profile), '은', '는')} 아직 두뇌 로그인이 안 됐어요`)
+  }
+  return {
+    id: `q${Date.now().toString(36)}`,
+    title,
+    request,
+    depth: body.depth === 'deep' ? 'deep' : 'quick',
+    steps: steps.map((s) => ({ profile: s.profile, role: s.role, instruction: String(s.instruction ?? '').slice(0, 500) })),
+  }
+}
+
+const depthNote = (quest) => (quest.steps.some((s) => QUEST_ROLES[s.role].domain === 'research') ? ` (${RESEARCH_DEPTHS[quest.depth].label})` : '')
+
+const startQuestJob = (quest, boardId) =>
+  startJob({ id: randomUUID(), type: 'quest', quest, boardId, status: 'running', phase: '준비 중', startedAt: Date.now() }, runQuestJob)
+
+// ── 마을 시간 ──
+let ticking = false
+
+async function villageTick(reason, timeLabel) {
+  if (ticking) return { result: 'skipped', reason: '이미 마을 시간이 진행 중이에요' }
+  ticking = true
+  try {
+    const schedule = getSchedule()
+    addNews([{ icon: '🌅', text: `마을 시간 (${timeLabel}${reason === 'manual' ? ', 보호자가 깨움' : ''}) — 주민들이 깨어났어요.` }])
+    if (runningJob()) {
+      addNews([{ icon: '💤', text: '다른 일이 진행 중이라 이번 마을 시간은 쉬어요.' }])
+      return { result: 'busy' }
+    }
+    const used = ledgerToday().tokens
+    const budget = schedule.dailyTokenBudget
+    const pending = listBoard().find((b) => b.status === 'pending')
+    if (pending) {
+      const estimate = estimateQuest(pending)
+      if (used + estimate > budget) {
+        addNews([{ icon: '🪫', questId: pending.id, text: `오늘 체력이 부족해서 "${pending.title}" 의뢰는 다음으로 미뤄요 (예상 ${man(estimate)} · 남은 체력 ${man(Math.max(0, budget - used))}).` }])
+        return { result: 'deferred', id: pending.id, estimate, remaining: budget - used }
+      }
+      const { jobId } = startQuestJob(pending, pending.id)
+      updateBoardItem(pending.id, { status: 'running', jobId, startedAt: Date.now() })
+      addNews([{ icon: '📜', questId: pending.id, text: `주민들이 게시판에서 "${pending.title}" 의뢰${depthNote(pending)}를 떼어 갔어요.` }])
+      return { result: 'quest', id: pending.id, jobId }
+    }
+    if (schedule.diary) {
+      const estimate = diaryEstimate()
+      if (used + estimate > budget) {
+        addNews([{ icon: '🪫', text: '오늘 체력이 부족해서 일기는 쉬어요.' }])
+        return { result: 'deferred-diary' }
+      }
+      const count = await writeDiaries(timeLabel)
+      return { result: 'diary', residents: count }
+    }
+    addNews([{ icon: '🌙', text: '게시판이 비어 있어 주민들이 다시 잠들었어요.' }])
+    return { result: 'idle' }
+  } finally {
+    ticking = false
+  }
+}
+
+setInterval(() => {
+  const schedule = getSchedule()
+  if (!schedule.enabled) return
+  const now = new Date()
+  const hm = hhmm(now)
+  const day = todayKey(now)
+  if (!schedule.wakeTimes.includes(hm) || lastFired()[hm] === day) return
+  markFired(hm, day)
+  void villageTick('scheduled', hm).catch((error) => addNews([{ icon: '⚠️', text: `마을 시간 오류: ${error?.message ?? error}` }]))
+}, 20_000)
+
+const routes = {
+  'GET /api/status': async () => status(),
+
+  'POST /api/setup': async () => ({ log: await setupProfiles(), status: await status() }),
+
+  'GET /api/growth': async ({ url }) => snapshot(residentFrom(url)),
+
+  'POST /api/chat': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    if (!body.message?.trim()) throw new HttpError(400, '메시지가 비어 있어요')
+    const sessionFile = join(profileDir(profile), 'workspace', CHAT_SESSION_FILE)
+    const resume = readText(sessionFile).trim() || undefined
+    let res = await oneshot(profile, body.message, { resume, timeoutMs: 300_000 })
+    if (res.failed && resume) res = await oneshot(profile, body.message, { timeoutMs: 300_000 }) // 세션이 사라졌으면 새로 시작
+    spend('chat', res.usage?.total_tokens, residentName(profile))
+    if (res.failed) throw new HttpError(502, res.error)
+    if (res.usage?.session_id) writeFileSync(sessionFile, res.usage.session_id)
+    return { text: res.text, usage: summarizeUsage(res.usage) }
+  },
+
+  'POST /api/butler': async ({ body }) => {
+    const res = await butlerReply(body)
+    spend('butler', res.usage?.total_tokens, '집사 상담')
+    if (res.failed) throw new HttpError(502, res.error)
+    return { text: res.text }
+  },
+
+  'POST /api/curriculum': async ({ body }) => {
+    const res = await designCurriculum(body)
+    spend('butler', res.usage?.total_tokens, '커리큘럼 설계')
+    if (res.failed) throw new HttpError(502, res.error)
+    if (!res.curriculum) return [422, { error: '집사가 커리큘럼을 정리하지 못했어요. 다시 시도해 주세요.', raw: res.text.slice(0, 2000) }]
+    return res.curriculum
+  },
+
+  'POST /api/lessons': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    const { lesson, goal } = body
+    if (!lesson?.id || !lesson?.task || !/^[\w-]+$/.test(lesson.id)) throw new HttpError(400, '수업 정보가 없어요')
+    return startJob({ id: randomUUID(), type: 'lesson', profile, lesson, goal, status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
+  },
+
+  'GET /api/jobs': async ({ url }) => {
+    const job = jobs.get(url.searchParams.get('id'))
+    if (!job) throw new HttpError(404, '기록을 찾을 수 없어요')
+    const { before: _before, ...rest } = job
+    return { ...rest, elapsedMs: (job.finishedAt ?? Date.now()) - job.startedAt }
+  },
+
+  /** 성장 상태로 만든 성격·말투를 SOUL.md에 반영 (기억·스킬은 에이전트가 스스로 쌓는다) */
+  'POST /api/soul': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    if (typeof body.content !== 'string' || body.content.length > 8000) throw new HttpError(400, 'SOUL 내용이 올바르지 않아요')
+    const file = join(profileDir(profile), 'SOUL.md')
+    const current = readText(file)
+    const base = current.includes(SOUL_MARK) ? current.slice(0, current.indexOf(SOUL_MARK)).trimEnd() : current.trimEnd()
+    writeFileSync(file, `${base}\n\n${SOUL_MARK}\n${body.content.trim()}\n`)
+    return { ok: true }
+  },
+
+  // ── 마을 ──
+  'GET /api/village': async () => ({
+    residents: residentProfiles().map(residentInfo),
+    news: news(),
+    roles: Object.fromEntries(Object.entries(QUEST_ROLES).map(([k, r]) => [k, { label: r.label, icon: r.icon }])),
+    depths: Object.fromEntries(Object.entries(RESEARCH_DEPTHS).map(([k, d]) => [k, { label: d.label, icon: d.icon, estimate: d.estimate }])),
+    running: runningJob() ? { id: runningJob().id, type: runningJob().type } : null,
+  }),
+
+  'POST /api/residents': async () => {
+    if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 새 주민을 맞이해 주세요')
+    return createResident()
+  },
+
+  'POST /api/residents/meta': async ({ url, body }) => saveMeta(residentFrom(url, body), body),
+
+  /** 지금 바로 맡기기 */
+  'POST /api/village/quests': async ({ body }) => {
+    const quest = buildQuest(body)
+    const started = startQuestJob(quest)
+    addNews([{ icon: '📜', questId: quest.id, text: `마을 게시판에 새 의뢰 "${quest.title}"${depthNote(quest)}가 붙었어요.` }])
+    return started
+  },
+
+  'GET /api/village/file': async ({ url }) => {
+    try {
+      return { text: readQuestFile(url.searchParams.get('quest') ?? '', url.searchParams.get('name') ?? '') }
+    } catch (error) {
+      throw new HttpError(404, error.message)
+    }
+  },
+
+  // ── 마을 시간 ──
+  'GET /api/village/time': async () => {
+    const today = ledgerToday()
+    return {
+      schedule: getSchedule(),
+      today: { tokens: today.tokens, runs: today.runs.slice(-20) },
+      nextWake: nextWake(),
+      board: listBoard(),
+      estimates: STEP_ESTIMATE,
+      diaryEstimate: diaryEstimate(),
+    }
+  },
+
+  'POST /api/village/time': async ({ body }) => {
+    try {
+      return { schedule: updateSchedule(body) }
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  /** 보호자가 마을을 지금 깨우기 */
+  'POST /api/village/tick': async () => villageTick('manual', hhmm()),
+
+  /** 게시판에 붙이기 — 다음 마을 시간에 주민들이 처리 */
+  'POST /api/village/board': async ({ body }) => {
+    const quest = buildQuest(body)
+    const item = postToBoard({ ...quest, estimate: estimateQuest(quest) })
+    addNews([{ icon: '📌', questId: quest.id, text: `게시판에 "${quest.title}"${depthNote(quest)} 의뢰를 붙였어요. 다음 마을 시간에 주민들이 맡아요.` }])
+    return item
+  },
+
+  'POST /api/village/board/cancel': async ({ body }) => {
+    try {
+      const item = cancelBoardItem(String(body.id ?? ''))
+      addNews([{ icon: '🗑️', questId: item.id, text: `게시판에서 "${item.title}" 의뢰를 뗐어요.` }])
+      return item
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  'POST /api/village/board/claim': async ({ body }) => {
+    const item = claimBoardItem(String(body.id ?? ''))
+    if (!item) throw new HttpError(409, '이미 보상을 받았거나 아직 끝나지 않은 의뢰예요')
+    return item
+  },
+}
+
+createServer(async (req, res) => {
+  if (!allowed(req)) return send(res, 403, { error: 'forbidden' })
+  const url = new URL(req.url, 'http://x')
+  const handler = routes[`${req.method} ${url.pathname}`]
+  if (!handler) return send(res, 404, { error: 'not found' })
+  try {
+    const body = req.method === 'POST' ? await readBody(req) : undefined
+    const out = await handler({ req, url, body })
+    Array.isArray(out) ? send(res, out[0], out[1]) : send(res, 200, out)
+  } catch (error) {
+    send(res, error instanceof HttpError ? error.code : 500, { error: String(error?.message ?? error) })
+  }
+}).listen(PORT, '127.0.0.1', () => {
+  const schedule = getSchedule()
+  console.log(
+    `오마이헤르메스 브릿지: http://127.0.0.1:${PORT}  (주민: ${residentProfiles().join(', ')} · 마을 시간 ${schedule.enabled ? schedule.wakeTimes.join('/') : '꺼짐'})`,
+  )
+})

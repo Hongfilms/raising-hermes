@@ -1,0 +1,77 @@
+/**
+ * 로컬 브릿지(bridge/server.mjs) 클라이언트.
+ * 개발 서버가 /api 를 127.0.0.1:8787 로 넘겨준다. 주민별 요청에는 Hermes 프로필 이름을 붙인다.
+ */
+import type {
+  BoardItem,
+  ChatMessage,
+  Curriculum,
+  Goal,
+  Lesson,
+  LessonJob,
+  QuestJob,
+  QuestStep,
+  ResearchDepth,
+  ResidentInfo,
+  ResidentMeta,
+  Snapshot,
+  VillageInfo,
+  VillageSchedule,
+  VillageTime,
+} from '../game/types'
+
+export interface HermesStatus {
+  installed: boolean
+  version?: string
+  agent?: { profile: string; exists: boolean; model: string | null }
+  butler?: { profile: string; exists: boolean; model: string | null }
+}
+
+async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`/api/${path}`, {
+      method: init?.method ?? (init?.body ? 'POST' : 'GET'),
+      headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+      body: init?.body ? JSON.stringify(init.body) : undefined,
+    })
+  } catch {
+    throw new Error('브릿지에 연결할 수 없어요. 터미널에서 `node bridge/server.mjs`가 실행 중인지 확인해 주세요.')
+  }
+  const text = await res.text()
+  if (!text.startsWith('{')) throw new Error('브릿지가 꺼져 있어요. `node bridge/server.mjs`를 실행해 주세요.')
+  const data = JSON.parse(text)
+  if (!res.ok) throw new Error(data.error ?? `오류 ${res.status}`)
+  return data as T
+}
+
+const q = (profile: string) => `profile=${encodeURIComponent(profile)}`
+
+export const bridge = {
+  status: () => call<HermesStatus>('status'),
+  setup: () => call<{ log: string[]; status: HermesStatus }>('setup', { method: 'POST', body: {} }),
+  growth: (profile: string) => call<Snapshot>(`growth?${q(profile)}`),
+  chat: (profile: string, message: string) => call<{ text: string }>('chat', { body: { profile, message } }),
+  butler: (messages: ChatMessage[], guardianTitle: string, agentName: string) =>
+    call<{ text: string }>('butler', { body: { messages, guardianTitle, agentName } }),
+  curriculum: (messages: ChatMessage[], guardianTitle: string, agentName: string, existing: Lesson[] = [], count = 6) =>
+    call<Curriculum>('curriculum', { body: { messages, guardianTitle, agentName, existing, count } }),
+  startLesson: (profile: string, lesson: Lesson, goal: Goal | undefined) => call<{ jobId: string }>('lessons', { body: { profile, lesson, goal } }),
+  job: (id: string) => call<LessonJob>(`jobs?id=${encodeURIComponent(id)}`),
+  soul: (profile: string, content: string) => call<{ ok: true }>('soul', { body: { profile, content } }),
+
+  village: () => call<VillageInfo>('village'),
+  createResident: () => call<ResidentInfo>('residents', { method: 'POST', body: {} }),
+  saveMeta: (profile: string, meta: ResidentMeta) => call<ResidentMeta>('residents/meta', { body: { profile, ...meta } }),
+  startQuest: (title: string, request: string, steps: QuestStep[], depth: ResearchDepth) =>
+    call<{ jobId: string }>('village/quests', { body: { title, request, steps, depth } }),
+  questJob: (id: string) => call<QuestJob>(`jobs?id=${encodeURIComponent(id)}`),
+  villageTime: () => call<VillageTime>('village/time'),
+  saveVillageTime: (patch: Partial<VillageSchedule>) => call<{ schedule: VillageSchedule }>('village/time', { body: patch }),
+  tick: () => call<{ result: string }>('village/tick', { method: 'POST', body: {} }),
+  postBoard: (title: string, request: string, steps: QuestStep[], depth: ResearchDepth) =>
+    call<BoardItem>('village/board', { body: { title, request, steps, depth } }),
+  cancelBoard: (id: string) => call<BoardItem>('village/board/cancel', { body: { id } }),
+  claimBoard: (id: string) => call<BoardItem>('village/board/claim', { body: { id } }),
+  questFile: (quest: string, name: string) => call<{ text: string }>(`village/file?quest=${encodeURIComponent(quest)}&name=${encodeURIComponent(name)}`),
+}

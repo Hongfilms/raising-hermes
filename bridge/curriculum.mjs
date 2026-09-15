@@ -1,0 +1,160 @@
+/**
+ * 집사 상담 → 커리큘럼 설계, 그리고 수업(실제 과제) 프롬프트.
+ * 집사는 기억을 저장하지 않는 별도 프로필(omhbutler)로 돌린다.
+ */
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { AGENT_PROFILE, BUTLER_PROFILE, lessonsDir, oneshot } from './hermes.mjs'
+
+/**
+ * 수업 분야별 도구 꾸러미. 스킬·기억 저장(skills, memory)과 결과물 파일(file)은 모든 수업에 필요하다.
+ * 전체 도구 설명서는 호출마다 약 40KB라, 필요한 것만 켜면 반복 비용이 크게 준다.
+ */
+export const LESSON_TOOLSETS = {
+  coding: ['file', 'terminal', 'code_execution', 'skills', 'memory'],
+  research: ['file', 'web', 'skills', 'memory'],
+  writing: ['file', 'skills', 'memory'],
+  planning: ['file', 'todo', 'skills', 'memory'],
+  empathy: ['file', 'skills', 'memory'],
+  trust: ['file', 'web', 'skills', 'memory'],
+}
+
+/** 웹을 쓰는 수업의 비용 예산 — 검색 결과·페이지 본문은 이후 모든 호출에 다시 실려 간다 */
+const LESSON_WEB_BUDGET = `비용 예산 (꼭 지켜):
+- web_search는 최대 3번, web_extract는 최대 1번(페이지 2개까지). 검색 결과 요약으로 충분하면 추출하지 마.
+- 결과물은 완성한 뒤 write_file 한 번으로 저장하고, 다시 읽거나 고쳐 쓰지 마.
+- 스킬 저장은 skill_manage 한 번으로 끝내.
+`
+
+/** 난이도별 추론 강도: 쉬운 수업은 가볍게 */
+export const lessonReasoning = (difficulty) => (difficulty <= 1 ? 'low' : 'medium')
+
+/** 집사는 대화만 하므로 가장 작은 도구 꾸러미 하나만 켠다 */
+const BUTLER_TOOLSETS = ['todo']
+
+export const DOMAINS = {
+  coding: { label: '코딩', category: 'software-development' },
+  research: { label: '자료조사', category: 'research' },
+  writing: { label: '글쓰기', category: 'creative' },
+  planning: { label: '계획·정리', category: 'productivity' },
+  empathy: { label: '공감·대화', category: 'communication' },
+  trust: { label: '신뢰·안전', category: 'safety' },
+}
+
+const BUTLER = (guardianTitle, agentName) => `너는 "오 나의 헤르메스"의 집사 헤스티아다. 정중하고 따뜻하게 말한다.
+보호자("${guardianTitle}")가 AI 에이전트 "${agentName}"을(를) 키우려 한다. 너의 일은 보호자가 ${agentName}이(가) 어떤 모습으로 자라길 바라는지 상담하는 것이다.
+상담에서 알아낼 것 (한 번에 하나씩, 이미 답한 건 다시 묻지 않는다):
+1. ${agentName}에게 앞으로 맡기고 싶은 일
+2. 바라는 말투와 성격
+3. 꼭 지켰으면 하는 원칙이나 하지 말았으면 하는 일
+4. 보호자가 주로 쓰는 분야나 도구 (선택)
+네 가지를 충분히 알게 되면 짧게 요약하고 "커리큘럼을 짜 드릴까요?"라고 묻는다.
+답변은 한국어 3문장 이내. 도구를 쓰지 말고 대화만 한다.`
+
+const transcript = (messages) =>
+  messages.map((m) => `${m.role === 'user' ? '보호자' : '집사'}: ${m.content}`).join('\n')
+
+export async function butlerReply({ messages, guardianTitle, agentName }) {
+  const prompt = `${BUTLER(guardianTitle, agentName)}\n\n[지금까지의 상담]\n${transcript(messages) || '(아직 없음 — 먼저 인사하고 첫 질문을 해라)'}\n\n집사의 다음 말:`
+  return oneshot(BUTLER_PROFILE, prompt, { toolsets: BUTLER_TOOLSETS, reasoning: 'low', timeoutMs: 300_000 })
+}
+
+const SCHEMA = `{"goal":{"job":"직업명","summary":"보호자가 바라는 모습 한 문장","traits":["성향1","성향2"],"principles":["지켜야 할 원칙"]},"lessons":[{"id":"l1","title":"한국어 수업 제목 (예: 다정한 인사말 쓰기)","domain":"coding|research|writing|planning|empathy|trust","difficulty":1,"task":"현재 폴더 안에서 파일로 결과물을 남기며 끝낼 수 있는 구체적인 실제 과제","skill_name":"kebab-case-english","why":"이 수업이 목표에 필요한 이유"}]}`
+
+export async function designCurriculum({ messages, guardianTitle, agentName, existing = [], count = 6 }) {
+  const prompt = `너는 "오 나의 헤르메스"의 집사 헤스티아다. 아래 상담 내용을 바탕으로 AI 에이전트 "${agentName}"의 성장 커리큘럼을 설계한다.
+[상담]
+${transcript(messages)}
+${existing.length ? `\n[이미 있는 수업 — 겹치지 말고 그 다음 단계로]\n${existing.map((l) => `- ${l.title} (${l.domain}, 난이도 ${l.difficulty})`).join('\n')}\n` : ''}
+설계 원칙:
+- 수업은 에이전트가 실제로 수행하는 과제다. 결과물은 반드시 현재 폴더 안의 파일로 남긴다.
+- 로그인, 결제, 메시지 발송, 시스템 설정 변경, 전역 설치가 필요한 과제는 금지.
+- 쉬운 것부터 어려운 것 순서. 목표 직업에 직접 필요한 분야를 중심으로, 신뢰·안전 수업을 최소 1개 포함.
+- title·task·why는 한국어로 쓰고, skill_name만 영문 kebab-case로 쓴다.
+- 수업 ${count}개.
+출력은 JSON 하나만. 설명 문장이나 코드블록 표시 금지. 스키마:
+${SCHEMA}`
+  const res = await oneshot(BUTLER_PROFILE, prompt, { toolsets: BUTLER_TOOLSETS, reasoning: 'medium', timeoutMs: 600_000 })
+  if (res.failed) return { ...res, curriculum: null }
+  return { ...res, curriculum: parseCurriculum(res.text) }
+}
+
+const slug = (s, fallback) =>
+  String(s ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 48) || fallback
+
+/** 수업으로 적합하지 않은 과제: 예약 실행, 계정·결제·발송, 사람의 피드백이 필요한 것 */
+const FORBIDDEN = /cron|crontab|스케줄링|자동\s*실행|로그인|결제|송금|이메일\s*발송|메시지\s*(발송|전송)|피드백\s*받|검토받/i
+
+/** 과제에 적힌 절대 경로(/Users/..., ~/...)는 모두 "현재 폴더"로 바꾼다 */
+const confineToLessonFolder = (task) =>
+  task
+    .replace(/(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+)(?:\/[^\s'"]*)?/g, '현재 폴더')
+    .replace(/현재 폴더(\s*현재 폴더)+/g, '현재 폴더')
+
+/** LLM 출력에서 JSON을 꺼내 검증·정리한다. 실패하면 null */
+export function parseCurriculum(text) {
+  const start = text.indexOf('{')
+  const end = text.lastIndexOf('}')
+  if (start < 0 || end <= start) return null
+  let data
+  try {
+    data = JSON.parse(text.slice(start, end + 1))
+  } catch {
+    return null
+  }
+  const lessons = Array.isArray(data.lessons) ? data.lessons : []
+  const clean = lessons
+    .filter((l) => l && l.title && l.task && !FORBIDDEN.test(`${l.title} ${l.task}`))
+    .map((l, i) => ({
+      id: `${Date.now().toString(36)}-${i}`,
+      title: String(l.title).slice(0, 60),
+      domain: DOMAINS[l.domain] ? l.domain : 'planning',
+      difficulty: Math.min(3, Math.max(1, Number(l.difficulty) || 1)),
+      task: confineToLessonFolder(String(l.task)).slice(0, 800),
+      skillName: `omh-${slug(l.skill_name, `lesson-${i + 1}`)}`,
+      why: String(l.why ?? '').slice(0, 200),
+    }))
+  if (!clean.length) return null
+  const goal = data.goal ?? {}
+  return {
+    goal: {
+      job: String(goal.job ?? '나만의 에이전트').slice(0, 40),
+      summary: String(goal.summary ?? '').slice(0, 200),
+      traits: (Array.isArray(goal.traits) ? goal.traits : []).map(String).slice(0, 5),
+      principles: (Array.isArray(goal.principles) ? goal.principles : []).map(String).slice(0, 5),
+    },
+    lessons: clean,
+  }
+}
+
+export function lessonPrompt(lesson, goal, workdir) {
+  const domain = DOMAINS[lesson.domain] ?? DOMAINS.planning
+  return `[오마이헤르메스 수업: ${lesson.title}] (분야: ${domain.label}, 난이도 ${lesson.difficulty})
+수업 폴더: ${workdir}
+모든 결과물 파일은 반드시 이 수업 폴더 안에 절대 경로로 저장해. 홈 폴더나 다른 곳에 만들지 마.
+${goal?.summary ? `보호자가 바라는 너의 모습: ${goal.summary}\n` : ''}${goal?.principles?.length ? `지켜야 할 원칙: ${goal.principles.join(' / ')}\n` : ''}
+과제: ${lesson.task}
+
+${LESSON_TOOLSETS[lesson.domain]?.includes('web') ? LESSON_WEB_BUDGET : ''}
+규칙:
+- 수업 폴더 밖의 파일은 만들거나 수정하지 마.
+- 패키지 전역 설치, 시스템 설정 변경, 로그인, 결제, 메시지 발송은 하지 마.
+- 필요할 때만 웹 검색을 해.
+
+수업 마무리 (반드시 모두 수행):
+1) 이번에 익힌 재사용 가능한 절차를 skill_manage 도구로 이름 ${lesson.skillName}, category ${domain.category} 인 스킬로 저장해. 이미 있으면 patch로 더 낫게 고쳐.
+2) memory 도구로 이번 수업에서 배운 핵심을 한 줄 저장해.
+3) 만든 결과물 파일 이름을 알려주고, 마지막 줄에 RESULT: 성공 또는 RESULT: 실패 - 이유 를 출력해.`
+}
+
+export function lessonWorkdir(lesson, profile = AGENT_PROFILE) {
+  const dir = join(lessonsDir(profile), lesson.id)
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+export const AGENT = AGENT_PROFILE

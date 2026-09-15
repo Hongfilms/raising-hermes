@@ -1,0 +1,42 @@
+import type { HermesStatus } from '../agent/bridge'
+import { Modal } from './ui'
+
+export function SettingsPanel({ status, onReset, onClose }: { status?: HermesStatus; onReset: () => void; onClose: () => void }) {
+  const agent = status?.agent?.profile ?? 'ohmyhermes'
+  return (
+    <Modal title="⚙️ 설정" onClose={onClose}>
+      <section className="book-section">
+        <h3>연결된 헤르메스</h3>
+        <ul className="notes">
+          <li>Hermes Agent {status?.version ?? '확인 전'}</li>
+          <li>
+            자라는 에이전트: <code>{agent}</code> · 두뇌(모델) <strong>{status?.agent?.model ?? '?'}</strong>
+          </li>
+          <li>
+            집사: <code>{status?.butler?.profile ?? 'omhbutler'}</code> · <strong>{status?.butler?.model ?? '?'}</strong>
+          </li>
+        </ul>
+        <p className="hint">기본 헤르메스 프로필(다른 에이전트 시스템)은 건드리지 않아요.</p>
+      </section>
+
+      <section className="book-section">
+        <h3>두뇌(모델) 바꾸기</h3>
+        <p>수업에서 실제로 스킬·기억을 만들려면 도구를 제대로 쓰는 모델이 필요해요. 터미널에서 전용 프로필의 모델만 바꿀 수 있어요 (ChatGPT 로그인 등 선택 가능).</p>
+        <pre className="cmd">hermes -p {agent} model</pre>
+      </section>
+
+      <section className="book-section danger">
+        <h3>처음부터 다시</h3>
+        <p className="hint">게임 기록(방·커리큘럼·대화 화면)만 지워요. 헤르메스가 실제로 배운 스킬·기억은 전용 프로필에 그대로 남아요.</p>
+        <button
+          className="btn ghost"
+          onClick={() => {
+            if (window.confirm('게임 기록을 지우고 처음부터 시작할까요?')) onReset()
+          }}
+        >
+          새로 시작하기
+        </button>
+      </section>
+    </Modal>
+  )
+}

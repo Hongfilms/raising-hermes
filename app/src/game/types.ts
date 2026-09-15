@@ -1,0 +1,279 @@
+export const SKILL_STATS = ['reasoning', 'coding', 'writing', 'knowledge', 'empathy', 'trust'] as const
+export type SkillStat = (typeof SKILL_STATS)[number]
+export type StatKey = SkillStat | 'bond' | 'mood'
+export type Stats = Record<StatKey, number>
+
+export type RaceId = 'human' | 'demon' | 'spirit' | 'automata'
+export type Look = 'boy' | 'girl'
+/** 0 아기 · 1 꼬마 · 2 사춘기 · 3 청년 */
+export type Stage = 0 | 1 | 2 | 3
+
+export interface Race {
+  id: RaceId
+  name: string
+  tagline: string
+  flavor: string
+}
+
+/** 수업 분야 — 집사가 짜는 커리큘럼과 에이전트 스킬 카테고리를 잇는다 */
+export type Domain = 'coding' | 'research' | 'writing' | 'planning' | 'empathy' | 'trust'
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+// ── 브릿지가 주는 실제 에이전트 상태 ──
+export interface SkillInfo {
+  name: string
+  description: string
+  category: string
+  origin: string
+  use: number
+  view: number
+  patch: number
+  updatedAt: number
+}
+
+export interface Snapshot {
+  at: number
+  profile: string
+  skills: SkillInfo[]
+  learnedSkills: SkillInfo[]
+  memory: string[]
+  userMemory: string[]
+  sessions: { total: number; messages: number }
+  journey: Record<string, unknown> | null
+}
+
+export interface Learned {
+  newSkills: SkillInfo[]
+  improvedSkills: SkillInfo[]
+  newMemories: string[]
+  newUserMemories: string[]
+}
+
+// ── 커리큘럼 ──
+export interface Goal {
+  job: string
+  summary: string
+  traits: string[]
+  principles: string[]
+}
+
+export interface Lesson {
+  id: string
+  title: string
+  domain: Domain
+  difficulty: number
+  task: string
+  skillName: string
+  why: string
+  source?: 'butler' | 'library'
+  status?: 'todo' | 'done' | 'failed'
+  attempts?: number
+  result?: LessonResult
+}
+
+export interface Curriculum {
+  goal: Goal
+  lessons: Lesson[]
+}
+
+/** 수업 한 번의 실제 사용량 (Hermes 사용량 리포트 요약) */
+export interface LessonUsage {
+  totalTokens: number | null
+  inputTokens: number | null
+  outputTokens: number | null
+  cacheReadTokens: number | null
+  reasoningTokens: number | null
+  apiCalls: number | null
+  model: string | null
+  estimatedCostUsd: number | null
+}
+
+export interface LessonSettings {
+  toolsets: string[]
+  reasoning: string
+  sandbox: 'docker' | 'local'
+}
+
+export interface LessonResult {
+  success: boolean
+  reason: string | null
+  text?: string
+  files?: string[]
+  workdir?: string
+  learned?: Learned
+  usage?: LessonUsage | null
+  settings?: LessonSettings
+  finishedAt?: number
+}
+
+export interface LessonJob {
+  id: string
+  lesson: Lesson
+  status: 'running' | 'done' | 'failed'
+  phase: string
+  startedAt: number
+  finishedAt?: number
+  elapsedMs: number
+  result?: LessonResult & { after?: Snapshot }
+}
+
+// ── 방 꾸미기 ──
+export type FurnitureSpot = 'wall' | 'shelf' | 'desk' | 'bed' | 'floorL' | 'floorR'
+
+export interface Furniture {
+  id: string
+  name: string
+  icon: string
+  spot: FurnitureSpot
+  price: number
+  desc: string
+  shopHidden?: boolean
+}
+
+export interface Wallpaper {
+  id: string
+  name: string
+  price: number
+  wall: string
+  floor: string
+}
+
+export interface LogEntry {
+  at: number
+  text: string
+}
+
+// ── 마을 ──
+export interface ResidentMeta {
+  name: string
+  race: RaceId
+  look: Look
+  hair: string
+  guardianTitle: string
+}
+
+export interface ResidentInfo {
+  profile: string
+  model: string | null
+  provider: string | null
+  loggedIn: boolean
+  meta: Partial<ResidentMeta>
+}
+
+export interface NewsEntry {
+  at: number
+  icon: string
+  text: string
+  profile?: string
+  questId?: string
+}
+
+export type QuestRole = 'research' | 'writing' | 'planning'
+
+export interface QuestStep {
+  profile: string
+  role: QuestRole
+  instruction?: string
+}
+
+export interface QuestStepView extends QuestStep {
+  name: string
+  label: string
+  status: 'waiting' | 'running' | 'done' | 'failed'
+  files?: string[]
+  learned?: Learned
+  usage?: { totalTokens: number | null; apiCalls: number | null } | null
+  reason?: string | null
+  text?: string
+}
+
+export type ResearchDepth = 'quick' | 'deep'
+
+export interface VillageSchedule {
+  enabled: boolean
+  wakeTimes: string[]
+  dailyTokenBudget: number
+  diary: boolean
+}
+
+export interface BoardItem {
+  id: string
+  title: string
+  request: string
+  depth: ResearchDepth
+  steps: QuestStep[]
+  status: 'pending' | 'running' | 'done' | 'failed'
+  postedAt: number
+  finishedAt?: number
+  rewarded: boolean
+  estimate?: number
+  tokens?: number
+  jobId?: string
+  summary?: { profile: string; label: string; status: QuestStepView['status']; files?: string[] }[]
+}
+
+export interface VillageTime {
+  schedule: VillageSchedule
+  today: { tokens: number; runs: { at: number; kind: string; tokens: number; label: string }[] }
+  nextWake: { day: 'today' | 'tomorrow'; time: string } | null
+  board: BoardItem[]
+  estimates: { research: Record<ResearchDepth, number>; other: number }
+  diaryEstimate: number
+}
+
+/** 끝난 의뢰의 보상 계산에 필요한 것 */
+export interface QuestOutcome {
+  title: string
+  status: 'done' | 'failed'
+  steps: { profile: string; label: string; status: QuestStepView['status'] }[]
+}
+
+export interface QuestJob {
+  id: string
+  type: 'quest'
+  boardId?: string
+  quest: { id: string; title: string; request: string; depth?: ResearchDepth; steps: QuestStep[] }
+  status: 'running' | 'done' | 'failed'
+  phase: string
+  steps?: QuestStepView[]
+  error?: string
+  elapsedMs: number
+}
+
+export interface VillageInfo {
+  residents: ResidentInfo[]
+  news: NewsEntry[]
+  roles: Record<QuestRole, { label: string; icon: string }>
+  depths: Record<ResearchDepth, { label: string; icon: string; estimate: string }>
+  running: { id: string; type: 'lesson' | 'quest' } | null
+}
+
+/** 브라우저에 저장하는 게임 쪽 상태 (학습 자체는 Hermes 프로필에 있다) — 주민(프로필)마다 하나 */
+export interface GameState {
+  version: 2
+  profile: string
+  name: string
+  guardianTitle: string
+  race: RaceId
+  look: Look
+  hair: string
+  gold: number
+  inventory: string[]
+  placed: Partial<Record<FurnitureSpot, string>>
+  wallpaper: string
+  ownedWallpapers: string[]
+  butlerChat: ChatMessage[]
+  curriculum?: Curriculum
+  chat: ChatMessage[]
+  lastSnapshot?: Snapshot
+  seenStage: Stage
+  lessonsDone: number
+  lessonsFailed: number
+  activeJobId?: string
+  trophies: string[]
+  log: LogEntry[]
+}
