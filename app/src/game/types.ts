@@ -21,6 +21,8 @@ export type Domain = 'coding' | 'research' | 'writing' | 'planning' | 'empathy' 
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
+  /** 이 답을 하며 그린 그림 (작품실 id) */
+  images?: string[]
 }
 
 // ── 브릿지가 주는 실제 에이전트 상태 ──

@@ -33,6 +33,21 @@ export interface FileEntry {
 export const lessonImageUrl = (profile: string, lessonId: string, name: string) =>
   `/api/lessons/image?profile=${encodeURIComponent(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`
 
+/** 작품실의 그림 한 점 */
+export interface GalleryItem {
+  id: string
+  name: string
+  source: 'lesson' | 'chat' | 'workspace'
+  lessonId: string | null
+  size: number
+  at: number
+  featured: boolean
+  featuredAt: number | null
+  title: string
+}
+
+export const galleryImageUrl = (profile: string, id: string) => `/api/gallery/image?profile=${encodeURIComponent(profile)}&id=${encodeURIComponent(id)}`
+
 export interface HermesStatus {
   installed: boolean
   version?: string
@@ -64,7 +79,7 @@ export const bridge = {
   status: () => call<HermesStatus>('status'),
   setup: () => call<{ log: string[]; status: HermesStatus }>('setup', { method: 'POST', body: {} }),
   growth: (profile: string) => call<Snapshot>(`growth?${q(profile)}`),
-  chat: (profile: string, message: string) => call<{ text: string }>('chat', { body: { profile, message } }),
+  chat: (profile: string, message: string) => call<{ text: string; images?: string[] }>('chat', { body: { profile, message } }),
   butler: (messages: ChatMessage[], guardianTitle: string, agentName: string) =>
     call<{ text: string }>('butler', { body: { messages, guardianTitle, agentName } }),
   curriculum: (messages: ChatMessage[], guardianTitle: string, agentName: string, existing: Lesson[] = [], count = 6) =>
@@ -82,6 +97,9 @@ export const bridge = {
   lessonFile: (profile: string, lessonId: string, name: string) =>
     call<{ name: string; text: string }>(`lessons/file?${q(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`),
   revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
+  gallery: (profile: string) => call<{ items: GalleryItem[] }>(`gallery?${q(profile)}`),
+  featureArtwork: (profile: string, id: string, featured: boolean, title = '') => call<{ ok: boolean }>('gallery/feature', { body: { profile, id, featured, title } }),
+  revealArtwork: (profile: string, id: string) => call<{ ok: boolean }>('gallery/reveal', { body: { profile, id } }),
   setImageTool: (profile: string, enable: boolean) => call<ResidentInfo>('residents/image', { body: { profile, enable } }),
   revealQuest: (questId: string) => call<{ ok: boolean }>('village/reveal', { body: { quest: questId } }),
   soul: (profile: string, content: string) => call<{ ok: true }>('soul', { body: { profile, content } }),

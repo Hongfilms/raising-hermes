@@ -14,7 +14,17 @@ const SPOT_POS: Record<FurnitureSpot, { left: string; top: string; size: string 
 
 type Mood = 'happy' | 'normal' | 'tired' | 'upset'
 
-export function Room({ game, stage, mood, bounce }: { game: GameState; stage: Stage; mood: Mood; bounce?: boolean }) {
+interface Props {
+  game: GameState
+  stage: Stage
+  mood: Mood
+  bounce?: boolean
+  /** 작품실에서 가장 최근에 전시한 그림 — 벽에 액자로 건다 */
+  artwork?: { url: string; title: string }
+  onArtwork?: () => void
+}
+
+export function Room({ game, stage, mood, bounce, artwork, onArtwork }: Props) {
   const wp = wallpaperById(game.wallpaper)
   const bg = art(`room/${wp.id}.png`)
 
@@ -31,6 +41,11 @@ export function Room({ game, stage, mood, bounce }: { game: GameState; stage: St
           </span>
         )
       })}
+      {artwork && (
+        <button className="wall-art" onClick={onArtwork} title={`${artwork.title} · 작품실 열기`}>
+          <img src={artwork.url} alt={artwork.title} />
+        </button>
+      )}
       <div className={`room-hero ${bounce ? 'hop' : ''}`}>
         <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={stage} mood={mood} size={200} className="idle" />
       </div>

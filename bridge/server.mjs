@@ -148,6 +148,66 @@ function reveal(dir) {
   spawn('open', [dir], { detached: true, stdio: 'ignore' }).unref()
   return { ok: true }
 }
+// ── 작품실: 주민이 그린 그림 모아 보기 (수업 결과물 · 대화 중에 그린 그림) ──
+const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' }
+const GALLERY_FILE = join(VILLAGE_DIR, 'gallery.json')
+const imageCacheDir = (profile) => join(profileDir(profile), 'cache', 'images')
+
+/** base 폴더 안의 그림만 내보낸다 (SVG는 브라우저가 스크립트를 못 돌리게 응답 헤더로 막는다) */
+function serveImage(full, base) {
+  const type = IMAGE_TYPES[extname(full).toLowerCase()]
+  if (!full.startsWith(base + sep) || !type || !existsSync(full) || !statSync(full).isFile()) throw new HttpError(404, '그림을 찾을 수 없어요')
+  if (statSync(full).size > 15_000_000) throw new HttpError(413, '그림 파일이 너무 커요')
+  return { __raw: { type, buffer: readFileSync(full) } }
+}
+
+function readGallery() {
+  try {
+    return JSON.parse(readFileSync(GALLERY_FILE, 'utf8'))
+  } catch {
+    return {}
+  }
+}
+
+/** 작품 id — "lessons/<수업 폴더>/<파일>" 또는 "cache/<파일>" → 실제 경로 */
+function artworkPath(profile, id) {
+  const m = /^(lessons|cache)\/(.+)$/.exec(String(id ?? ''))
+  if (!m) throw new HttpError(400, '작품 정보가 올바르지 않아요')
+  const base = m[1] === 'cache' ? imageCacheDir(profile) : lessonsDir(profile)
+  const full = resolve(base, m[2])
+  if (!full.startsWith(base + sep) || !IMAGE_TYPES[extname(full).toLowerCase()] || !existsSync(full)) throw new HttpError(404, '그림을 찾을 수 없어요')
+  return { base, full }
+}
+
+/** 수업 폴더의 그림 + 그림 도구 캐시의 그림(수업 폴더로 복사된 것은 한 번만) */
+function galleryItems(profile) {
+  const items = []
+  const seen = new Set()
+  const lessons = lessonsDir(profile)
+  for (const f of listFiles(lessons, 4)) {
+    if (!f.image) continue
+    const parts = f.name.split('/')
+    items.push({
+      id: `lessons/${f.name}`,
+      name: parts.at(-1),
+      source: parts.length > 1 ? 'lesson' : 'workspace',
+      lessonId: parts.length > 1 ? parts[0] : null,
+      size: f.size,
+      at: statSync(join(lessons, f.name)).mtimeMs,
+    })
+    seen.add(parts.at(-1))
+  }
+  const cache = imageCacheDir(profile)
+  if (existsSync(cache)) {
+    for (const name of readdirSync(cache)) {
+      const full = join(cache, name)
+      if (seen.has(name) || !IMAGE_TYPES[extname(name).toLowerCase()] || !statSync(full).isFile()) continue
+      items.push({ id: `cache/${name}`, name, source: 'chat', lessonId: null, size: statSync(full).size, at: statSync(full).mtimeMs })
+    }
+  }
+  return items.sort((a, b) => b.at - a.at)
+}
+
 const man = (n) => `${Math.round(n / 1000) / 10}만`
 
 /** Hermes 사용량 리포트 → 게임에 보여줄 요약 */
@@ -383,12 +443,15 @@ const routes = {
     if (!body.message?.trim()) throw new HttpError(400, '메시지가 비어 있어요')
     const sessionFile = join(profileDir(profile), 'workspace', CHAT_SESSION_FILE)
     const resume = readText(sessionFile).trim() || undefined
+    const imagesBefore = new Set(galleryItems(profile).map((i) => i.id))
     let res = await oneshot(profile, body.message, { resume, timeoutMs: 300_000 })
     if (res.failed && resume) res = await oneshot(profile, body.message, { timeoutMs: 300_000 }) // 세션이 사라졌으면 새로 시작
     spend('chat', res.usage?.total_tokens, residentName(profile))
     if (res.failed) throw new HttpError(502, res.error)
     if (res.usage?.session_id) writeFileSync(sessionFile, res.usage.session_id)
-    return { text: res.text, usage: summarizeUsage(res.usage) }
+    // 대화 중에 그린 그림은 답과 함께 돌려준다 (작품실에도 자동으로 모인다)
+    const images = galleryItems(profile).filter((i) => !imagesBefore.has(i.id)).map((i) => i.id).slice(0, 6)
+    return { text: res.text, images, usage: summarizeUsage(res.usage) }
   },
 
   'POST /api/butler': async ({ body }) => {
@@ -457,12 +520,42 @@ const routes = {
   /** 결과물 그림 보기 (SVG는 스크립트 실행 금지 헤더와 함께) */
   'GET /api/lessons/image': async ({ url }) => {
     const dir = lessonFolder(url)
-    const full = resolve(dir, url.searchParams.get('name') ?? '')
-    const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' }
-    const type = types[extname(full).toLowerCase()]
-    if (!full.startsWith(dir + sep) || !type || !existsSync(full) || !statSync(full).isFile()) throw new HttpError(404, '그림을 찾을 수 없어요')
-    if (statSync(full).size > 15_000_000) throw new HttpError(413, '그림 파일이 너무 커요')
-    return { __raw: { type, buffer: readFileSync(full) } }
+    return serveImage(resolve(dir, url.searchParams.get('name') ?? ''), dir)
+  },
+
+  /** 작품실: 주민이 그린 모든 그림 + 전시 여부 */
+  'GET /api/gallery': async ({ url }) => {
+    const profile = residentFrom(url)
+    const featured = readGallery()[profile] ?? {}
+    return {
+      items: galleryItems(profile).map((i) => ({ ...i, featured: !!featured[i.id], featuredAt: featured[i.id]?.at ?? null, title: featured[i.id]?.title ?? '' })),
+    }
+  },
+
+  'GET /api/gallery/image': async ({ url }) => {
+    const { base, full } = artworkPath(residentFrom(url), url.searchParams.get('id'))
+    return serveImage(full, base)
+  },
+
+  /** 작품 전시하기/내리기 (전시 기록만 남기고 그림 파일은 건드리지 않는다) */
+  'POST /api/gallery/feature': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    artworkPath(profile, body.id)
+    const all = readGallery()
+    const mine = { ...(all[profile] ?? {}) }
+    if (body.featured === false) delete mine[body.id]
+    else mine[body.id] = { title: String(body.title ?? '').slice(0, 40), at: mine[body.id]?.at ?? Date.now() }
+    all[profile] = mine
+    mkdirSync(VILLAGE_DIR, { recursive: true })
+    writeFileSync(GALLERY_FILE, JSON.stringify(all, null, 2))
+    return { ok: true }
+  },
+
+  'POST /api/gallery/reveal': async ({ url, body }) => {
+    const { full } = artworkPath(residentFrom(url, body), body.id)
+    if (process.platform !== 'darwin') throw new HttpError(501, 'Finder 열기는 macOS에서만 지원해요')
+    spawn('open', ['-R', full], { detached: true, stdio: 'ignore' }).unref()
+    return { ok: true }
   },
 
   /** 주민 한 명에게만 AI 그림 도구 켜기/끄기 (보호자 확인 후 화면에서 호출) */

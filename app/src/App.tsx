@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
-import { bridge, type HermesStatus } from './agent/bridge'
+import { bridge, galleryImageUrl, type HermesStatus } from './agent/bridge'
 import { computeGrowth, STAGE_NAME } from './game/growth'
 import { buildSoul } from './game/persona'
 import { addLessons, applyLessonResult, applyQuestReward, claimMilestones, newGame, type NewGameOptions } from './game/state'
@@ -17,11 +17,12 @@ import { RoomEditor, Shop } from './components/ShopAndRoom'
 import { GrowthBook } from './components/GrowthBook'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Village } from './components/Village'
+import { Gallery } from './components/Gallery'
 import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -32,6 +33,7 @@ export default function App() {
   const [connected, setConnected] = useState(false)
   const [loginNeeded, setLoginNeeded] = useState(false)
   const [imageEnabled, setImageEnabled] = useState(false)
+  const [artwork, setArtwork] = useState<{ url: string; title: string }>()
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -89,6 +91,22 @@ export default function App() {
     void checkLogin(profile)
     void refresh(profile)
   }, [connected, screen, profile, checkLogin, refresh])
+
+  // 방 벽에 걸 작품: 가장 최근에 전시한 그림 (창을 닫을 때마다 다시 읽는다)
+  useEffect(() => {
+    if (!connected || screen !== 'main' || modal) return
+    let alive = true
+    bridge
+      .gallery(profile)
+      .then((r) => {
+        const pick = r.items.filter((i) => i.featured).sort((a, b) => (b.featuredAt ?? 0) - (a.featuredAt ?? 0))[0]
+        if (alive) setArtwork(pick ? { url: galleryImageUrl(profile, pick.id), title: pick.title || '전시 작품' } : undefined)
+      })
+      .catch(() => alive && setArtwork(undefined))
+    return () => {
+      alive = false
+    }
+  }, [connected, screen, profile, modal])
 
   // 주민 이름·모습을 마을에 알린다
   useEffect(() => {
@@ -289,7 +307,7 @@ export default function App() {
       <main className="main-grid">
         <section className="stage-col">
           <div className="frame room-frame">
-            <Room game={game} stage={growth.stage} mood={mood} bounce={refreshing} />
+            <Room game={game} stage={growth.stage} mood={mood} bounce={refreshing} artwork={artwork} onArtwork={() => setModal('gallery')} />
             <div className="dialogue">
               <span className="name-tag">{game.name}</span>
               <p>{greeting}</p>
@@ -300,6 +318,7 @@ export default function App() {
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('butler')}>🎩<span>집사 상담</span></button>
             <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('talk')}>💬<span>대화하기</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('village')}>🏘️<span>마을</span></button>
+            <button className="btn cmd" disabled={!connected} onClick={() => setModal('gallery')}>🖼️<span>작품실</span></button>
             <button className="btn cmd" onClick={() => setModal('shop')}>🛍️<span>잡화점</span></button>
             <button className="btn cmd" onClick={() => setModal('room')}>🏠<span>방 꾸미기</span></button>
             <button className="btn cmd" onClick={() => setModal('book')}>📖<span>성장 일기</span></button>
@@ -334,6 +353,7 @@ export default function App() {
           onClose={() => setModal(null)}
         />
       )}
+      {modal === 'gallery' && <Gallery game={game} onClose={() => setModal(null)} />}
       {modal === 'shop' && <Shop game={game} onUpdate={update} onClose={() => setModal(null)} />}
       {modal === 'room' && <RoomEditor game={game} onUpdate={update} onClose={() => setModal(null)} />}
       {modal === 'book' && <GrowthBook game={game} snapshot={game.lastSnapshot} onClose={() => setModal(null)} />}

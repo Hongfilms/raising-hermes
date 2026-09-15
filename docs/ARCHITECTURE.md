@@ -178,6 +178,15 @@ terminal:
   - **전후 비교**: 재시험 카드의 "↔️ 처음과 비교" — 원래 수업과 재시험의 점수·결과물(그림 포함)을 나란히.
 - 아직 미검증: 수업 안에서 실제 그림 생성 비용(그림 1장당 사용량), 코드(SVG) 그림의 채점 품질.
 
+## 7-5. 작품실 (그린 그림 모아 보기·전시, 2026-09-15)
+
+- 계기: 💬 대화하기에서 그림을 부탁하면 그림이 `profiles/<p>/cache/images`에만 남아 보호자가 경로를 찾아가야 했다.
+- `GET /api/gallery?profile=` — 주민이 그린 모든 그림: 수업 폴더(`workspace/lessons/**`, 수업 결과물·작업실) + 그림 도구 캐시(대화 중 그림). 수업 폴더로 복사된 캐시 그림은 한 번만. 작품 id = `lessons/<상대경로>` 또는 `cache/<파일>`.
+- `GET /api/gallery/image` (폴더 밖·그림 아닌 파일 차단, SVG CSP), `POST /api/gallery/feature` (⭐ 전시·작품 이름, `ohmyhermes-village/gallery.json`에 기록만 — 그림 파일은 안 건드림), `POST /api/gallery/reveal` (Finder에서 보기).
+- 대화: `POST /api/chat`이 답하는 동안 새로 생긴 그림 id를 `images`로 돌려주고, 대화창 말풍선 아래에 그림이 바로 보인다.
+- 화면: 🖼️ 작품실(⭐ 전시 중 / 모든 그림, 크게 보기, 작품 이름, Finder) + 가장 최근에 전시한 작품이 방 벽에 액자로 걸림(누르면 작품실).
+- 같이 고친 것: 좁은 브라우저에서 수업 창이 옆으로 밀려 잘리던 문제 — `.modal-body`에 `grid-template-columns: minmax(0, 1fr)`, 수업 카드 제목·배지·버튼 줄바꿈.
+
 ## 8. 비용 절감
 
 호출마다 고정으로 보내는 프롬프트 (`hermes -p ohmyhermes prompt-size`): 시스템 프롬프트 14.9KB + 도구 설명서 40.1KB(25개 도구). 수업은 AI를 여러 번 부르므로 이 고정분이 대부분을 차지한다.
