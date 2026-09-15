@@ -3,6 +3,7 @@ import type { GameState } from '../game/types'
 import type { Growth } from '../game/growth'
 import { bridge } from '../agent/bridge'
 import { buildSoul } from '../game/persona'
+import { updateResident } from '../game/residentUpdate'
 import { HermesSprite } from './HermesSprite'
 import { Modal } from './ui'
 
@@ -23,11 +24,13 @@ export function Talk({ game, growth, onUpdate, onClose }: { game: GameState; gro
     if (!text || busy) return
     setInput('')
     setError('')
-    onUpdate((g) => ({ ...g, chat: [...g.chat, { role: 'user' as const, content: text }].slice(-60) }))
+    const profile = game.profile
+    updateResident(profile, onUpdate, (g) => ({ ...g, chat: [...g.chat, { role: 'user' as const, content: text }].slice(-60) }))
     setBusy(true)
     try {
-      const reply = await bridge.chat(game.profile, text)
-      onUpdate((g) => ({ ...g, chat: [...g.chat, { role: 'assistant' as const, content: reply.text }].slice(-60) }))
+      const reply = await bridge.chat(profile, text)
+      // 답을 기다리는 사이 다른 주민으로 바꿨어도, 물어본 주민의 대화에만 붙인다
+      updateResident(profile, onUpdate, (g) => ({ ...g, chat: [...g.chat, { role: 'assistant' as const, content: reply.text }].slice(-60) }))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {

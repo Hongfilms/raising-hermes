@@ -299,6 +299,10 @@ export interface GameState {
   ownedWallpapers: string[]
   butlerChat: ChatMessage[]
   curriculum?: Curriculum
+  /** 집사가 짜 준 커리큘럼 초안 — 상담 창을 닫아도 남는다 */
+  curriculumDraft?: Curriculum
+  /** 집사에게 보낸 요청이 진행 중인지 (창을 닫았다 다시 열어도 보이게) */
+  butlerPending?: { kind: 'reply' | 'plan'; at: number }
   chat: ChatMessage[]
   lastSnapshot?: Snapshot
   seenStage: Stage

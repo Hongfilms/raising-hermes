@@ -3,6 +3,7 @@ import type { GameState, Lesson } from '../game/types'
 import { bridge } from '../agent/bridge'
 import { LESSON_LIBRARY } from '../game/data/lessonLibrary'
 import { addLessons, lessonReward } from '../game/state'
+import { updateResident } from '../game/residentUpdate'
 import { DOMAIN_ICON, DOMAIN_LABEL } from '../game/growth'
 import { formatTokens } from './labels'
 import { LessonFiles } from './FileViewer'
@@ -34,9 +35,10 @@ export function CurriculumBoard({ game, running, onStart, onRetest, onUpdate, on
   const moreFromButler = async () => {
     setBusy(true)
     setError('')
+    const profile = game.profile
     try {
       const c = await bridge.curriculum(game.butlerChat, game.guardianTitle, game.name, lessons, 3)
-      onUpdate((g) => addLessons(g, c.lessons, 'butler'))
+      updateResident(profile, onUpdate, (g) => addLessons(g, c.lessons, 'butler'))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {

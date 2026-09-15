@@ -45,7 +45,7 @@ export function applyQuestReward(g: GameState, title: string, role: string, succ
 
 export function setCurriculum(g: GameState, c: Curriculum): GameState {
   const lessons = c.lessons.map((l) => ({ ...l, source: 'butler' as const, status: 'todo' as const, attempts: 0 }))
-  return log({ ...g, curriculum: { goal: c.goal, lessons } }, `집사가 "${c.goal.job}" 커리큘럼을 짰다 (수업 ${lessons.length}개)`)
+  return log({ ...g, curriculum: { goal: c.goal, lessons }, curriculumDraft: undefined }, `집사가 "${c.goal.job}" 커리큘럼을 짰다 (수업 ${lessons.length}개)`)
 }
 
 export function addLessons(g: GameState, lessons: Lesson[], source: Lesson['source']): GameState {

@@ -115,6 +115,17 @@ export default function App() {
     bridge.soul(game.profile, soul).catch((e) => setError(e instanceof Error ? e.message : String(e)))
   }, [connected, game, growth])
 
+  // 상담 창을 닫은 사이 집사가 커리큘럼을 다 짰으면 알려준다
+  const draftNotified = useRef('')
+  useEffect(() => {
+    const draft = game?.curriculumDraft
+    if (!game || !draft || modal === 'butler') return
+    const key = `${game.profile}:${draft.lessons.map((l) => l.id).join(',')}`
+    if (draftNotified.current === key) return
+    draftNotified.current = key
+    setNotice(`📜 집사가 "${draft.goal.job}" 커리큘럼을 다 짰어요! 🎩 집사 상담에서 확인해 주세요`)
+  }, [game, modal])
+
   // 커리큘럼이 없으면 집사 상담부터
   useEffect(() => {
     if (connected && !loginNeeded && screen === 'main' && game && !game.curriculum && !game.butlerChat.length && !modal) setModal('butler')
