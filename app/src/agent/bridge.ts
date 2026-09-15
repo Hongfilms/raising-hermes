@@ -22,6 +22,12 @@ import type {
   VillageTime,
 } from '../game/types'
 
+export interface FileEntry {
+  name: string
+  size: number
+  text: boolean
+}
+
 export interface HermesStatus {
   installed: boolean
   version?: string
@@ -65,6 +71,12 @@ export const bridge = {
       body: { profile, lesson, grade, verdict, comment, guardianTitle },
     }),
   retest: (lesson: Lesson, goal: Goal | undefined) => call<Lesson>('lessons/retest', { body: { lesson, goal } }),
+  lessonFiles: (profile: string, lessonId: string) =>
+    call<{ folder: string; files: FileEntry[] }>(`lessons/files?${q(profile)}&lesson=${encodeURIComponent(lessonId)}`),
+  lessonFile: (profile: string, lessonId: string, name: string) =>
+    call<{ name: string; text: string }>(`lessons/file?${q(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`),
+  revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
+  revealQuest: (questId: string) => call<{ ok: boolean }>('village/reveal', { body: { quest: questId } }),
   soul: (profile: string, content: string) => call<{ ok: true }>('soul', { body: { profile, content } }),
 
   village: () => call<VillageInfo>('village'),

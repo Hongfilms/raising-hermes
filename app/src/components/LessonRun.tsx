@@ -5,6 +5,7 @@ import { domainOfCategory, DOMAIN_LABEL } from '../game/growth'
 import { lessonReward } from '../game/state'
 import { stageOfGame } from './stage'
 import { HermesSprite } from './HermesSprite'
+import { LessonFiles } from './FileViewer'
 import { formatDuration, formatTokens } from './labels'
 import { Bar, Modal } from './ui'
 
@@ -242,12 +243,10 @@ export function LessonRun({ game, jobId, onFinish, onHide }: Props) {
               </p>
             </section>
           )}
-          {!!result?.files?.length && (
+          {result && (
             <section className="book-section">
-              <h3>결과물</h3>
-              <p className="hint">
-                {result.workdir}: {result.files.join(', ')}
-              </p>
+              <h3>📄 결과물</h3>
+              <LessonFiles profile={game.profile} lessonId={job.lesson.id} />
             </section>
           )}
           {result?.text && (

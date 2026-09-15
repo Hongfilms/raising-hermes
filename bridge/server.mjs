@@ -9,14 +9,15 @@
  * 주민 프로필은 ohmyhermes / omhNN 만 허용한다 — 기본 프로필(사용자의 다른 에이전트 시스템)과 집사는 절대 대상이 아니다.
  * 마을 시간 스케줄러도 이 프로세스 안에서 돈다 — 브릿지가 꺼져 있으면 마을도 잠든다.
  */
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { basename, join } from 'node:path'
-import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
+import { basename, join, resolve, sep } from 'node:path'
+import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
 import { LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir } from './curriculum.mjs'
-import { PASS_SCORE, gradeLesson, planRetest, trainFromFeedback } from './grading.mjs'
+import { PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import {
   QUEST_ROLES,
   RESEARCH_DEPTHS,
@@ -31,6 +32,8 @@ import {
   residentProfiles,
   runQuest,
   saveMeta,
+  VILLAGE_DIR,
+  questDir,
 } from './village.mjs'
 import {
   STEP_ESTIMATE,
@@ -61,6 +64,35 @@ const CHAT_SESSION_FILE = '.omh-chat-session'
 const SOUL_MARK = '<!-- oh-my-hermes:soul -->'
 
 const jobs = new Map()
+const JOBS_DIR = join(VILLAGE_DIR, 'jobs')
+
+/** 끝난 수업·의뢰 기록을 파일로 남긴다 — 브릿지를 다시 켜도 결과 화면을 다시 볼 수 있게 */
+function persistJob(job) {
+  try {
+    mkdirSync(JOBS_DIR, { recursive: true })
+    const { before: _before, ...rest } = job
+    writeFileSync(join(JOBS_DIR, `${job.id}.json`), JSON.stringify(rest))
+    const saved = readdirSync(JOBS_DIR).filter((f) => f.endsWith('.json'))
+    if (saved.length > 100) {
+      saved
+        .map((f) => [f, statSync(join(JOBS_DIR, f)).mtimeMs])
+        .sort((a, b) => a[1] - b[1])
+        .slice(0, saved.length - 100)
+        .forEach(([f]) => rmSync(join(JOBS_DIR, f), { force: true }))
+    }
+  } catch {
+    // 기록 저장 실패는 수업 결과에 영향을 주지 않는다
+  }
+}
+
+function loadJob(id) {
+  if (!/^[\w-]+$/.test(id)) return null
+  try {
+    return JSON.parse(readFileSync(join(JOBS_DIR, `${id}.json`), 'utf8'))
+  } catch {
+    return null
+  }
+}
 
 class HttpError extends Error {
   constructor(code, message) {
@@ -98,6 +130,23 @@ function residentFrom(url, body) {
 }
 
 const runningJob = () => [...jobs.values()].find((j) => j.status === 'running')
+
+/** 주민의 수업 폴더 (수업 id는 영문·숫자·-_ 만 허용) */
+function lessonFolder(url, body) {
+  const profile = residentFrom(url, body)
+  const id = String(body?.lesson ?? url.searchParams.get('lesson') ?? '')
+  if (!/^[\w-]+$/.test(id)) throw new HttpError(400, '수업 정보가 올바르지 않아요')
+  const dir = join(lessonsDir(profile), id)
+  if (!existsSync(dir)) throw new HttpError(404, '수업 폴더를 찾을 수 없어요')
+  return dir
+}
+
+/** 폴더를 Finder에서 연다 (macOS) */
+function reveal(dir) {
+  if (process.platform !== 'darwin') throw new HttpError(501, '폴더 열기는 macOS에서만 지원해요')
+  spawn('open', [dir], { detached: true, stdio: 'ignore' }).unref()
+  return { ok: true }
+}
 const man = (n) => `${Math.round(n / 1000) / 10}만`
 
 /** Hermes 사용량 리포트 → 게임에 보여줄 요약 */
@@ -181,6 +230,7 @@ async function runLesson(job) {
   } finally {
     job.finishedAt = Date.now()
     spend('lesson', job.result?.usage?.totalTokens, `${residentName(profile)} · ${lesson.title}`)
+    persistJob(job)
   }
 }
 
@@ -192,6 +242,7 @@ async function runQuestJob(job) {
     job.error = String(error?.message ?? error)
   } finally {
     job.finishedAt = Date.now()
+    persistJob(job)
     const tokens = (job.steps ?? []).reduce((sum, s) => sum + (s.usage?.totalTokens ?? 0), 0)
     spend('quest', tokens, job.quest.title)
     if (job.boardId) {
@@ -359,8 +410,32 @@ const routes = {
     return out.lesson
   },
 
+  /** 수업 결과물 — 경로를 찾아가지 않고 화면에서 바로 본다 */
+  'GET /api/lessons/files': async ({ url }) => {
+    const dir = lessonFolder(url)
+    return { folder: dir, files: listFiles(dir) }
+  },
+
+  'GET /api/lessons/file': async ({ url }) => {
+    const dir = lessonFolder(url)
+    const name = url.searchParams.get('name') ?? ''
+    const full = resolve(dir, name)
+    if (!full.startsWith(dir + sep) || !existsSync(full) || !statSync(full).isFile()) throw new HttpError(404, '파일을 찾을 수 없어요')
+    if (statSync(full).size > 300_000) throw new HttpError(413, '파일이 커서 화면에 다 보여줄 수 없어요. 폴더에서 열어 주세요.')
+    return { name, text: readFileSync(full, 'utf8') }
+  },
+
+  'POST /api/lessons/reveal': async ({ url, body }) => reveal(lessonFolder(url, body)),
+
+  'POST /api/village/reveal': async ({ body }) => {
+    const id = String(body?.quest ?? '')
+    if (!/^[\w-]+$/.test(id) || !existsSync(questDir(id))) throw new HttpError(404, '의뢰 폴더를 찾을 수 없어요')
+    return reveal(questDir(id))
+  },
+
   'GET /api/jobs': async ({ url }) => {
-    const job = jobs.get(url.searchParams.get('id'))
+    const id = url.searchParams.get('id') ?? ''
+    const job = jobs.get(id) ?? loadJob(id)
     if (!job) throw new HttpError(404, '기록을 찾을 수 없어요')
     const { before: _before, ...rest } = job
     return { ...rest, elapsedMs: (job.finishedAt ?? Date.now()) - job.startedAt }

@@ -18,6 +18,7 @@ import { computeGrowth, STAGE_NAME } from '../game/growth'
 import { loadGame, saveQuestJob, savedQuestJob } from '../game/save'
 import { newGame, QUEST_REWARD } from '../game/state'
 import { HermesSprite } from './HermesSprite'
+import { Markdown } from './Markdown'
 import { formatDuration, formatTokens } from './labels'
 import { Bar, Modal } from './ui'
 
@@ -436,10 +437,15 @@ export function Village({ activeProfile, onSwitch, onNewResident, onQuestFinishe
               ))}
             </ol>
             {viewing && (
-              <details open className="soul">
-                <summary>📄 {viewing.name}</summary>
-                <pre>{viewing.text}</pre>
-              </details>
+              <div className="file-body">
+                <p className="file-title">
+                  📄 {viewing.name}{' '}
+                  <button className="link" onClick={() => void bridge.revealQuest(job.quest.id).catch(fail)}>
+                    📂 Finder에서 폴더 열기
+                  </button>
+                </p>
+                {viewing.name.endsWith('.md') ? <Markdown text={viewing.text} /> : <pre className="file-raw">{viewing.text}</pre>}
+              </div>
             )}
             {finished && (
               <footer className="modal-foot">

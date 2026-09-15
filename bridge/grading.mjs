@@ -32,6 +32,26 @@ export const criteriaFor = (domain) => [...BASE_CRITERIA, ...(EXTRA_CRITERIA[dom
 
 const TEXT_EXT = new Set(['.md', '.txt', '.py', '.js', '.ts', '.json', '.csv', '.html', '.css', '.yaml', '.yml', '.sh'])
 
+/** 결과물 파일 목록 (화면에서 바로 열어 보기용) */
+export function listFiles(dir, depth = 3) {
+  if (!dir || !existsSync(dir)) return []
+  const out = []
+  const walk = (current, prefix, level) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue
+      const full = join(current, entry.name)
+      const rel = prefix + entry.name
+      if (entry.isDirectory()) {
+        if (level < depth) walk(full, `${rel}/`, level + 1)
+      } else {
+        out.push({ name: rel, size: statSync(full).size, text: TEXT_EXT.has(extname(entry.name).toLowerCase()) })
+      }
+    }
+  }
+  walk(dir, '', 1)
+  return out
+}
+
 /** 결과물 파일 내용 (채점관에게 보여줄 만큼만) */
 export function readOutputs(workdir, { perFile = 3000, total = 9000 } = {}) {
   if (!workdir || !existsSync(workdir)) return []

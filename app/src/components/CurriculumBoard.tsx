@@ -5,6 +5,7 @@ import { LESSON_LIBRARY } from '../game/data/lessonLibrary'
 import { addLessons, lessonReward } from '../game/state'
 import { DOMAIN_ICON, DOMAIN_LABEL } from '../game/growth'
 import { formatTokens } from './labels'
+import { LessonFiles } from './FileViewer'
 import { Modal } from './ui'
 
 type Update = (fn: (g: GameState) => GameState) => void
@@ -25,6 +26,7 @@ export function CurriculumBoard({ game, running, onStart, onRetest, onUpdate, on
   const [tab, setTab] = useState<'curriculum' | 'library'>('curriculum')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [viewing, setViewing] = useState<Lesson | null>(null)
   const lessons = game.curriculum?.lessons ?? []
   const order = { failed: 0, todo: 1, done: 2 }
   const sorted = [...lessons].sort((a, b) => order[a.status ?? 'todo'] - order[b.status ?? 'todo'])
@@ -80,6 +82,11 @@ export function CurriculumBoard({ game, running, onStart, onRetest, onUpdate, on
             </button>
           ) : (
             <>
+              {!!lesson.attempts && (
+                <button className="btn small ghost" onClick={() => setViewing(lesson)}>
+                  📄 결과물 보기
+                </button>
+              )}
               {status === 'done' && (
                 <button className="btn small" disabled={running} title="같은 스킬이 다른 주제에서도 통하는지 새 과제로 확인해요" onClick={() => onRetest(lesson)}>
                   🔁 재시험
@@ -147,6 +154,11 @@ export function CurriculumBoard({ game, running, onStart, onRetest, onUpdate, on
             <LessonCard key={l.skillName} lesson={{ ...l, id: `lib-${l.skillName}` }} inLibrary />
           ))}
         </div>
+      )}
+      {viewing && (
+        <Modal title={`📄 ${viewing.title} — 결과물`} onClose={() => setViewing(null)} wide>
+          <LessonFiles profile={game.profile} lessonId={viewing.id} />
+        </Modal>
       )}
     </Modal>
   )
