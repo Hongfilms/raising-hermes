@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { HermesStatus } from '../agent/bridge'
 import { Modal } from './ui'
 
@@ -8,6 +9,7 @@ export function SettingsPanel({
   onToggleImage,
   onReset,
   onClose,
+  children,
 }: {
   status?: HermesStatus
   residentName?: string
@@ -15,6 +17,7 @@ export function SettingsPanel({
   onToggleImage?: (enable: boolean) => void
   onReset: () => void
   onClose: () => void
+  children?: ReactNode
 }) {
   const agent = status?.agent?.profile ?? 'ohmyhermes'
   return (
@@ -31,6 +34,7 @@ export function SettingsPanel({
           </li>
         </ul>
         <p className="hint">기본 헤르메스 프로필(다른 에이전트 시스템)은 건드리지 않아요.</p>
+        <p className="hint">성장 기록(점수·평가·코인·방)은 이 컴퓨터의 주민 프로필 폴더에 저장돼요. 브라우저를 바꾸거나 브라우저 데이터를 지워도 이어서 키울 수 있어요.</p>
       </section>
 
       {onToggleImage && (
@@ -45,6 +49,8 @@ export function SettingsPanel({
         </section>
       )}
 
+      {children}
+
       <section className="book-section">
         <h3>두뇌(모델) 바꾸기</h3>
         <p>수업에서 실제로 스킬·기억을 만들려면 도구를 제대로 쓰는 모델이 필요해요. 터미널에서 전용 프로필의 모델만 바꿀 수 있어요 (ChatGPT 로그인 등 선택 가능).</p>
@@ -53,7 +59,7 @@ export function SettingsPanel({
 
       <section className="book-section danger">
         <h3>처음부터 다시</h3>
-        <p className="hint">게임 기록(방·커리큘럼·대화 화면)만 지워요. 헤르메스가 실제로 배운 스킬·기억은 전용 프로필에 그대로 남아요.</p>
+        <p className="hint">게임 기록(방·커리큘럼·대화 화면)만 지워요. 지운 기록도 컴퓨터에 사본이 남아요. 헤르메스가 실제로 배운 스킬·기억은 전용 프로필에 그대로 남아요.</p>
         <button
           className="btn ghost"
           onClick={() => {

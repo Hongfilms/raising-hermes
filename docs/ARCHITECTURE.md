@@ -187,6 +187,23 @@ terminal:
 - 화면: 🖼️ 작품실(⭐ 전시 중 / 모든 그림, 크게 보기, 작품 이름, Finder) + 가장 최근에 전시한 작품이 방 벽에 액자로 걸림(누르면 작품실).
 - 같이 고친 것: 좁은 브라우저에서 수업 창이 옆으로 밀려 잘리던 문제 — `.modal-body`에 `grid-template-columns: minmax(0, 1fr)`, 수업 카드 제목·배지·버튼 줄바꿈.
 
+## 7-6. 성장 기록은 내 컴퓨터에 · 백업과 되살리기 (2026-09-15)
+
+**성장 기록의 원본 = 주민 프로필 폴더** (`bridge/saves.mjs`)
+- 전에는 점수·평가·코인·방 같은 게임 기록이 브라우저 저장소에만 있어서, 브라우저를 바꾸거나 데이터를 지우면 "검증된 성장"이 사라졌다.
+- 이제 `profiles/<p>/omh/game.json` = `{rev, savedAt, game}`이 원본. Docker 수업 폴더와 연결되지 않아 에이전트가 자기 점수를 고칠 수 없다.
+- `GET /api/save` · `POST /api/save {profile, baseRev, game}` — baseRev가 지금 rev와 다르면 저장하지 않고 **409 + 최신 기록**. 원자적 쓰기, 하루 한 번 사본(`game.YYYY-MM-DD.json`, 14일), 초기화 시 `game.reset-<ts>.json`.
+- 화면(`app/src/game/save.ts`): 브라우저 저장소는 사본. 변경은 0.7초 모아 브릿지로 올리고, 창마다 맞춘 rev를 메모리에 따로 기억한다(오래된 창 감지). 처음 열면 브릿지에 없던 기록을 올리고(이전), 브릿지 쪽이 새것이면 받아온다. 같은 브라우저 다른 창이 저장하면 `storage` 이벤트로 바로 받아오고, 창으로 돌아올 때(`focus`)도 확인. 브릿지가 꺼져 있으면 10초 뒤 다시 올린다.
+- 검증: 오래된 rev 저장 → 409(쓰기 없음), 다른 주민 기록 → 400, 기존 브라우저 기록 이전(미르 rev 1·헤르 rev 1).
+
+**백업과 되살리기** (`bridge/backup.mjs`, 설정 → 💾)
+- 허용 목록만 담는다: `SOUL.md`·`memories`·`skills`·`workspace`·`plans`·`omh`·`cache/images` + `state.db`(sqlite `.backup`으로 쓰는 중에도 온전한 사본). 잠금 파일·링크 제외.
+- 절대 안 담음: `auth.json`·`.env`·`config.yaml`·로그·캐시. 모델·제공자·그림 도구 여부만 `omh-backup.json`에 기록 → 되살릴 때 `config set`/그림 도구 켜기로 다시 설정. 압축 전 민감 파일 이름이 섞였는지 한 번 더 검사.
+- 파일: `~/.hermes/ohmyhermes-village/backups/<profile>-<YYYYMMDD-HHMMSS>.tar.gz`. `GET/POST /api/backups`, `POST /api/backups/restore {file}`, `POST /api/backups/reveal`. 수업·의뢰 중엔 막음.
+- 되살리기는 언제나 **새 주민**으로(지금 주민은 안 덮어씀): createResident → 허용 목록 복사 → 성장 기록 이름표 교체(rev 1) → 두뇌·그림 설정 → 이름·모습·전시 목록. 로그인은 보호자가 다시.
+- 검증: 미르 백업 3.0MB(민감 파일 0개) → omh03으로 되살리기 1초, 스킬·기억·SOUL·대화 DB·수업 폴더·그림·모델·그림 도구 복원, auth.json 없음(로그인 필요 표시) → 테스트 주민은 삭제.
+- 남은 일: 날짜별 사본에서 "기록 되돌리기" 화면, 자동 정기 백업.
+
 ## 8. 비용 절감
 
 호출마다 고정으로 보내는 프롬프트 (`hermes -p ohmyhermes prompt-size`): 시스템 프롬프트 14.9KB + 도구 설명서 40.1KB(25개 도구). 수업은 AI를 여러 번 부르므로 이 고정분이 대부분을 차지한다.

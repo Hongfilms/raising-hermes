@@ -5,7 +5,7 @@ import { computeGrowth, STAGE_NAME } from './game/growth'
 import { buildSoul } from './game/persona'
 import { addLessons, applyLessonResult, applyQuestReward, claimMilestones, newGame, type NewGameOptions } from './game/state'
 import { RACES } from './game/data/races'
-import { activeProfile, loadGame, saveGame, setActiveProfile } from './game/save'
+import { activeProfile, flushSave, loadGame, onSaveEvent, saveGame, setActiveProfile, startSaveWatch, syncAll, syncGame } from './game/save'
 import { Room } from './components/Room'
 import { GrowthPanel } from './components/GrowthPanel'
 import { Connect } from './components/Connect'
@@ -18,6 +18,7 @@ import { GrowthBook } from './components/GrowthBook'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Village } from './components/Village'
 import { Gallery } from './components/Gallery'
+import { BackupSection } from './components/BackupSection'
 import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
@@ -46,6 +47,24 @@ export default function App() {
     if (game) saveGame(game.profile, game)
   }, [game])
 
+  // 성장 기록의 원본은 내 컴퓨터(브릿지)에 있다: 처음 열 때 맞추고, 다른 창·브라우저가 먼저 바꾼 기록은 받아온다
+  useEffect(() => {
+    const off = onSaveEvent((e) => {
+      if (e.profile !== activeProfile()) return
+      if (e.type === 'error') return setError(e.message)
+      setGame(e.game)
+      if (e.reason === 'conflict') setNotice('💾 다른 창에서 먼저 바뀐 기록을 불러왔어요. 이 창의 마지막 변경은 반영되지 않았을 수 있어요')
+    })
+    const stopWatch = startSaveWatch()
+    syncGame(activeProfile())
+      .then((g) => g && setGame((cur) => cur ?? g))
+      .catch(() => undefined)
+    return () => {
+      off()
+      stopWatch()
+    }
+  }, [])
+
   const update = useCallback((fn: (g: GameState) => GameState) => setGame((g) => (g ? fn(g) : g)), [])
   const growth = useMemo(() => (game ? computeGrowth(game, game.lastSnapshot) : undefined), [game])
 
@@ -72,6 +91,7 @@ export default function App() {
   const checkLogin = useCallback(async (target: string) => {
     try {
       const v = await bridge.village()
+      void syncAll(v.residents.map((r) => r.profile))
       const me = v.residents.find((r) => r.profile === target)
       setLoginNeeded(!!me && !me.loggedIn)
       setImageEnabled(!!me?.imageEnabled)
@@ -151,10 +171,12 @@ export default function App() {
     if (connected && !loginNeeded && screen === 'main' && game && !game.curriculum && !game.butlerChat.length && !modal) setModal('butler')
   }, [connected, loginNeeded, screen, game, modal])
 
-  const switchResident = (target: string) => {
+  const switchResident = async (target: string) => {
+    // 이 브라우저에 사본이 없으면(되살린 주민·다른 브라우저) 컴퓨터의 기록을 먼저 받아온다
+    const g = loadGame(target) ?? (await syncGame(target).catch(() => undefined))
     setActiveProfile(target)
     setProfile(target)
-    const g = loadGame(target)
+    void syncGame(target).catch(() => undefined)
     setGame(g)
     setModal(null)
     setStageUp(undefined)
@@ -347,8 +369,8 @@ export default function App() {
       {modal === 'village' && (
         <Village
           activeProfile={profile}
-          onSwitch={switchResident}
-          onNewResident={switchResident}
+          onSwitch={(p) => void switchResident(p)}
+          onNewResident={(p) => void switchResident(p)}
           onQuestFinished={finishQuest}
           onClose={() => setModal(null)}
         />
@@ -370,7 +392,9 @@ export default function App() {
             setScreen('setup')
           }}
           onClose={() => setModal(null)}
-        />
+        >
+          <BackupSection game={game} beforeBackup={() => flushSave(profile)} onRestored={(p) => void switchResident(p)} />
+        </SettingsPanel>
       )}
       {stageUp && <StageUp {...stageUp} name={game.name} look={game.look} race={game.race} hair={game.hair} onClose={() => setStageUp(undefined)} />}
     </div>

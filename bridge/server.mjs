@@ -18,6 +18,8 @@ import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot,
 import { diff, snapshot } from './growth.mjs'
 import { LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir } from './curriculum.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
+import { readSave, writeSave } from './saves.mjs'
+import { BACKUP_DIR, createBackup, listBackups, restoreBackup } from './backup.mjs'
 import {
   QUEST_ROLES,
   RESEARCH_DEPTHS,
@@ -106,7 +108,7 @@ async function readBody(req) {
   let raw = ''
   for await (const chunk of req) {
     raw += chunk
-    if (raw.length > 1_000_000) throw new HttpError(413, 'body too large')
+    if (raw.length > 3_000_000) throw new HttpError(413, 'body too large')
   }
   return raw ? JSON.parse(raw) : {}
 }
@@ -167,6 +169,11 @@ function readGallery() {
   } catch {
     return {}
   }
+}
+
+function writeGallery(all) {
+  mkdirSync(VILLAGE_DIR, { recursive: true })
+  writeFileSync(GALLERY_FILE, JSON.stringify(all, null, 2))
 }
 
 /** 작품 id — "lessons/<수업 폴더>/<파일>" 또는 "cache/<파일>" → 실제 경로 */
@@ -438,6 +445,50 @@ const routes = {
 
   'GET /api/growth': async ({ url }) => snapshot(residentFrom(url)),
 
+  /** 성장 기록(점수·평가·코인·방) — 원본은 주민 프로필 폴더에. 오래된 창의 저장은 409로 돌려보낸다 */
+  'GET /api/save': async ({ url }) => readSave(residentFrom(url)),
+
+  'POST /api/save': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    try {
+      const r = writeSave(profile, Number(body.baseRev) || 0, body.game ?? null)
+      if (r.conflict) return [409, { error: '다른 창에서 먼저 바뀐 기록이 있어요', rev: r.rev, savedAt: r.savedAt, game: r.game }]
+      return { rev: r.rev, savedAt: r.savedAt }
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  /** 주민 백업 목록 · 만들기 · 새 주민으로 되살리기 */
+  'GET /api/backups': async () => ({ dir: BACKUP_DIR, backups: await listBackups() }),
+
+  'POST /api/backups': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 백업해 주세요')
+    try {
+      return await createBackup(profile, { gallery: readGallery()[profile] ?? {} })
+    } catch (error) {
+      throw new HttpError(500, `백업하지 못했어요: ${error.message}`)
+    }
+  },
+
+  'POST /api/backups/restore': async ({ body }) => {
+    if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 되살려 주세요')
+    try {
+      const r = await restoreBackup(String(body.file ?? ''))
+      if (Object.keys(r.gallery).length) writeGallery({ ...readGallery(), [r.profile]: r.gallery })
+      addNews([{ icon: '💾', profile: r.profile, text: `${josa(r.name, '이', '가')} 백업에서 되살아나 마을에 새 집을 얻었어요.` }])
+      return { profile: r.profile, name: r.name }
+    } catch (error) {
+      throw new HttpError(400, `되살리지 못했어요: ${error.message}`)
+    }
+  },
+
+  'POST /api/backups/reveal': async () => {
+    mkdirSync(BACKUP_DIR, { recursive: true })
+    return reveal(BACKUP_DIR)
+  },
+
   'POST /api/chat': async ({ url, body }) => {
     const profile = residentFrom(url, body)
     if (!body.message?.trim()) throw new HttpError(400, '메시지가 비어 있어요')
@@ -546,8 +597,7 @@ const routes = {
     if (body.featured === false) delete mine[body.id]
     else mine[body.id] = { title: String(body.title ?? '').slice(0, 40), at: mine[body.id]?.at ?? Date.now() }
     all[profile] = mine
-    mkdirSync(VILLAGE_DIR, { recursive: true })
-    writeFileSync(GALLERY_FILE, JSON.stringify(all, null, 2))
+    writeGallery(all)
     return { ok: true }
   },
 

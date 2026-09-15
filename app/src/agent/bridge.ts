@@ -48,6 +48,17 @@ export interface GalleryItem {
 
 export const galleryImageUrl = (profile: string, id: string) => `/api/gallery/image?profile=${encodeURIComponent(profile)}&id=${encodeURIComponent(id)}`
 
+/** 주민 백업 파일 하나 */
+export interface BackupEntry {
+  file: string
+  profile: string
+  name: string
+  createdAt: number
+  size: number
+  skills: number
+  lessonsDone: number
+}
+
 export interface HermesStatus {
   installed: boolean
   version?: string
@@ -97,6 +108,10 @@ export const bridge = {
   lessonFile: (profile: string, lessonId: string, name: string) =>
     call<{ name: string; text: string }>(`lessons/file?${q(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`),
   revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
+  backups: () => call<{ dir: string; backups: BackupEntry[] }>('backups'),
+  createBackup: (profile: string) => call<BackupEntry>('backups', { body: { profile } }),
+  restoreBackup: (file: string) => call<{ profile: string; name: string }>('backups/restore', { body: { file } }),
+  revealBackups: () => call<{ ok: boolean }>('backups/reveal', { body: {} }),
   gallery: (profile: string) => call<{ items: GalleryItem[] }>(`gallery?${q(profile)}`),
   featureArtwork: (profile: string, id: string, featured: boolean, title = '') => call<{ ok: boolean }>('gallery/feature', { body: { profile, id, featured, title } }),
   revealArtwork: (profile: string, id: string) => call<{ ok: boolean }>('gallery/reveal', { body: { profile, id } }),
