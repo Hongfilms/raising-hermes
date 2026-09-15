@@ -16,6 +16,8 @@ interface Props {
   running: boolean
   onStart: (lesson: Lesson) => void
   onRetest: (lesson: Lesson) => void
+  imageEnabled: boolean
+  onEnableImage: () => void
   onUpdate: Update
   onButler: () => void
   onClose: () => void
@@ -23,11 +25,12 @@ interface Props {
 
 const STATUS = { todo: '대기', done: '통과', failed: '다시 도전' } as const
 
-export function CurriculumBoard({ game, running, onStart, onRetest, onUpdate, onButler, onClose }: Props) {
+export function CurriculumBoard({ game, running, onStart, onRetest, imageEnabled, onEnableImage, onUpdate, onButler, onClose }: Props) {
   const [tab, setTab] = useState<'curriculum' | 'library'>('curriculum')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [viewing, setViewing] = useState<Lesson | null>(null)
+  const [comparing, setComparing] = useState<Lesson | null>(null)
   const lessons = game.curriculum?.lessons ?? []
   const order = { failed: 0, todo: 1, done: 2 }
   const sorted = [...lessons].sort((a, b) => order[a.status ?? 'todo'] - order[b.status ?? 'todo'])
@@ -65,6 +68,14 @@ export function CurriculumBoard({ game, running, onStart, onRetest, onUpdate, on
           {lesson.result?.usage?.totalTokens ? ` · 지난번 🔋${formatTokens(lesson.result.usage.totalTokens)}` : ''}
         </p>
         {lesson.why && <p className="lesson-why">{lesson.why}</p>}
+        {lesson.domain === 'art' && !imageEnabled && (
+          <p className="art-hint">
+            🎨 AI 그림 도구가 꺼져 있어서 지금은 코드(SVG)로 그려요.{' '}
+            <button className="link" onClick={onEnableImage}>
+              그림 도구 켜기
+            </button>
+          </p>
+        )}
         <details>
           <summary>실제 과제 보기</summary>
           <p className="lesson-task">{lesson.task}</p>
@@ -84,6 +95,11 @@ export function CurriculumBoard({ game, running, onStart, onRetest, onUpdate, on
             </button>
           ) : (
             <>
+              {lesson.retestOf && !!lesson.attempts && (
+                <button className="btn small ghost" onClick={() => setComparing(lesson)}>
+                  ↔️ 처음과 비교
+                </button>
+              )}
               {!!lesson.attempts && (
                 <button className="btn small ghost" onClick={() => setViewing(lesson)}>
                   📄 결과물 보기
@@ -160,6 +176,28 @@ export function CurriculumBoard({ game, running, onStart, onRetest, onUpdate, on
       {viewing && (
         <Modal title={`📄 ${viewing.title} — 결과물`} onClose={() => setViewing(null)} wide>
           <LessonFiles profile={game.profile} lessonId={viewing.id} />
+        </Modal>
+      )}
+      {comparing && (
+        <Modal title="↔️ 처음 수업과 재시험 비교 — 얼마나 자랐을까?" onClose={() => setComparing(null)} wide>
+          {(() => {
+            const original = lessons.find((l) => l.id === comparing.retestOf)
+            const score = (l?: Lesson) => (l?.result?.grade?.score != null ? `📝 ${l.result.grade.score}점` : '채점 없음')
+            return (
+              <div className="compare-grid">
+                <section>
+                  <h3>처음 · {original?.title ?? '원래 수업'}</h3>
+                  <p className="hint">{score(original)}</p>
+                  {original ? <LessonFiles profile={game.profile} lessonId={original.id} /> : <p className="empty">원래 수업 기록이 없어요.</p>}
+                </section>
+                <section>
+                  <h3>재시험 · {comparing.title}</h3>
+                  <p className="hint">{score(comparing)}</p>
+                  <LessonFiles profile={game.profile} lessonId={comparing.id} />
+                </section>
+              </div>
+            )
+          })()}
         </Modal>
       )}
     </Modal>

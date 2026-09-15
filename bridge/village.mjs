@@ -48,13 +48,29 @@ export function residentInfo(profile) {
   const provider = config.match(/^model:\n(?:[ \t]+.*\n)*?[ \t]+provider:\s*(\S+)/m)?.[1] ?? null
   const needsOAuth = provider === 'openai-codex'
   const meta = readJson(META_FILE, {})[profile] ?? {}
+  const plugins = config.match(/^plugins:\n((?:[ \t]+.*\n?)*)/m)?.[1] ?? ''
   return {
     profile,
     model,
     provider,
     loggedIn: !needsOAuth || existsSync(join(profileDir(profile), 'auth.json')),
+    imageEnabled: /image_gen\/openai-codex/.test(plugins) && /^image_gen:\n(?:[ \t]+.*\n)*?[ \t]+provider:\s*openai-codex/m.test(config),
     meta,
   }
+}
+
+/** 주민 한 명에게만 AI 그림 도구(ChatGPT 로그인 gpt-image-2)를 켜거나 끈다 */
+export async function setImageTool(profile, enable) {
+  const info = residentInfo(profile)
+  if (enable && info.provider !== 'openai-codex') throw new Error('그림 도구는 두뇌를 ChatGPT로 로그인한 주민만 켤 수 있어요')
+  if (enable) {
+    await run(['-p', profile, 'plugins', 'enable', 'openai-codex'], { timeoutMs: 60_000 })
+    await run(['-p', profile, 'config', 'set', 'image_gen.provider', 'openai-codex'], { timeoutMs: 60_000 })
+  } else {
+    const off = await run(['-p', profile, 'plugins', 'disable', 'openai-codex'], { timeoutMs: 60_000 })
+    if (off.code !== 0) await run(['-p', profile, 'plugins', 'disable', 'image_gen/openai-codex'], { timeoutMs: 60_000 })
+  }
+  return residentInfo(profile)
 }
 
 export function saveMeta(profile, meta) {

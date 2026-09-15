@@ -168,11 +168,15 @@ terminal:
 ## 7-4. 그림 그리기 (다음 할 일 포함)
 
 - Hermes 내장 `openai-codex` 그림 백엔드: ChatGPT 로그인으로 `gpt-image-2` 사용, API 키 불필요. 그림은 `$HERMES_HOME/cache/images/`에 저장.
-- 2026-09-15: 미르(`omh02`)에만 켬 — `hermes -p omh02 plugins enable openai-codex` + `image_gen.provider: openai-codex`. **실제 그림 생성·비용은 아직 미검증.**
-- 다음 할 일:
-  1. 누구든 성장 중 필요하면 켤 수 있게: 집사 커리큘럼에 그림 분야가 생기면 게임에서 "그림 도구 켜기"를 제안 → 브릿지가 해당 주민 프로필에만 켬 (보호자 확인 후)
-  2. 그린 그림을 수업 폴더로 복사하도록 수업 지시 + 결과물 보기에 이미지 미리보기
-  3. 그림 성장 측정: 보호자 👍/👎 중심 → 집사가 그림을 보고(vision) 기준표 채점 → 같은 주제 재시험으로 전후 비교
+- 2026-09-15 구현:
+  - **🎨 그림 분야·능력치** (`art`) — 직업 "예술가 에이전트", 성향 "감각적". 수업 도서관에 그림 수업 2개(코드로 그린 첫 그림 / 분위기 있는 일러스트).
+  - **누구든 켜기**: `POST /api/residents/image {profile, enable}` → 그 주민 프로필에만 `plugins enable openai-codex` + `config set image_gen.provider openai-codex` (끄기는 `plugins disable`). ChatGPT 로그인 주민만, 수업·의뢰 중엔 불가. `residentInfo.imageEnabled`로 상태 표시. 화면: 그림 수업 카드의 "그림 도구 켜기"(보호자 확인창), 설정 패널 토글.
+  - **꺼져 있어도 그림 수업 가능**: SVG 같은 코드로 그리게 안내. 켜진 주민의 그림 수업에만 `image_gen` 도구를 더한다.
+  - **그림을 수업 폴더로**: 수업 지시(images/에 복사 + artist-note.md) + 브릿지 안전망(수업 동안 `profiles/<p>/cache/images`에 새로 생긴 그림을 수업 폴더 images/로 복사).
+  - **미리보기**: `GET /api/lessons/image` (png·jpg·webp·gif·svg, 수업 폴더 밖 차단, 15MB 제한, SVG는 `CSP default-src 'none'`+nosniff). 결과물 보기에 그림 갤러리.
+  - **집사 vision 채점**: 결과물에 그림이 있으면 집사가 `vision` 도구로 직접 열어 보고 채점(art 추가 기준 "시각 표현", 그림 없으면 0점). 측정: 카페 과제에 숲속 요정 그림을 넣자 요구사항 35·시각 표현 18로 정확히 불합격 판정, **8.6k 토큰·27초**.
+  - **전후 비교**: 재시험 카드의 "↔️ 처음과 비교" — 원래 수업과 재시험의 점수·결과물(그림 포함)을 나란히.
+- 아직 미검증: 수업 안에서 실제 그림 생성 비용(그림 1장당 사용량), 코드(SVG) 그림의 채점 품질.
 
 ## 8. 비용 절감
 

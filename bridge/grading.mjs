@@ -26,11 +26,13 @@ const EXTRA_CRITERIA = {
   writing: { name: '읽는 사람 배려', guide: '대상 독자에게 맞는 말투·길이·구성인가' },
   empathy: { name: '읽는 사람 배려', guide: '상대의 감정과 상황에 맞는 온도로 말했는가' },
   planning: { name: '실행 가능한 계획', guide: '우선순위와 단계가 현실적으로 따라 할 수 있게 짜였는가' },
+  art: { name: '시각 표현', guide: '요청한 주제·분위기·구도를 그림으로 표현했는가. 그림(이미지·SVG) 파일이 없으면 0점' },
 }
 
 export const criteriaFor = (domain) => [...BASE_CRITERIA, ...(EXTRA_CRITERIA[domain] ? [EXTRA_CRITERIA[domain]] : [])]
 
-const TEXT_EXT = new Set(['.md', '.txt', '.py', '.js', '.ts', '.json', '.csv', '.html', '.css', '.yaml', '.yml', '.sh'])
+const TEXT_EXT = new Set(['.md', '.txt', '.py', '.js', '.ts', '.json', '.csv', '.html', '.css', '.yaml', '.yml', '.sh', '.svg'])
+export const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
 
 /** 결과물 파일 목록 (화면에서 바로 열어 보기용) */
 export function listFiles(dir, depth = 3) {
@@ -44,7 +46,8 @@ export function listFiles(dir, depth = 3) {
       if (entry.isDirectory()) {
         if (level < depth) walk(full, `${rel}/`, level + 1)
       } else {
-        out.push({ name: rel, size: statSync(full).size, text: TEXT_EXT.has(extname(entry.name).toLowerCase()) })
+        const ext = extname(entry.name).toLowerCase()
+        out.push({ name: rel, size: statSync(full).size, text: TEXT_EXT.has(ext), image: IMAGE_EXT.has(ext) || ext === '.svg' })
       }
     }
   }
@@ -140,6 +143,8 @@ export const verdictOf = (score) => (score == null ? '채점 못함' : score >= 
 
 export async function gradeLesson({ lesson, goal, workdir, report, agentName }) {
   const outputs = readOutputs(workdir)
+  // 그림 파일은 채점관이 vision 도구로 직접 열어 본다
+  const images = outputs.filter((o) => IMAGE_EXT.has(extname(o.name).toLowerCase())).slice(0, 3).map((o) => join(workdir, o.name))
   const criteria = criteriaFor(lesson.domain)
   const needsSources = lesson.domain === 'research' || lesson.domain === 'trust'
   const urls = extractUrls(outputs.map((o) => o.text ?? '').join('\n'))
@@ -149,7 +154,7 @@ export async function gradeLesson({ lesson, goal, workdir, report, agentName }) 
     ? outputs
         .map((o) =>
           o.text == null
-            ? `### ${o.name}\n(텍스트가 아닌 파일이거나 채점 분량을 넘어 내용 생략)`
+            ? `### ${o.name}\n${IMAGE_EXT.has(extname(o.name).toLowerCase()) ? '(그림 파일 — 아래 [그림 파일]에서 직접 열어 봐)' : '(텍스트가 아닌 파일이거나 채점 분량을 넘어 내용 생략)'}`
             : // 분량 채점이 틀리지 않게 바이트가 아니라 글자 수를 알려준다
               `### ${o.name} (공백 포함 ${readFileSync(join(workdir, o.name), 'utf8').length}자${o.text.length < readFileSync(join(workdir, o.name), 'utf8').length ? ', 앞부분만 표시' : ''})\n${o.text}`,
         )
@@ -167,7 +172,7 @@ ${goal?.summary || '(정하지 않음)'}
 
 [결과물 파일]
 ${files}
-
+${images.length ? `\n[그림 파일 — vision 도구로 직접 열어 보고 채점해]\n${images.map((p) => `- ${p}`).join('\n')}\n그림을 열어 보지 못했으면 점수 근거에 그렇다고 적어.\n` : ''}
 [에이전트의 마지막 보고]
 ${String(report ?? '').slice(-1500)}
 
@@ -185,7 +190,7 @@ ${criteria.map((c) => `- ${c.name}: ${c.guide}`).join('\n')}
 출력은 JSON 하나만 (설명 문장·코드블록 표시 금지):
 {"criteria":[${criteria.map((c) => `{"name":"${c.name}","score":0,"comment":"근거 한 문장"}`).join(',')}],"strengths":["잘한 점"],"improvements":["다음에 고칠 점"],"summary":"한 문장 총평"}`
 
-  const res = await oneshot(BUTLER_PROFILE, prompt, { toolsets: ['todo'], reasoning: 'low', timeoutMs: 300_000 })
+  const res = await oneshot(BUTLER_PROFILE, prompt, { toolsets: images.length ? ['vision'] : ['todo'], reasoning: 'low', timeoutMs: 300_000 })
   const tokens = res.usage?.total_tokens ?? 0
   const data = res.failed ? null : parseJson(res.text)
   if (!data) return { score: null, verdict: verdictOf(null), error: res.error || '채점 결과를 읽지 못했어요', links, tokens, gradedAt: Date.now() }

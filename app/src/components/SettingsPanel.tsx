@@ -1,7 +1,21 @@
 import type { HermesStatus } from '../agent/bridge'
 import { Modal } from './ui'
 
-export function SettingsPanel({ status, onReset, onClose }: { status?: HermesStatus; onReset: () => void; onClose: () => void }) {
+export function SettingsPanel({
+  status,
+  residentName,
+  imageEnabled,
+  onToggleImage,
+  onReset,
+  onClose,
+}: {
+  status?: HermesStatus
+  residentName?: string
+  imageEnabled?: boolean
+  onToggleImage?: (enable: boolean) => void
+  onReset: () => void
+  onClose: () => void
+}) {
   const agent = status?.agent?.profile ?? 'ohmyhermes'
   return (
     <Modal title="⚙️ 설정" onClose={onClose}>
@@ -18,6 +32,18 @@ export function SettingsPanel({ status, onReset, onClose }: { status?: HermesSta
         </ul>
         <p className="hint">기본 헤르메스 프로필(다른 에이전트 시스템)은 건드리지 않아요.</p>
       </section>
+
+      {onToggleImage && (
+        <section className="book-section">
+          <h3>🎨 AI 그림 도구</h3>
+          <p>
+            {residentName}이(가) AI로 그림을 그릴 수 있게 해요. ChatGPT 로그인으로 그리고(키 불필요), 그림 한 장마다 사용량이 들어요. 이 주민에게만 적용돼요. 꺼져 있어도 그림 수업은 코드(SVG)로 할 수 있어요.
+          </p>
+          <button className={`btn ${imageEnabled ? '' : 'primary'}`} onClick={() => onToggleImage(!imageEnabled)}>
+            {imageEnabled ? '그림 도구 끄기' : '그림 도구 켜기'}
+          </button>
+        </section>
+      )}
 
       <section className="book-section">
         <h3>두뇌(모델) 바꾸기</h3>

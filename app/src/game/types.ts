@@ -1,4 +1,4 @@
-export const SKILL_STATS = ['reasoning', 'coding', 'writing', 'knowledge', 'empathy', 'trust'] as const
+export const SKILL_STATS = ['reasoning', 'coding', 'writing', 'knowledge', 'empathy', 'trust', 'art'] as const
 export type SkillStat = (typeof SKILL_STATS)[number]
 export type StatKey = SkillStat | 'bond' | 'mood'
 export type Stats = Record<StatKey, number>
@@ -16,7 +16,7 @@ export interface Race {
 }
 
 /** 수업 분야 — 집사가 짜는 커리큘럼과 에이전트 스킬 카테고리를 잇는다 */
-export type Domain = 'coding' | 'research' | 'writing' | 'planning' | 'empathy' | 'trust'
+export type Domain = 'coding' | 'research' | 'writing' | 'planning' | 'empathy' | 'trust' | 'art'
 
 export interface ChatMessage {
   role: 'user' | 'assistant'
@@ -192,6 +192,8 @@ export interface ResidentInfo {
   model: string | null
   provider: string | null
   loggedIn: boolean
+  /** AI 그림 도구(ChatGPT 로그인 gpt-image-2)가 켜져 있는지 */
+  imageEnabled: boolean
   meta: Partial<ResidentMeta>
 }
 

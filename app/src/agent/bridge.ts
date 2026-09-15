@@ -26,7 +26,12 @@ export interface FileEntry {
   name: string
   size: number
   text: boolean
+  image?: boolean
 }
+
+/** 결과물 그림 주소 (img 태그에 바로 쓴다) */
+export const lessonImageUrl = (profile: string, lessonId: string, name: string) =>
+  `/api/lessons/image?profile=${encodeURIComponent(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`
 
 export interface HermesStatus {
   installed: boolean
@@ -77,6 +82,7 @@ export const bridge = {
   lessonFile: (profile: string, lessonId: string, name: string) =>
     call<{ name: string; text: string }>(`lessons/file?${q(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`),
   revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
+  setImageTool: (profile: string, enable: boolean) => call<ResidentInfo>('residents/image', { body: { profile, enable } }),
   revealQuest: (questId: string) => call<{ ok: boolean }>('village/reveal', { body: { quest: questId } }),
   soul: (profile: string, content: string) => call<{ ok: true }>('soul', { body: { profile, content } }),
 

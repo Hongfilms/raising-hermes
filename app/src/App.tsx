@@ -31,6 +31,7 @@ export default function App() {
   const [status, setStatus] = useState<HermesStatus>()
   const [connected, setConnected] = useState(false)
   const [loginNeeded, setLoginNeeded] = useState(false)
+  const [imageEnabled, setImageEnabled] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -71,6 +72,7 @@ export default function App() {
       const v = await bridge.village()
       const me = v.residents.find((r) => r.profile === target)
       setLoginNeeded(!!me && !me.loggedIn)
+      setImageEnabled(!!me?.imageEnabled)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -173,6 +175,20 @@ export default function App() {
       await startLesson(retest)
     } catch (e) {
       setNotice('')
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  /** AI 그림 도구는 성장에 필요할 때 보호자가 확인하고 이 주민에게만 켠다 */
+  const toggleImage = async (enable: boolean) => {
+    if (!game) return
+    if (enable && !window.confirm(`${game.name}에게 AI 그림 도구를 켤까요?\nChatGPT 로그인으로 그리고(키 불필요), 그림 한 장마다 사용량이 들어요. 이 주민에게만 켜져요.`)) return
+    setError('')
+    try {
+      const info = await bridge.setImageTool(game.profile, enable)
+      setImageEnabled(info.imageEnabled)
+      setNotice(info.imageEnabled ? `🎨 ${game.name}이(가) 이제 AI로 그림을 그릴 수 있어요` : `🎨 ${game.name}의 AI 그림 도구를 껐어요`)
+    } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
   }
@@ -300,6 +316,8 @@ export default function App() {
           running={!!game.activeJobId}
           onStart={(l) => void startLesson(l)}
           onRetest={(l) => void retestLesson(l)}
+          imageEnabled={imageEnabled}
+          onEnableImage={() => void toggleImage(true)}
           onUpdate={update}
           onButler={() => setModal('butler')}
           onClose={() => setModal(null)}
@@ -322,6 +340,9 @@ export default function App() {
       {modal === 'settings' && (
         <SettingsPanel
           status={status}
+          residentName={game.name}
+          imageEnabled={imageEnabled}
+          onToggleImage={(on) => void toggleImage(on)}
           onReset={() => {
             saveGame(profile, undefined)
             setGame(undefined)

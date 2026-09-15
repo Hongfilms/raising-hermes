@@ -11,13 +11,13 @@
  */
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { basename, join, resolve, sep } from 'node:path'
+import { basename, extname, join, resolve, sep } from 'node:path'
 import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
 import { LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir } from './curriculum.mjs'
-import { PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
+import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import {
   QUEST_ROLES,
   RESEARCH_DEPTHS,
@@ -32,6 +32,7 @@ import {
   residentProfiles,
   runQuest,
   saveMeta,
+  setImageTool,
   VILLAGE_DIR,
   questDir,
 } from './village.mjs'
@@ -179,7 +180,9 @@ async function runLesson(job) {
     const docker = isDockerSandbox(profile)
     const toolCwd = docker ? `${CONTAINER_LESSONS}/${basename(cwd)}` : cwd
     job.sandbox = docker ? 'docker' : 'local'
-    const toolsets = LESSON_TOOLSETS[lesson.domain] ?? LESSON_TOOLSETS.planning
+    // 그림 수업: AI 그림 도구가 켜진 주민이면 image_gen을 더한다 (꺼져 있으면 코드로 그림)
+    const imageEnabled = lesson.domain === 'art' && residentInfo(profile).imageEnabled
+    const toolsets = [...(LESSON_TOOLSETS[lesson.domain] ?? LESSON_TOOLSETS.planning), ...(imageEnabled ? ['image_gen'] : [])]
     const reasoning = lessonReasoning(lesson.difficulty)
     // 같은 커리큘럼에서 앞서 한 수업의 결과물 위치 (이어지는 과제가 자료를 찾을 수 있게)
     const previous = (Array.isArray(job.previousLessons) ? job.previousLessons : [])
@@ -192,7 +195,16 @@ async function runLesson(job) {
     job.settings = { toolsets, reasoning, sandbox: job.sandbox, previousLessons: previous.length }
     job.before = await snapshot(profile)
     job.phase = docker ? '격리된 수업 방에서 수업 중' : '수업 중'
-    const res = await oneshot(profile, lessonPrompt(lesson, goal, toolCwd, previous), { cwd, toolCwd, toolsets, reasoning, timeoutMs: 20 * 60_000 })
+    const cacheImages = join(profileDir(profile), 'cache', 'images')
+    const imagesBefore = new Set(existsSync(cacheImages) ? readdirSync(cacheImages) : [])
+    const res = await oneshot(profile, lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled }), { cwd, toolCwd, toolsets, reasoning, timeoutMs: 20 * 60_000 })
+    // 그림 도구가 캐시에 저장한 그림을 수업 폴더 images/ 로 가져온다 (에이전트가 복사를 못 했어도 결과물로 보이게)
+    if (imageEnabled && existsSync(cacheImages)) {
+      const fresh = readdirSync(cacheImages).filter((f) => !imagesBefore.has(f) && IMAGE_EXT.has(extname(f).toLowerCase()))
+      if (fresh.length) mkdirSync(join(cwd, 'images'), { recursive: true })
+      for (const f of fresh) if (!existsSync(join(cwd, 'images', f))) copyFileSync(join(cacheImages, f), join(cwd, 'images', f))
+      job.settings.imagesCollected = fresh.length
+    }
     job.phase = '배운 것 정리 중'
     const after = await snapshot(profile)
     const learned = diff(job.before, after)
@@ -442,6 +454,30 @@ const routes = {
 
   'POST /api/lessons/reveal': async ({ url, body }) => reveal(lessonFolder(url, body)),
 
+  /** 결과물 그림 보기 (SVG는 스크립트 실행 금지 헤더와 함께) */
+  'GET /api/lessons/image': async ({ url }) => {
+    const dir = lessonFolder(url)
+    const full = resolve(dir, url.searchParams.get('name') ?? '')
+    const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' }
+    const type = types[extname(full).toLowerCase()]
+    if (!full.startsWith(dir + sep) || !type || !existsSync(full) || !statSync(full).isFile()) throw new HttpError(404, '그림을 찾을 수 없어요')
+    if (statSync(full).size > 15_000_000) throw new HttpError(413, '그림 파일이 너무 커요')
+    return { __raw: { type, buffer: readFileSync(full) } }
+  },
+
+  /** 주민 한 명에게만 AI 그림 도구 켜기/끄기 (보호자 확인 후 화면에서 호출) */
+  'POST /api/residents/image': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 바꿔 주세요')
+    try {
+      const info = await setImageTool(profile, body.enable === true)
+      addNews([{ icon: '🎨', profile, text: `${josa(residentName(profile), '이', '가')} ${info.imageEnabled ? 'AI 그림 도구를 쓸 수 있게 됐어요' : 'AI 그림 도구를 내려놓았어요'}.` }])
+      return info
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
   'POST /api/village/reveal': async ({ body }) => {
     const id = String(body?.quest ?? '')
     if (!/^[\w-]+$/.test(id) || !existsSync(questDir(id))) throw new HttpError(404, '의뢰 폴더를 찾을 수 없어요')
@@ -556,6 +592,15 @@ createServer(async (req, res) => {
   try {
     const body = req.method === 'POST' ? await readBody(req) : undefined
     const out = await handler({ req, url, body })
+    if (out?.__raw) {
+      res.writeHead(200, {
+        'Content-Type': out.__raw.type,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+      })
+      return res.end(out.__raw.buffer)
+    }
     Array.isArray(out) ? send(res, out[0], out[1]) : send(res, 200, out)
   } catch (error) {
     send(res, error instanceof HttpError ? error.code : 500, { error: String(error?.message ?? error) })

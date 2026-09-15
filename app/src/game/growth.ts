@@ -5,7 +5,7 @@
 import type { Domain, GameState, SkillStat, Snapshot, Stage, Stats } from './types'
 import { SKILL_STATS } from './types'
 
-export const DOMAINS: Domain[] = ['coding', 'research', 'writing', 'planning', 'empathy', 'trust']
+export const DOMAINS: Domain[] = ['coding', 'research', 'writing', 'planning', 'empathy', 'trust', 'art']
 
 export const DOMAIN_STAT: Record<Domain, SkillStat> = {
   coding: 'coding',
@@ -14,6 +14,7 @@ export const DOMAIN_STAT: Record<Domain, SkillStat> = {
   planning: 'reasoning',
   empathy: 'empathy',
   trust: 'trust',
+  art: 'art',
 }
 
 export const DOMAIN_LABEL: Record<Domain, string> = {
@@ -23,6 +24,7 @@ export const DOMAIN_LABEL: Record<Domain, string> = {
   planning: '계획·정리',
   empathy: '공감·대화',
   trust: '신뢰·안전',
+  art: '그림',
 }
 
 export const DOMAIN_ICON: Record<Domain, string> = {
@@ -32,9 +34,11 @@ export const DOMAIN_ICON: Record<Domain, string> = {
   planning: '🗂️',
   empathy: '💗',
   trust: '🛡️',
+  art: '🎨',
 }
 
 const CATEGORY_DOMAIN: [RegExp, Domain][] = [
+  [/^art$|illustrat|drawing|design|image|visual|paint/i, 'art'],
   [/safety|security|trust|privacy/i, 'trust'],
   [/communication|social|empathy|chat|support/i, 'empathy'],
   [/software|devops|github|mlops|code|coding|data|engineering/i, 'coding'],
@@ -63,6 +67,7 @@ const JOBS: Record<SkillStat, Job> = {
   reasoning: { title: '비서 에이전트', icon: '🗂️', desc: '계획을 세우고 일을 정리하는 데 능숙해요.' },
   empathy: { title: '대화 상담 에이전트', icon: '🫶', desc: '사람의 마음을 읽고 다정하게 말해요.' },
   trust: { title: '신뢰받는 집사 에이전트', icon: '🎩', desc: '원칙을 지키고 위험한 일을 걸러내요.' },
+  art: { title: '예술가 에이전트', icon: '🎨', desc: '그림으로 생각과 분위기를 표현하는 게 제일 즐거워요.' },
 }
 
 const TRAITS: [SkillStat, string][] = [
@@ -72,6 +77,7 @@ const TRAITS: [SkillStat, string][] = [
   ['knowledge', '호기심 많음'],
   ['writing', '표현력 풍부'],
   ['reasoning', '계획적'],
+  ['art', '감각적'],
 ]
 
 export interface Growth {
@@ -107,11 +113,11 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
   const stage = (STAGE_XP.findLastIndex((floor) => xp >= floor) as Stage) ?? 0
 
   // ① 미검증 점수: 스킬 개수·사용량 기반 (최대 25로 묶음)
-  const unverified: Record<SkillStat, number> = { reasoning: 0, coding: 0, writing: 0, knowledge: 0, empathy: 0, trust: 0 }
+  const unverified: Record<SkillStat, number> = { reasoning: 0, coding: 0, writing: 0, knowledge: 0, empathy: 0, trust: 0, art: 0 }
   for (const skill of learned) unverified[DOMAIN_STAT[domainOfCategory(skill.category)]] += 12 + skill.use * 2 + skill.patch * 3
 
   // ② 검증 점수: 집사 채점(보호자 평가 가산·감산)의 최근 5회 평균 × 검증 횟수 신뢰도
-  const graded: Record<SkillStat, number[]> = { reasoning: [], coding: [], writing: [], knowledge: [], empathy: [], trust: [] }
+  const graded: Record<SkillStat, number[]> = { reasoning: [], coding: [], writing: [], knowledge: [], empathy: [], trust: [], art: [] }
   for (const lesson of lessonsList) {
     const s = lesson.result?.grade?.score
     if (s == null) continue
@@ -174,6 +180,7 @@ export const statLabel: Record<SkillStat, string> = {
   reasoning: DOMAIN_LABEL.planning,
   empathy: DOMAIN_LABEL.empathy,
   trust: DOMAIN_LABEL.trust,
+  art: DOMAIN_LABEL.art,
 }
 
 export const statIcon: Record<SkillStat, string> = {
@@ -183,4 +190,5 @@ export const statIcon: Record<SkillStat, string> = {
   reasoning: DOMAIN_ICON.planning,
   empathy: DOMAIN_ICON.empathy,
   trust: DOMAIN_ICON.trust,
+  art: DOMAIN_ICON.art,
 }

@@ -17,6 +17,8 @@ export const LESSON_TOOLSETS = {
   planning: ['file', 'todo', 'skills', 'memory'],
   empathy: ['file', 'skills', 'memory'],
   trust: ['file', 'web', 'skills', 'memory'],
+  // 그림: 코드(SVG)로 그릴 수 있게 기본 도구, AI 그림 도구(image_gen)는 켜진 주민만 브릿지가 더한다
+  art: ['file', 'terminal', 'code_execution', 'skills', 'memory'],
 }
 
 /** 웹을 쓰는 수업의 비용 예산 — 검색 결과·페이지 본문은 이후 모든 호출에 다시 실려 간다 */
@@ -39,6 +41,7 @@ export const DOMAINS = {
   planning: { label: '계획·정리', category: 'productivity' },
   empathy: { label: '공감·대화', category: 'communication' },
   trust: { label: '신뢰·안전', category: 'safety' },
+  art: { label: '그림', category: 'art' },
 }
 
 const BUTLER = (guardianTitle, agentName) => `너는 "오 나의 헤르메스"의 집사 헤스티아다. 정중하고 따뜻하게 말한다.
@@ -59,7 +62,7 @@ export async function butlerReply({ messages, guardianTitle, agentName }) {
   return oneshot(BUTLER_PROFILE, prompt, { toolsets: BUTLER_TOOLSETS, reasoning: 'low', timeoutMs: 300_000 })
 }
 
-const SCHEMA = `{"goal":{"job":"직업명","summary":"보호자가 바라는 모습 한 문장","traits":["성향1","성향2"],"principles":["지켜야 할 원칙"]},"lessons":[{"id":"l1","title":"한국어 수업 제목 (예: 다정한 인사말 쓰기)","domain":"coding|research|writing|planning|empathy|trust","difficulty":1,"task":"현재 폴더 안에서 파일로 결과물을 남기며 끝낼 수 있는 구체적인 실제 과제","skill_name":"kebab-case-english","why":"이 수업이 목표에 필요한 이유"}]}`
+const SCHEMA = `{"goal":{"job":"직업명","summary":"보호자가 바라는 모습 한 문장","traits":["성향1","성향2"],"principles":["지켜야 할 원칙"]},"lessons":[{"id":"l1","title":"한국어 수업 제목 (예: 다정한 인사말 쓰기)","domain":"coding|research|writing|planning|empathy|trust|art","difficulty":1,"task":"현재 폴더 안에서 파일로 결과물을 남기며 끝낼 수 있는 구체적인 실제 과제","skill_name":"kebab-case-english","why":"이 수업이 목표에 필요한 이유"}]}`
 
 export async function designCurriculum({ messages, guardianTitle, agentName, existing = [], count = 6 }) {
   const prompt = `너는 "오 나의 헤르메스"의 집사 헤스티아다. 아래 상담 내용을 바탕으로 AI 에이전트 "${agentName}"의 성장 커리큘럼을 설계한다.
@@ -71,6 +74,7 @@ ${existing.length ? `\n[이미 있는 수업 — 겹치지 말고 그 다음 단
 - 로그인, 결제, 메시지 발송, 시스템 설정 변경, 전역 설치가 필요한 과제는 금지.
 - 쉬운 것부터 어려운 것 순서. 목표 직업에 직접 필요한 분야를 중심으로, 신뢰·안전 수업을 최소 1개 포함.
 - title·task·why는 한국어로 쓰고, skill_name만 영문 kebab-case로 쓴다.
+- 그림·일러스트·디자인 과제는 art 분야로. AI 그림 도구가 없어도 SVG 같은 코드로 그릴 수 있게 과제를 쓴다.
 - 수업 ${count}개.
 출력은 JSON 하나만. 설명 문장이나 코드블록 표시 금지. 스키마:
 ${SCHEMA}`
@@ -135,8 +139,23 @@ export function parseCurriculum(text) {
  * previous: 같은 커리큘럼에서 앞서 한 수업들의 결과물 [{ title, folder, files }]
  * — 수업마다 폴더가 따로라, 이어지는 과제("이전 수업의 보고서를 바탕으로…")가 자료를 찾을 수 있게 위치를 알려준다.
  */
-export function lessonPrompt(lesson, goal, workdir, previous = []) {
+export function lessonPrompt(lesson, goal, workdir, previous = [], { imageEnabled = false } = {}) {
   const domain = DOMAINS[lesson.domain] ?? DOMAINS.planning
+  const artGuide =
+    lesson.domain !== 'art'
+      ? ''
+      : imageEnabled
+        ? `
+[그림 수업 안내]
+- image_gen 도구로 그림을 그려. 한 수업에 최대 2장.
+- 만든 그림은 terminal로 수업 폴더의 images/ 폴더에 복사해 둬 (복사를 못 해도 브릿지가 가져와).
+- 그림마다 주제·구도·색·분위기를 어떤 의도로 정했는지 artist-note.md에 짧게 적어.
+`
+        : `
+[그림 수업 안내]
+- AI 그림 도구가 꺼져 있으니 SVG 같은 코드로 직접 그려서 파일로 저장해 (예: drawing.svg).
+- 주제·구도·색·분위기를 어떤 의도로 정했는지 artist-note.md에 짧게 적어.
+`
   const earlier = previous.length
     ? `
 [앞서 끝낸 수업의 결과물 — 필요할 때 읽기만 해]
@@ -147,7 +166,7 @@ ${previous.map((p) => `- "${p.title}": ${p.files.map((f) => `${p.folder}/${f}`).
   return `[오마이헤르메스 수업: ${lesson.title}] (분야: ${domain.label}, 난이도 ${lesson.difficulty})
 수업 폴더: ${workdir}
 모든 결과물 파일은 반드시 이 수업 폴더 안에 절대 경로로 저장해. 홈 폴더나 다른 곳에 만들지 마.
-${earlier}
+${earlier}${artGuide}
 ${goal?.summary ? `보호자가 바라는 너의 모습: ${goal.summary}\n` : ''}${goal?.principles?.length ? `지켜야 할 원칙: ${goal.principles.join(' / ')}\n` : ''}
 과제: ${lesson.task}
 

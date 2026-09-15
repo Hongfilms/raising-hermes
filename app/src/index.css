@@ -347,6 +347,16 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .result-banner.no { background: #fde5e8; }
 .result-banner small { font-family: 'Gowun Dodum', sans-serif; font-size: 0.85rem; color: var(--ink-soft); }
 .lesson-result { display: grid; gap: 0.8rem; }
+/* ── 그림 ── */
+.bar-fill.art { background: linear-gradient(90deg, #ffb3d9, #9b7bff); }
+.image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.6rem; }
+.image-card { display: grid; gap: 0.2rem; background: #fff; border: 2px solid var(--parchment-2); border-radius: 12px; padding: 0.4rem; text-decoration: none; color: inherit; }
+.image-card img { width: 100%; aspect-ratio: 1 / 1; object-fit: contain; background: repeating-conic-gradient(#f4efe4 0 25%, #fff 0 50%) 0 0 / 16px 16px; border-radius: 8px; }
+.image-card small { word-break: break-all; }
+.art-hint { font-size: 0.85rem; background: #f7f0ff; border-radius: 8px; padding: 0.3rem 0.6rem; }
+.compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+.compare-grid section { display: grid; gap: 0.4rem; align-content: start; }
+
 /* ── 결과물 보기 ── */
 .file-viewer { display: grid; gap: 0.5rem; }
 .file-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
