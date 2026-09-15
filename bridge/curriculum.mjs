@@ -22,7 +22,7 @@ export const LESSON_TOOLSETS = {
 }
 
 /** 웹을 쓰는 수업의 비용 예산 — 검색 결과·페이지 본문은 이후 모든 호출에 다시 실려 간다 */
-const LESSON_WEB_BUDGET = `비용 예산 (꼭 지켜):
+export const LESSON_WEB_BUDGET = `비용 예산 (꼭 지켜):
 - web_search는 최대 3번, web_extract는 최대 1번(페이지 2개까지). 검색 결과 요약으로 충분하면 추출하지 마.
 - 결과물은 완성한 뒤 write_file 한 번으로 저장하고, 다시 읽거나 고쳐 쓰지 마.
 - 스킬 저장은 skill_manage 한 번으로 끝내.
@@ -140,7 +140,7 @@ export function parseCurriculum(text) {
  * — 수업마다 폴더가 따로라, 이어지는 과제("이전 수업의 보고서를 바탕으로…")가 자료를 찾을 수 있게 위치를 알려준다.
  */
 /** 그림 분야 안내 — 그림 도구가 켜져 있으면 AI로, 꺼져 있으면 코드(SVG)로 */
-function artGuideFor(domain, imageEnabled, unit) {
+export function artGuideFor(domain, imageEnabled, unit) {
   if (domain !== 'art') return ''
   return imageEnabled
     ? `

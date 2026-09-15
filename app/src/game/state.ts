@@ -56,6 +56,20 @@ export function addLessons(g: GameState, lessons: Lesson[], source: Lesson['sour
   return { ...g, curriculum: { ...existing, lessons: [...existing.lessons, ...fresh] } }
 }
 
+/** 📊 시험을 기록 맨 앞에 넣는다 */
+export function addExam(g: GameState, exam: Lesson): GameState {
+  if (g.exams?.some((e) => e.id === exam.id)) return g
+  return { ...g, exams: [{ ...exam, source: 'exam' as const, status: 'todo' as const, attempts: 0 }, ...(g.exams ?? [])].slice(0, 100) }
+}
+
+function applyExamResult(g: GameState, exam: Lesson, result: LessonResult): GameState {
+  const exams = (g.exams ?? []).map((e) =>
+    e.id === exam.id ? { ...e, status: result.success ? ('done' as const) : ('failed' as const), attempts: 1, result: { ...result, finishedAt: Date.now() } } : e,
+  )
+  const score = result.grade?.score
+  return log({ ...g, activeJobId: undefined, exams }, score != null ? `📊 ${exam.title} ${score}점` : `📊 ${exam.title} — 채점하지 못했어요${result.reason ? ` (${result.reason})` : ''}`)
+}
+
 /** 📮 맡긴 일을 목록 맨 앞에 넣는다 (다시 맡기면 그대로 둔다) */
 export function addWork(g: GameState, work: Lesson): GameState {
   const works = g.works ?? []
@@ -94,6 +108,8 @@ function applyWorkResult(g: GameState, work: Lesson, result: LessonResult): Game
 export function applyLessonResult(g: GameState, lessonId: string, result: LessonResult): GameState {
   const work = g.works?.find((w) => w.id === lessonId)
   if (work) return applyWorkResult(g, work, result)
+  const exam = g.exams?.find((e) => e.id === lessonId)
+  if (exam) return applyExamResult(g, exam, result)
   const lesson = g.curriculum?.lessons.find((l) => l.id === lessonId)
   if (!g.curriculum || !lesson) return { ...g, activeJobId: undefined }
   const lessons = g.curriculum.lessons.map((l) =>

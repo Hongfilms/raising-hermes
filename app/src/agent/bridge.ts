@@ -6,6 +6,7 @@ import type {
   BoardItem,
   ChatMessage,
   Curriculum,
+  Domain,
   Goal,
   Grade,
   Learned,
@@ -92,6 +93,27 @@ export interface ReviewData {
   pending: number
 }
 
+/** 📊 고정 시험지 */
+export interface ExamInfo {
+  domain: Domain
+  version: number
+  title: string
+  task: string
+}
+
+/** 📱 폰에서 보기 */
+export interface RemoteInfo {
+  enabled: boolean
+  running: boolean
+  port: number
+  pin: string | null
+  locked: boolean
+  addresses: { name: string; address: string; url: string; kind: 'tailscale' | 'lan' }[]
+  tailscale: { installed: boolean; running: boolean; dnsName: string | null; url: string | null }
+  sessions: { id: string; label: string; createdAt: number; lastSeen: number }[]
+  builtAt: number | null
+}
+
 export interface HermesStatus {
   installed: boolean
   version?: string
@@ -113,6 +135,8 @@ async function call<T>(path: string, init?: { method?: string; body?: unknown })
   const text = await res.text()
   if (!text.startsWith('{')) throw new Error('브릿지가 꺼져 있어요. `node bridge/server.mjs`를 실행해 주세요.')
   const data = JSON.parse(text)
+  // 📱 폰 접속이 만료되면 PIN 화면으로
+  if (res.status === 401 && data.remoteLogin) window.location.assign('/')
   if (!res.ok) throw new Error(data.error ?? `오류 ${res.status}`)
   return data as T
 }
@@ -141,6 +165,12 @@ export const bridge = {
   lessonFile: (profile: string, lessonId: string, name: string) =>
     call<{ name: string; text: string }>(`lessons/file?${q(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`),
   revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
+  exams: () => call<{ exams: ExamInfo[] }>('exams'),
+  startExam: (profile: string, domain: Domain) => call<{ jobId: string; lesson: Lesson }>('exams', { body: { profile, domain } }),
+  remote: () => call<RemoteInfo>('remote'),
+  setRemote: (enable: boolean) => call<RemoteInfo>('remote', { body: { enable } }),
+  rotateRemotePin: () => call<RemoteInfo>('remote/pin', { body: {} }),
+  revokeRemote: (id: string) => call<RemoteInfo>('remote/revoke', { body: { id } }),
   review: (profile: string) => call<ReviewData>(`review?${q(profile)}`),
   reviewAction: (profile: string, action: string, id?: string, text?: string) => call<ReviewData>('review', { body: { profile, action, id, text } }),
   reviewSkill: (profile: string, name: string) => call<{ text: string }>(`review/skill?${q(profile)}&name=${encodeURIComponent(name)}`),

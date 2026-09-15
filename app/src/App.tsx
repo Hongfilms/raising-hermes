@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
+import type { Domain, GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
 import { bridge, galleryImageUrl, type HermesStatus } from './agent/bridge'
 import { computeGrowth, STAGE_NAME } from './game/growth'
 import { buildSoul } from './game/persona'
-import { addLessons, addWork, applyLessonResult, applyQuestReward, claimMilestones, newGame, reviewWork, type NewGameOptions } from './game/state'
+import { addExam, addLessons, addWork, applyLessonResult, applyQuestReward, claimMilestones, newGame, reviewWork, type NewGameOptions } from './game/state'
 import { RACES } from './game/data/races'
 import { activeProfile, flushSave, loadGame, onSaveEvent, saveGame, setActiveProfile, startSaveWatch, syncAll, syncGame } from './game/save'
 import { Room } from './components/Room'
@@ -20,12 +20,14 @@ import { Village } from './components/Village'
 import { Gallery } from './components/Gallery'
 import { WorkBoard } from './components/WorkBoard'
 import { ReviewInbox } from './components/ReviewInbox'
+import { ExamBoard } from './components/ExamBoard'
+import { RemoteSection } from './components/RemoteSection'
 import { BackupSection } from './components/BackupSection'
 import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -213,6 +215,19 @@ export default function App() {
     }
   }
 
+  const startExam = async (domain: Domain) => {
+    if (!game) return
+    setError('')
+    try {
+      const { jobId, lesson } = await bridge.startExam(game.profile, domain)
+      update((g) => ({ ...addExam(g, lesson), activeJobId: jobId }))
+      setRunVisible(true)
+      setModal(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
   const retestLesson = async (lesson: Lesson) => {
     if (!game) return
     setError('')
@@ -351,6 +366,7 @@ export default function App() {
           <nav className="commands">
             <button className="btn primary cmd" disabled={!connected || loginNeeded} onClick={() => setModal('lessons')}>📚<span>수업</span></button>
             <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('work')}>📮<span>일 맡기기</span></button>
+            <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('exam')}>📊<span>실력 시험</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('butler')}>🎩<span>집사 상담</span></button>
             <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('talk')}>💬<span>대화하기</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('village')}>🏘️<span>마을</span></button>
@@ -403,6 +419,7 @@ export default function App() {
         />
       )}
       {modal === 'review' && <ReviewInbox game={game} onChanged={setReviewPending} onClose={() => setModal(null)} />}
+      {modal === 'exam' && <ExamBoard game={game} running={!!game.activeJobId} onStart={(d) => void startExam(d)} onClose={() => setModal(null)} />}
       {modal === 'shop' && <Shop game={game} onUpdate={update} onClose={() => setModal(null)} />}
       {modal === 'room' && <RoomEditor game={game} onUpdate={update} onClose={() => setModal(null)} />}
       {modal === 'book' && <GrowthBook game={game} snapshot={game.lastSnapshot} onClose={() => setModal(null)} />}
@@ -420,6 +437,7 @@ export default function App() {
           }}
           onClose={() => setModal(null)}
         >
+          <RemoteSection />
           <BackupSection game={game} beforeBackup={() => flushSave(profile)} onRestored={(p) => void switchResident(p)} />
         </SettingsPanel>
       )}

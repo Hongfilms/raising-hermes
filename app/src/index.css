@@ -348,6 +348,26 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .result-banner.no { background: #fde5e8; }
 .result-banner small { font-family: 'Gowun Dodum', sans-serif; font-size: 0.85rem; color: var(--ink-soft); }
 .lesson-result { display: grid; gap: 0.8rem; }
+/* ── 실력 시험 · 폰에서 보기 ── */
+.exam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0.6rem; }
+.exam-card { display: grid; gap: 0.35rem; align-content: start; padding: 0.75rem 0.85rem; border-radius: 12px; border: 2px solid var(--parchment-2); background: #fff; min-width: 0; overflow-wrap: anywhere; }
+.exam-card .act-name small { font-family: 'Gowun Dodum', sans-serif; font-size: 0.85rem; color: var(--ink-soft); }
+.exam-card details summary { cursor: pointer; font-size: 0.85rem; color: var(--ink-soft); }
+.exam-score { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.1rem 0.6rem; }
+.exam-score strong { font-family: 'Jua', sans-serif; font-size: 1.8rem; grid-row: span 2; }
+.exam-score strong.great { color: #b7791f; }
+.exam-score strong.ok { color: #1e4fa3; }
+.exam-score strong.low { color: #a3273d; }
+.sparkline { width: 100%; max-width: 160px; height: 44px; color: var(--gold-dark); }
+.sparkline polyline { stroke: currentColor; }
+.sparkline circle { fill: currentColor; }
+.sparkline .pass-line { stroke: #d8cfc0; stroke-dasharray: 3 3; stroke-width: 1; }
+.exam-history { list-style: none; margin: 0.3rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
+.exam-history li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.3rem; font-size: 0.88rem; }
+.remote-pin { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.remote-pin strong { font-family: ui-monospace, Menlo, monospace; font-size: 1.8rem; letter-spacing: 0.25em; background: #fff; border: 2px solid var(--parchment-2); border-radius: 10px; padding: 0.1rem 0.6rem; }
+.remote-section code { overflow-wrap: anywhere; }
+
 /* ── 일 맡기기 · 검토함 ── */
 .work-form textarea, .review-list textarea { width: 100%; box-sizing: border-box; border: 2px solid var(--parchment-2); border-radius: 10px; padding: 0.5rem 0.7rem; font: inherit; background: #fff; resize: vertical; }
 .work-form details summary { cursor: pointer; font-size: 0.9rem; color: var(--ink-soft); margin: 0.3rem 0; }

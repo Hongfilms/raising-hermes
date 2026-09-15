@@ -18,6 +18,8 @@ import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot,
 import { diff, snapshot } from './growth.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
+import { EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
+import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import { readSave, writeSave } from './saves.mjs'
 import { BACKUP_DIR, createBackup, listBackups, restoreBackup } from './backup.mjs'
@@ -244,6 +246,7 @@ const learnedNothing = (l) => !l.newSkills.length && !l.improvedSkills.length &&
 async function runLesson(job) {
   const { lesson, goal, profile } = job
   const isWork = lesson.source === 'work'
+  const isExam = lesson.source === 'exam'
   try {
     const cwd = lessonWorkdir(lesson, profile)
     const docker = isDockerSandbox(profile)
@@ -251,10 +254,10 @@ async function runLesson(job) {
     job.sandbox = docker ? 'docker' : 'local'
     // 그림 수업: AI 그림 도구가 켜진 주민이면 image_gen을 더한다 (꺼져 있으면 코드로 그림)
     const imageEnabled = lesson.domain === 'art' && residentInfo(profile).imageEnabled
-    const toolsets = [...(LESSON_TOOLSETS[lesson.domain] ?? LESSON_TOOLSETS.planning), ...(imageEnabled ? ['image_gen'] : [])]
+    const toolsets = [...(isExam ? examToolsets(lesson.domain) : (LESSON_TOOLSETS[lesson.domain] ?? LESSON_TOOLSETS.planning)), ...(imageEnabled ? ['image_gen'] : [])]
     const reasoning = lessonReasoning(lesson.difficulty)
     // 같은 커리큘럼에서 앞서 한 수업의 결과물 위치 (이어지는 과제가 자료를 찾을 수 있게)
-    const previous = (!isWork && Array.isArray(job.previousLessons) ? job.previousLessons : [])
+    const previous = (!isWork && !isExam && Array.isArray(job.previousLessons) ? job.previousLessons : [])
       .filter((p) => p && /^[\w-]+$/.test(String(p.id)) && p.id !== lesson.id)
       .map((p) => ({ id: p.id, title: String(p.title ?? '').slice(0, 60), dir: join(lessonsDir(profile), p.id) }))
       .filter((p) => existsSync(p.dir))
@@ -263,14 +266,16 @@ async function runLesson(job) {
       .filter((p) => p.files.length)
     job.settings = { toolsets, reasoning, sandbox: job.sandbox, previousLessons: previous.length }
     job.before = await snapshot(profile)
-    job.phase = isWork ? '맡긴 일을 하는 중' : docker ? '격리된 수업 방에서 수업 중' : '수업 중'
+    job.phase = isExam ? '시험 보는 중' : isWork ? '맡긴 일을 하는 중' : docker ? '격리된 수업 방에서 수업 중' : '수업 중'
     if (isWork && lesson.reference) {
       mkdirSync(cwd, { recursive: true })
       writeFileSync(join(cwd, 'reference.md'), String(lesson.reference).slice(0, 20_000))
     }
     const cacheImages = join(profileDir(profile), 'cache', 'images')
     const imagesBefore = new Set(existsSync(cacheImages) ? readdirSync(cacheImages) : [])
-    const res = await oneshot(profile, isWork
+    const res = await oneshot(profile, isExam
+        ? examPrompt(lesson, toolCwd, { imageEnabled })
+        : isWork
         ? workPrompt(lesson, goal, toolCwd, { imageEnabled, hasReference: !!lesson.reference, guardianTitle: residentInfo(profile).meta.guardianTitle })
         : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled }), { cwd, toolCwd, toolsets, reasoning, timeoutMs: 20 * 60_000 })
     // 그림 도구가 캐시에 저장한 그림을 수업 폴더 images/ 로 가져온다 (에이전트가 복사를 못 했어도 결과물로 보이게)
@@ -321,7 +326,7 @@ async function runLesson(job) {
         {
           icon: '📚',
           profile,
-          text: `${josa(residentName(profile), '이', '가')} ${isWork ? `맡긴 일 "${lesson.title}"을(를) 끝냈어요` : `수업 "${lesson.title}" 통과했어요${grade?.score != null ? ` (집사 채점 ${grade.score}점)` : ''}`}${learned.newSkills.length ? ` · 새 스킬 ${learned.newSkills.length}개` : ''}.`,
+          text: `${josa(residentName(profile), '이', '가')} ${isExam ? `실력 시험 "${lesson.title}"에서 ${grade?.score ?? '?'}점을 받았어요` : isWork ? `맡긴 일 "${lesson.title}"을(를) 끝냈어요` : `수업 "${lesson.title}" 통과했어요${grade?.score != null ? ` (집사 채점 ${grade.score}점)` : ''}`}${learned.newSkills.length ? ` · 새 스킬 ${learned.newSkills.length}개` : ''}.`,
         },
       ])
     }
@@ -331,7 +336,7 @@ async function runLesson(job) {
     job.result = { success: false, reason: String(error?.message ?? error) }
   } finally {
     job.finishedAt = Date.now()
-    spend('lesson', job.result?.usage?.totalTokens, `${residentName(profile)} · ${isWork ? '📮 ' : ''}${lesson.title}`)
+    spend('lesson', job.result?.usage?.totalTokens, `${residentName(profile)} · ${isExam ? '📊 ' : isWork ? '📮 ' : ''}${lesson.title}`)
     persistJob(job)
   }
 }
@@ -555,6 +560,33 @@ const routes = {
     return out
   },
 
+  /** 📊 분야별 고정 시험지 — 문제는 브릿지가 정한다 (화면에서 바꿀 수 없다) */
+  'GET /api/exams': async () => ({ exams: Object.entries(EXAMS).map(([domain, e]) => ({ domain, version: e.version, title: e.title, task: e.task })) }),
+
+  'POST /api/exams': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    const lesson = examLesson(String(body.domain ?? ''))
+    if (!lesson) throw new HttpError(400, '알 수 없는 시험 분야예요')
+    if (!residentInfo(profile).loggedIn) throw new HttpError(400, `${josa(residentName(profile), '은', '는')} 아직 두뇌 로그인이 안 됐어요`)
+    const started = startJob({ id: randomUUID(), type: 'lesson', profile, lesson, goal: null, previousLessons: [], status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
+    return { ...started, lesson }
+  },
+
+  /** 📱 폰에서 보기 — 설정은 이 컴퓨터(로컬 창구)에서만 (폰 창구에서는 막힌다) */
+  'GET /api/remote': async () => remoteInfo(),
+
+  'POST /api/remote': async ({ body }) => {
+    try {
+      return await setRemoteEnabled(body.enable === true, handleApi)
+    } catch (error) {
+      throw new HttpError(500, error.message)
+    }
+  },
+
+  'POST /api/remote/pin': async () => remoteRotatePin(),
+
+  'POST /api/remote/revoke': async ({ body }) => remoteRevoke(body.id === 'all' ? 'all' : String(body.id ?? '')),
+
   /** 🔍 검토함: 에이전트가 스스로 남긴 기억·스킬 확인 · 고치기 · 지우기 · 보관 · 되돌리기 */
   'GET /api/review': async ({ url }) => reviewInbox(residentFrom(url)),
 
@@ -763,9 +795,8 @@ const routes = {
   },
 }
 
-createServer(async (req, res) => {
-  if (!allowed(req)) return send(res, 403, { error: 'forbidden' })
-  const url = new URL(req.url, 'http://x')
+/** 요청 하나를 routes로 처리한다 — 로컬 창구와 📱 폰 창구(PIN 로그인 후)가 함께 쓴다 */
+async function handleApi(req, res, url) {
   const handler = routes[`${req.method} ${url.pathname}`]
   if (!handler) return send(res, 404, { error: 'not found' })
   try {
@@ -784,7 +815,13 @@ createServer(async (req, res) => {
   } catch (error) {
     send(res, error instanceof HttpError ? error.code : 500, { error: String(error?.message ?? error) })
   }
+}
+
+createServer(async (req, res) => {
+  if (!allowed(req)) return send(res, 403, { error: 'forbidden' })
+  await handleApi(req, res, new URL(req.url, 'http://x'))
 }).listen(PORT, '127.0.0.1', () => {
+  void startRemoteIfEnabled(handleApi).catch((error) => console.error(`📱 폰 접속 창구를 열지 못했어요: ${error.message}`))
   const schedule = getSchedule()
   console.log(
     `오마이헤르메스 브릿지: http://127.0.0.1:${PORT}  (주민: ${residentProfiles().join(', ')} · 마을 시간 ${schedule.enabled ? schedule.wakeTimes.join('/') : '꺼짐'})`,

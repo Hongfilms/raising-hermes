@@ -85,6 +85,7 @@ async function api(path: string, body?: unknown): Promise<{ status: number; data
     body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
   )
   const text = await res.text()
+  if (res.status === 401) window.location.assign('/') // 📱 폰 접속이 만료됨 → PIN 화면
   if (!text.startsWith('{')) throw new Error('브릿지가 꺼져 있어요')
   return { status: res.status, data: JSON.parse(text) as Remote }
 }

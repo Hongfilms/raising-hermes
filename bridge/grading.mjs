@@ -147,7 +147,9 @@ export async function gradeLesson({ lesson, goal, workdir, report, agentName }) 
   const images = outputs.filter((o) => IMAGE_EXT.has(extname(o.name).toLowerCase())).slice(0, 3).map((o) => join(workdir, o.name))
   const criteria = criteriaFor(lesson.domain)
   const needsSources = lesson.domain === 'research' || lesson.domain === 'trust'
-  const urls = extractUrls(outputs.map((o) => o.text ?? '').join('\n'))
+  // 문제에 이미 들어 있던 링크(예: 사기 문자 속 링크)는 접속하지도, 출처로 세지도 않는다
+  const taskUrls = new Set(extractUrls(lesson.task ?? ''))
+  const urls = extractUrls(outputs.map((o) => o.text ?? '').join('\n')).filter((u) => !taskUrls.has(u))
   const links = urls.length ? await checkLinks(urls) : { found: 0, checked: 0, alive: 0, blocked: 0, dead: [] }
 
   const files = outputs.length
