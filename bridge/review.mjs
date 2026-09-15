@@ -44,7 +44,7 @@ const memoryPath = (profile, file) => join(profileDir(profile), 'memories', file
 const writeMemory = (profile, file, entries) => writeAtomic(memoryPath(profile, file), entries.length ? `${entries.join('\n§\n')}\n` : '')
 
 /** 에이전트가 만든 스킬만 (기본 제공·허브 설치 스킬은 검토 대상이 아니다) */
-async function learnedSkills(profile) {
+export async function learnedSkills(profile) {
   const root = join(profileDir(profile), 'skills')
   const usage = parseUsage((await runProfile(profile, ['curator', 'usage'], { timeoutMs: 60_000 })).stdout)
   return findSkillFiles(root)
@@ -58,6 +58,10 @@ async function learnedSkills(profile) {
         description: meta.description ?? '',
         category: meta.category ?? (folder.length > 2 ? folder[0] : 'general'),
         origin: usage[name]?.origin ?? 'agent',
+        use: usage[name]?.use ?? 0,
+        view: usage[name]?.view ?? 0,
+        patch: usage[name]?.patch ?? 0,
+        lastActivity: usage[name]?.last ?? 'never',
         hash: hash(text),
         updatedAt: statSync(file).mtimeMs,
         file,

@@ -45,9 +45,12 @@ export const EXAMS = {
 }
 
 /** 기억 저장 도구는 빼고, 이미 익힌 스킬을 읽는 도구는 남긴다 */
+/** 🧠 두뇌 비교 시험에 쓸 수 있는 ChatGPT 로그인 모델 (가격: luna 1 · terra 2.5 · sol 5배) */
+export const BRAINS = ['gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol']
+
 export const examToolsets = (domain) => (LESSON_TOOLSETS[domain] ?? LESSON_TOOLSETS.planning).filter((t) => t !== 'memory')
 
-export function examLesson(domain) {
+export function examLesson(domain, model = null) {
   const exam = EXAMS[domain]
   if (!exam) return null
   return {
@@ -60,6 +63,7 @@ export function examLesson(domain) {
     why: '같은 문제로 성장 곡선을 그리는 고정 시험',
     source: 'exam',
     examVersion: exam.version,
+    ...(model ? { model } : {}),
   }
 }
 

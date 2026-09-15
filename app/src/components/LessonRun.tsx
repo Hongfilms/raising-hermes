@@ -248,6 +248,12 @@ export function LessonRun({ game, jobId, onFinish, onHide }: Props) {
               <p className="usage-line">
                 <span>🔋 {formatTokens(result.usage.totalTokens)} 토큰</span>
                 <span>📞 AI 호출 {result.usage.apiCalls ?? '?'}회</span>
+                {result.quota && (
+                  <span>
+                    ⚡ 체력 {Object.entries(result.quota).map(([k, v]) => `${k === 'weekly' ? '이번 주' : '5시간'} -${v}%`).join(' · ')}
+                  </span>
+                )}
+                {result.settings?.model && <span>🧠 {result.settings.model}</span>}
                 {result.settings && (
                   <span>
                     🧰 {result.settings.toolsets.join('·')} · 추론 {result.settings.reasoning}

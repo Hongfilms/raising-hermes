@@ -44,7 +44,7 @@ export function Talk({ game, growth, onUpdate, onClose }: { game: GameState; gro
         <div className="talk-side">
           <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={growth.stage} mood="happy" size={150} className="idle" />
           <p className="conn on">🟢 내 헤르메스 (전용 프로필)</p>
-          <p className="hint">대화는 진짜 Hermes 세션으로 이어져요. {game.name}이(가) 보호자에 대해 알게 된 건 스스로 기억으로 남겨요. 그림을 그리면 🖼️ 작품실에 모여요.</p>
+          <p className="hint">대화는 진짜 Hermes 세션으로 이어져요. {game.name}이(가) 보호자에 대해 알게 된 건 스스로 기억으로 남겨요. 그림을 그리면 🖼️ 작품실에 모여요. 대화는 가벼운 도구만 써서 아껴요 — 파일을 만드는 긴 일은 📮 일 맡기기로 맡겨 주세요.</p>
         </div>
 
         <div className="talk-main">

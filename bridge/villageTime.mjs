@@ -70,18 +70,51 @@ export function nextWake(schedule = getSchedule(), now = new Date()) {
 }
 
 // ── 하루 체력 (토큰 사용 기록) ──
+/**
+ * 최근 며칠 동안 일의 종류별 평균 토큰, 그리고 토큰 100만 개당 실제 체력(사용 한도 %) 소모.
+ * 체력 소모는 실행 전후 한도 차이로 잰 값이라 보호자가 같은 시간에 ChatGPT를 쓰면 섞인다 — 추정치.
+ */
+export function ledgerStats(days = 14) {
+  const all = readJson(LEDGER_FILE, {})
+  const keys = Object.keys(all).sort().slice(-days)
+  const byKind = {}
+  const quota = { session: 0, weekly: 0, tokens: 0, samples: 0 }
+  for (const k of keys) {
+    for (const r of all[k].runs ?? []) {
+      const label = String(r.label ?? '')
+      const kind = r.kind === 'lesson' ? (label.includes('📮') ? 'work' : label.includes('📊') ? 'exam' : 'lesson') : r.kind
+      const b = (byKind[kind] ??= { runs: 0, tokens: 0 })
+      b.runs += 1
+      b.tokens += r.tokens
+      if (r.quota && r.tokens >= 10_000) {
+        quota.samples += 1
+        quota.tokens += r.tokens
+        quota.session += r.quota.session ?? 0
+        quota.weekly += r.quota.weekly ?? 0
+      }
+    }
+  }
+  for (const b of Object.values(byKind)) b.avg = Math.round(b.tokens / b.runs)
+  const perMillion = (v) => Math.round((v / quota.tokens) * 1e6 * 10) / 10
+  return {
+    days: keys.length,
+    byKind,
+    quotaPerMillion: quota.samples ? { session: perMillion(quota.session), weekly: perMillion(quota.weekly), samples: quota.samples } : null,
+  }
+}
+
 export function ledgerToday() {
   return readJson(LEDGER_FILE, {})[todayKey()] ?? { tokens: 0, runs: [] }
 }
 
-export function spend(kind, tokens, label) {
+export function spend(kind, tokens, label, extra = {}) {
   const n = Number(tokens)
   if (!Number.isFinite(n) || n <= 0) return
   const all = readJson(LEDGER_FILE, {})
   const key = todayKey()
   const day = all[key] ?? { tokens: 0, runs: [] }
   day.tokens += n
-  day.runs = [...day.runs, { at: Date.now(), kind, tokens: n, label: String(label ?? '').slice(0, 80) }].slice(-200)
+  day.runs = [...day.runs, { at: Date.now(), kind, tokens: n, label: String(label ?? '').slice(0, 80), ...extra }].slice(-200)
   all[key] = day
   // 최근 30일만 보관
   const keep = Object.keys(all).sort().slice(-30)

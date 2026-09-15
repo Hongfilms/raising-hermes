@@ -6,6 +6,7 @@ import { LessonFiles } from './FileViewer'
 import { formatTokens } from './labels'
 import { Modal } from './ui'
 
+const BRAIN_COST: Record<string, string> = { 'gpt-5.6-luna': '가격 1배', 'gpt-5.6-terra': '가격 2.5배', 'gpt-5.6-sol': '가격 5배' }
 const day = (ms?: number) => (ms ? new Date(ms).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '')
 
 /** 점수 변화를 작은 선 그래프로 */
@@ -27,20 +28,25 @@ function Sparkline({ scores }: { scores: number[] }) {
 interface Props {
   game: GameState
   running: boolean
-  onStart: (domain: Domain) => void
+  onStart: (domain: Domain, model?: string) => void
   onClose: () => void
 }
 
 /** 📊 분야별 고정 시험 — 같은 문제로 다시 보며 성장 곡선을 그린다 */
 export function ExamBoard({ game, running, onStart, onClose }: Props) {
   const [exams, setExams] = useState<ExamInfo[]>()
+  const [brains, setBrains] = useState<string[]>([])
+  const [brain, setBrain] = useState('')
   const [error, setError] = useState('')
   const [viewing, setViewing] = useState<Lesson | null>(null)
 
   useEffect(() => {
     bridge
       .exams()
-      .then((r) => setExams(r.exams))
+      .then((r) => {
+        setExams(r.exams)
+        setBrains(r.brains ?? [])
+      })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)))
   }, [])
 
@@ -56,13 +62,29 @@ export function ExamBoard({ game, running, onStart, onClose }: Props) {
         보여줘요. 시험 중에는 기억을 남기지 않고 스킬도 고치지 않아요. 한 번에 수업 한 번 정도의 사용량이 들어요.
       </p>
       {error && <p className="error">{error}</p>}
+      {!!brains.length && (
+        <div className="work-options">
+          <label>
+            🧠 두뇌 비교 (선택)
+            <select value={brain} onChange={(e) => setBrain(e.target.value)}>
+              <option value="">평소 두뇌로 보기 (성장 곡선에 기록)</option>
+              {brains.map((b) => (
+                <option key={b} value={b}>
+                  {b} — 비교용 · {BRAIN_COST[b] ?? ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {brain && <p className="hint">비교 시험 점수는 성장 곡선·능력치에 넣지 않고 "지난 결과"에만 🧠 표시로 남아요. 평소 두뇌가 이 두뇌와 같으면 평소 시험으로 기록돼요.</p>}
       {!exams ? (
         <p className="empty">시험지를 가져오는 중…</p>
       ) : (
         <div className="exam-grid">
           {exams.map((exam) => {
             const history = historyOf(exam)
-            const scores = history.map((h) => h.result!.grade!.score!)
+            const scores = history.filter((h) => !h.model).map((h) => h.result!.grade!.score!)
             const first = scores[0]
             const last = scores[scores.length - 1]
             const delta = scores.length > 1 ? last - first : null
@@ -97,6 +119,7 @@ export function ExamBoard({ game, running, onStart, onClose }: Props) {
                         <li key={h.id}>
                           <span>
                             {day(h.result?.finishedAt)} · <strong>{h.result?.grade?.score}점</strong>
+                            {h.model ? <span className="badge"> 🧠 {h.model.replace('gpt-5.6-', '')}</span> : null}
                             {h.result?.usage?.totalTokens ? ` · 🔋${formatTokens(h.result.usage.totalTokens)}` : ''}
                           </span>
                           <button className="btn small ghost" onClick={() => setViewing(h)}>
@@ -108,8 +131,8 @@ export function ExamBoard({ game, running, onStart, onClose }: Props) {
                   </details>
                 )}
                 <footer className="lesson-foot">
-                  <button className="btn small primary" disabled={running} onClick={() => onStart(exam.domain)}>
-                    {scores.length ? '📝 다시 보기' : '📝 시험 보기'}
+                  <button className="btn small primary" disabled={running} onClick={() => onStart(exam.domain, brain || undefined)}>
+                    {brain ? `🧠 ${brain.replace('gpt-5.6-', '')}로 비교 시험` : scores.length ? '📝 다시 보기' : '📝 시험 보기'}
                   </button>
                 </footer>
               </article>

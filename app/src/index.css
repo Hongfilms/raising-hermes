@@ -348,6 +348,14 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .result-banner.no { background: #fde5e8; }
 .result-banner small { font-family: 'Gowun Dodum', sans-serif; font-size: 0.85rem; color: var(--ink-soft); }
 .lesson-result { display: grid; gap: 0.8rem; }
+/* ── 체력 · 비용 ── */
+.pill.warn { background: #fde5e8; color: #a3273d; border-color: #f3c6ce; }
+.stamina-windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 0.6rem; }
+.stamina-window { display: grid; gap: 0.25rem; background: #fff; border: 2px solid var(--parchment-2); border-radius: 12px; padding: 0.6rem 0.8rem; min-width: 0; }
+.stamina-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.stamina-value { font-family: 'Jua', sans-serif; font-size: 1.6rem; color: #2f855a; }
+.stamina-value.low { color: #a3273d; }
+
 /* ── 실력 시험 · 폰에서 보기 ── */
 .exam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 0.6rem; }
 .exam-card { display: grid; gap: 0.35rem; align-content: start; padding: 0.75rem 0.85rem; border-radius: 12px; border: 2px solid var(--parchment-2); background: #fff; min-width: 0; overflow-wrap: anywhere; }

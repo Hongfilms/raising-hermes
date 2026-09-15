@@ -18,7 +18,9 @@ import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot,
 import { diff, snapshot } from './growth.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
-import { EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
+import { BRAINS, EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
+import { TIRED_AT, VILLAGE_RESERVE, accountStamina, staminaDelta } from './stamina.mjs'
+import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import { readSave, writeSave } from './saves.mjs'
@@ -50,6 +52,7 @@ import {
   getSchedule,
   hhmm,
   lastFired,
+  ledgerStats,
   ledgerToday,
   listBoard,
   markFired,
@@ -236,8 +239,13 @@ const summarizeUsage = (u) =>
     : null
 
 /** 실패 이유를 보호자가 이해할 수 있는 말로 */
+/** ChatGPT 요금제 사용 한도에 닿았을 때의 오류 문장 */
+const QUOTA_RE = /usage.?limit|rate.?limit|quota|too many requests|\b429\b|reached your .*limit/i
+
 const friendlyError = (res) =>
-  res.transient
+  QUOTA_RE.test(res.error ?? '')
+    ? `지쳐서 쉬어야 해요 — ChatGPT 사용 한도에 닿았어요. ⚡ 체력이 회복된 뒤 다시 해 주세요. (원문: ${res.error})`
+    : res.transient
     ? `ChatGPT의 응답이 중간에 멈춰서 수업이 끊겼어요. 잠시 뒤 "다시 도전"을 눌러 주세요. (원문: ${res.error})`
     : res.error
 
@@ -265,6 +273,9 @@ async function runLesson(job) {
       .map((p) => ({ title: p.title, folder: docker ? `${CONTAINER_LESSONS}/${p.id}` : p.dir, files: listFiles(p.dir).filter((f) => f.text).map((f) => f.name).slice(0, 6) }))
       .filter((p) => p.files.length)
     job.settings = { toolsets, reasoning, sandbox: job.sandbox, previousLessons: previous.length }
+    if (isExam && BRAINS.includes(lesson.model)) job.settings.model = lesson.model
+    // 실제 체력(사용 한도)을 실행 전후로 재서, 이 일이 체력을 얼마나 썼는지 남긴다
+    job.staminaBefore = await accountStamina(profile, { fresh: true }).catch(() => null)
     job.before = await snapshot(profile)
     job.phase = isExam ? '시험 보는 중' : isWork ? '맡긴 일을 하는 중' : docker ? '격리된 수업 방에서 수업 중' : '수업 중'
     if (isWork && lesson.reference) {
@@ -277,7 +288,7 @@ async function runLesson(job) {
         ? examPrompt(lesson, toolCwd, { imageEnabled })
         : isWork
         ? workPrompt(lesson, goal, toolCwd, { imageEnabled, hasReference: !!lesson.reference, guardianTitle: residentInfo(profile).meta.guardianTitle })
-        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled }), { cwd, toolCwd, toolsets, reasoning, timeoutMs: 20 * 60_000 })
+        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled }), { cwd, toolCwd, toolsets, reasoning, model: job.settings.model, timeoutMs: 20 * 60_000 })
     // 그림 도구가 캐시에 저장한 그림을 수업 폴더 images/ 로 가져온다 (에이전트가 복사를 못 했어도 결과물로 보이게)
     if (imageEnabled && existsSync(cacheImages)) {
       const fresh = readdirSync(cacheImages).filter((f) => !imagesBefore.has(f) && IMAGE_EXT.has(extname(f).toLowerCase()))
@@ -336,7 +347,10 @@ async function runLesson(job) {
     job.result = { success: false, reason: String(error?.message ?? error) }
   } finally {
     job.finishedAt = Date.now()
-    spend('lesson', job.result?.usage?.totalTokens, `${residentName(profile)} · ${isExam ? '📊 ' : isWork ? '📮 ' : ''}${lesson.title}`)
+    const quota = staminaDelta(job.staminaBefore, await accountStamina(profile, { fresh: true }).catch(() => null))
+    delete job.staminaBefore
+    if (job.result && quota) job.result.quota = quota
+    spend('lesson', job.result?.usage?.totalTokens, `${residentName(profile)} · ${isExam ? '📊 ' : isWork ? '📮 ' : ''}${lesson.title}`, quota ? { quota } : {})
     persistJob(job)
   }
 }
@@ -401,6 +415,15 @@ const startQuestJob = (quest, boardId) =>
 // ── 마을 시간 ──
 let ticking = false
 
+/** 실제 체력이 마을 예비분보다 적으면 그 체력 정보를 돌려준다 (주민들이 같은 요금제를 쓰므로 한 명만 재면 된다) */
+async function villageTired() {
+  for (const p of residentProfiles()) {
+    const s = await accountStamina(p, { fresh: true }).catch(() => null)
+    if (s?.available && s.stamina != null) return s.stamina < VILLAGE_RESERVE ? s : null
+  }
+  return null
+}
+
 async function villageTick(reason, timeLabel) {
   if (ticking) return { result: 'skipped', reason: '이미 마을 시간이 진행 중이에요' }
   ticking = true
@@ -410,6 +433,12 @@ async function villageTick(reason, timeLabel) {
     if (runningJob()) {
       addNews([{ icon: '💤', text: '다른 일이 진행 중이라 이번 마을 시간은 쉬어요.' }])
       return { result: 'busy' }
+    }
+    // 실제 체력(ChatGPT 사용 한도)이 바닥이면 보호자가 쓸 몫을 남기고 쉰다
+    const tired = await villageTired()
+    if (tired) {
+      addNews([{ icon: '🪫', text: `체력(ChatGPT 사용 한도)이 ${tired.stamina}%밖에 남지 않아 이번 마을 시간은 쉬어요. 보호자가 쓸 몫을 남겨 둘게요.` }])
+      return { result: 'tired', stamina: tired.stamina }
     }
     const used = ledgerToday().tokens
     const budget = schedule.dailyTokenBudget
@@ -509,10 +538,12 @@ const routes = {
     const sessionFile = join(profileDir(profile), 'workspace', CHAT_SESSION_FILE)
     const resume = readText(sessionFile).trim() || undefined
     const imagesBefore = new Set(galleryItems(profile).map((i) => i.id))
-    let res = await oneshot(profile, body.message, { resume, timeoutMs: 300_000 })
-    if (res.failed && resume) res = await oneshot(profile, body.message, { timeoutMs: 300_000 }) // 세션이 사라졌으면 새로 시작
+    // 대화는 가벼운 도구만 켠다 (도구 설명서가 매 호출 비용의 대부분) — 파일을 만드는 큰 일은 📮 일 맡기기로
+    const toolsets = [...CHAT_TOOLSETS, ...(residentInfo(profile).imageEnabled ? ['image_gen'] : [])]
+    let res = await oneshot(profile, body.message, { resume, toolsets, timeoutMs: 300_000 })
+    if (res.failed && resume) res = await oneshot(profile, body.message, { toolsets, timeoutMs: 300_000 }) // 세션이 사라졌으면 새로 시작
     spend('chat', res.usage?.total_tokens, residentName(profile))
-    if (res.failed) throw new HttpError(502, res.error)
+    if (res.failed) throw new HttpError(502, friendlyError(res))
     if (res.usage?.session_id) writeFileSync(sessionFile, res.usage.session_id)
     // 대화 중에 그린 그림은 답과 함께 돌려준다 (작품실에도 자동으로 모인다)
     const images = galleryItems(profile).filter((i) => !imagesBefore.has(i.id)).map((i) => i.id).slice(0, 6)
@@ -560,12 +591,50 @@ const routes = {
     return out
   },
 
+  /** ⚡ 체력: 실제 사용 한도 + 오늘 쓴 양 + 일의 종류별 평균 */
+  'GET /api/stamina': async ({ url }) => {
+    const profile = residentFrom(url)
+    const account = await accountStamina(profile, { fresh: url.searchParams.get('fresh') === '1' })
+    const today = ledgerToday()
+    const byKind = {}
+    for (const r of today.runs ?? []) {
+      const label = String(r.label ?? '')
+      const kind = r.kind === 'lesson' ? (label.includes('📮') ? 'work' : label.includes('📊') ? 'exam' : 'lesson') : r.kind
+      byKind[kind] = (byKind[kind] ?? 0) + r.tokens
+    }
+    return { account, today: { tokens: today.tokens, byKind }, stats: ledgerStats(14), tiredAt: TIRED_AT, villageReserve: VILLAGE_RESERVE }
+  },
+
+  /** 🧹 스킬 정리 · 📐 호출 무게 */
+  'GET /api/costs': async ({ url }) => {
+    try {
+      return await skillCleanup(residentFrom(url))
+    } catch (error) {
+      throw new HttpError(500, error.message)
+    }
+  },
+
+  'POST /api/costs/merge': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 정리해 주세요')
+    try {
+      const out = await mergeSkills(profile, String(body.keep ?? ''), String(body.drop ?? ''))
+      spend('skills', out.tokens, `${residentName(profile)} · 스킬 합치기`)
+      if (out.ok) addNews([{ icon: '🧹', profile, text: `${josa(residentName(profile), '이', '가')} 비슷한 스킬 "${body.drop}"을(를) "${body.keep}"에 합쳤어요.` }])
+      return { ...out, cleanup: await skillCleanup(profile) }
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
   /** 📊 분야별 고정 시험지 — 문제는 브릿지가 정한다 (화면에서 바꿀 수 없다) */
-  'GET /api/exams': async () => ({ exams: Object.entries(EXAMS).map(([domain, e]) => ({ domain, version: e.version, title: e.title, task: e.task })) }),
+  'GET /api/exams': async () => ({ brains: BRAINS, exams: Object.entries(EXAMS).map(([domain, e]) => ({ domain, version: e.version, title: e.title, task: e.task })) }),
 
   'POST /api/exams': async ({ url, body }) => {
     const profile = residentFrom(url, body)
-    const lesson = examLesson(String(body.domain ?? ''))
+    const model = body.model ? String(body.model) : null
+    if (model && (!BRAINS.includes(model) || residentInfo(profile).provider !== 'openai-codex')) throw new HttpError(400, '비교할 수 없는 두뇌예요')
+    const lesson = examLesson(String(body.domain ?? ''), model && model !== residentInfo(profile).model ? model : null)
     if (!lesson) throw new HttpError(400, '알 수 없는 시험 분야예요')
     if (!residentInfo(profile).loggedIn) throw new HttpError(400, `${josa(residentName(profile), '은', '는')} 아직 두뇌 로그인이 안 됐어요`)
     const started = startJob({ id: randomUUID(), type: 'lesson', profile, lesson, goal: null, previousLessons: [], status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)

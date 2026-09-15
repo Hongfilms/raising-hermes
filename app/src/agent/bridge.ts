@@ -114,6 +114,54 @@ export interface RemoteInfo {
   builtAt: number | null
 }
 
+/** ⚡ 체력 (실제 사용 한도) */
+export interface StaminaWindow {
+  key: string
+  name: string
+  hint: string
+  usedPercent: number | null
+  remainingPercent: number | null
+  resetAt: number | null
+}
+export interface StaminaInfo {
+  account: { supported: boolean; available?: boolean; reason?: string; plan?: string | null; windows?: StaminaWindow[]; stamina?: number | null; fetchedAt?: number }
+  today: { tokens: number; byKind: Record<string, number> }
+  stats: { days: number; byKind: Record<string, { runs: number; tokens: number; avg: number }>; quotaPerMillion: { session: number; weekly: number; samples: number } | null }
+  tiredAt: number
+  villageReserve: number
+}
+
+/** 🧹 비용 · 스킬 정리 */
+export interface CleanupSkill {
+  name: string
+  description: string
+  category: string
+  use: number
+  view: number
+  patch: number
+  lastActivity: string
+  updatedAt: number
+  indexBytes: number
+  skillMdBytes: number
+  idleDays: number
+  suggestion: 'idle' | null
+}
+export interface CostInfo {
+  weight: {
+    model: string | null
+    systemPrompt: number
+    skillsIndex: number
+    memory: number
+    userProfile: number
+    tools: { count: number; bytes: number }
+    toolsets: { toolset: string; tools: number; bytes: number }[]
+    modes: { key: string; label: string; bytes: number; tokens: number }[]
+    measuredAt: number
+  }
+  skills: CleanupSkill[]
+  similar: { keep: string; drop: string; score: number }[]
+}
+
 export interface HermesStatus {
   installed: boolean
   version?: string
@@ -165,8 +213,12 @@ export const bridge = {
   lessonFile: (profile: string, lessonId: string, name: string) =>
     call<{ name: string; text: string }>(`lessons/file?${q(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`),
   revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
-  exams: () => call<{ exams: ExamInfo[] }>('exams'),
-  startExam: (profile: string, domain: Domain) => call<{ jobId: string; lesson: Lesson }>('exams', { body: { profile, domain } }),
+  exams: () => call<{ brains: string[]; exams: ExamInfo[] }>('exams'),
+  startExam: (profile: string, domain: Domain, model?: string) => call<{ jobId: string; lesson: Lesson }>('exams', { body: { profile, domain, model } }),
+  stamina: (profile: string, fresh = false) => call<StaminaInfo>(`stamina?${q(profile)}${fresh ? '&fresh=1' : ''}`),
+  costs: (profile: string) => call<CostInfo>(`costs?${q(profile)}`),
+  mergeSkills: (profile: string, keep: string, drop: string) =>
+    call<{ ok: boolean; error: string | null; tokens: number; cleanup: CostInfo }>('costs/merge', { body: { profile, keep, drop } }),
   remote: () => call<RemoteInfo>('remote'),
   setRemote: (enable: boolean) => call<RemoteInfo>('remote', { body: { enable } }),
   rotateRemotePin: () => call<RemoteInfo>('remote/pin', { body: {} }),

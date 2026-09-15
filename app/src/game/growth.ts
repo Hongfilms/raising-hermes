@@ -137,7 +137,8 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
   // 실력 시험: 같은 문제·같은 기준의 집사 채점 (가장 정직한 측정)
   for (const exam of game.exams ?? []) {
     const s = exam.result?.grade?.score
-    if (s != null) scored.push({ stat: DOMAIN_STAT[exam.domain], score: s, at: exam.result?.finishedAt ?? 0 })
+    // 다른 두뇌로 본 비교 시험은 이 주민의 실력이 아니므로 넣지 않는다
+    if (s != null && !exam.model) scored.push({ stat: DOMAIN_STAT[exam.domain], score: s, at: exam.result?.finishedAt ?? 0 })
   }
   for (const s of scored.sort((a, b) => a.at - b.at)) graded[s.stat].push(s.score)
   const verified = Object.fromEntries(SKILL_STATS.map((k) => [k, graded[k].length])) as Record<SkillStat, number>

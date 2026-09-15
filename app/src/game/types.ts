@@ -76,6 +76,8 @@ export interface Lesson {
   reference?: string
   /** 📊 시험지 버전 (같은 버전끼리만 성장 곡선으로 잇는다) */
   examVersion?: number
+  /** 🧠 비교 시험에 쓴 다른 두뇌 (없으면 평소 두뇌) */
+  model?: string
   retestOf?: string
   status?: 'todo' | 'done' | 'failed'
   attempts?: number
@@ -100,6 +102,7 @@ export interface LessonUsage {
 }
 
 export interface LessonSettings {
+  model?: string
   toolsets: string[]
   reasoning: string
   sandbox: 'docker' | 'local'
@@ -134,6 +137,8 @@ export interface GuardianReview {
 }
 
 export interface LessonResult {
+  /** 실행 전후 실제 체력(사용 한도 %) 차이 */
+  quota?: { session?: number; weekly?: number }
   success: boolean
   reason: string | null
   grade?: Grade | null

@@ -130,7 +130,13 @@ export async function remoteInfo() {
 
 async function buildApp() {
   const r = await exec('npm', ['--prefix', join(ROOT, 'app'), 'run', 'build'], 180_000)
-  if (r.code !== 0 || !existsSync(join(DIST, 'index.html'))) throw new Error(`앱 화면을 빌드하지 못했어요: ${(r.stderr || r.stdout).trim().slice(-300)}`)
+  if (r.code === 0 && existsSync(join(DIST, 'index.html'))) return
+  // 코드를 고치는 중이라 빌드가 실패해도, 전에 만든 화면이 있으면 그걸로 연다 (폰 접속이 끊기지 않게)
+  if (existsSync(join(DIST, 'index.html'))) {
+    console.warn(`📱 앱 화면을 새로 빌드하지 못해 이전 화면으로 엽니다: ${(r.stderr || r.stdout).trim().split('\n').slice(-2).join(' ')}`)
+    return
+  }
+  throw new Error(`앱 화면을 빌드하지 못했어요: ${(r.stderr || r.stdout).trim().slice(-300)}`)
 }
 
 const json = (res, code, data) => {

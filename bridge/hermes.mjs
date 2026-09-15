@@ -67,12 +67,14 @@ export const CONTAINER_LESSONS = '/lessons'
  * 원샷 턴: 최종 답변 텍스트와 사용량 리포트를 돌려준다.
  * toolCwd — 에이전트 도구(파일·터미널)가 일할 폴더. Docker 격리면 컨테이너 안 경로를 준다.
  */
-export async function oneshot(profile, prompt, { cwd, toolCwd, resume, toolsets, reasoning, overrides = [], timeoutMs = 600_000 } = {}) {
+export async function oneshot(profile, prompt, { cwd, toolCwd, resume, toolsets, reasoning, model, overrides = [], timeoutMs = 600_000 } = {}) {
   const usageFile = join(tmpdir(), `omh-usage-${Date.now()}-${Math.random().toString(36).slice(2)}.json`)
   const args = ['-z', prompt, '--usage-file', usageFile]
   // 비용 절감: 필요한 도구 꾸러미만 켜서 매 호출마다 보내는 도구 설명서를 줄이고, 추론 강도를 과제에 맞춘다
   if (toolsets?.length) args.push('-t', toolsets.join(','))
   if (reasoning) args.push('--reasoning', reasoning)
+  // 두뇌 비교 시험처럼 이 실행에만 다른 모델을 쓸 때
+  if (model) args.push('-m', model)
   // 이어갈 대화가 있으면 세션 ID로 재개 (원샷 모드는 이름으로 새 세션을 만들지 못한다)
   if (resume) args.push('--resume', resume)
   const workdir = cwd ?? join(profileDir(profile), 'workspace')

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Domain, GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
-import { bridge, galleryImageUrl, type HermesStatus } from './agent/bridge'
+import { bridge, galleryImageUrl, type HermesStatus, type StaminaInfo } from './agent/bridge'
 import { computeGrowth, STAGE_NAME } from './game/growth'
 import { buildSoul } from './game/persona'
 import { addExam, addLessons, addWork, applyLessonResult, applyQuestReward, claimMilestones, newGame, reviewWork, type NewGameOptions } from './game/state'
@@ -22,12 +22,13 @@ import { WorkBoard } from './components/WorkBoard'
 import { ReviewInbox } from './components/ReviewInbox'
 import { ExamBoard } from './components/ExamBoard'
 import { RemoteSection } from './components/RemoteSection'
+import { StaminaPanel } from './components/StaminaPanel'
 import { BackupSection } from './components/BackupSection'
 import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -40,6 +41,7 @@ export default function App() {
   const [imageEnabled, setImageEnabled] = useState(false)
   const [artwork, setArtwork] = useState<{ url: string; title: string }>()
   const [reviewPending, setReviewPending] = useState(0)
+  const [stamina, setStamina] = useState<StaminaInfo>()
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -138,6 +140,23 @@ export default function App() {
     }
   }, [connected, screen, profile, modal])
 
+  // ⚡ 실제 체력(ChatGPT 사용 한도): 연결되면 · 주민이 바뀌면 · 5분마다
+  const loadStamina = useCallback(async (target: string, fresh = false) => {
+    try {
+      const s = await bridge.stamina(target, fresh)
+      if (activeProfile() === target) setStamina(s)
+    } catch {
+      // 체력을 못 재도 게임은 계속한다
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!connected || screen !== 'main') return
+    void loadStamina(profile)
+    const timer = window.setInterval(() => void loadStamina(profile), 5 * 60_000)
+    return () => window.clearInterval(timer)
+  }, [connected, screen, profile, loadStamina])
+
   // 주민 이름·모습을 마을에 알린다
   useEffect(() => {
     if (!connected || !game) return
@@ -199,8 +218,17 @@ export default function App() {
     setScreen('main')
   }
 
+  /** 체력이 바닥이면 큰 일을 시작하기 전에 한 번 더 묻는다 */
+  const lowStaminaOk = () => {
+    const left = stamina?.account.available ? (stamina.account.stamina ?? null) : null
+    if (left == null || left >= (stamina?.tiredAt ?? 15)) return true
+    return window.confirm(
+      `⚡ 체력(ChatGPT 사용 한도)이 ${left}%밖에 없어요.\n도중에 한도에 닿으면 멈출 수 있고, ${game?.guardianTitle ?? '보호자'}이(가) ChatGPT·Codex에서 쓸 몫도 줄어요. 그래도 시작할까요?`,
+    )
+  }
+
   const startLesson = async (lesson: Lesson) => {
-    if (!game) return
+    if (!game || !lowStaminaOk()) return
     setError('')
     try {
       if (lesson.source === 'work') update((g) => addWork(g, lesson))
@@ -215,11 +243,11 @@ export default function App() {
     }
   }
 
-  const startExam = async (domain: Domain) => {
-    if (!game) return
+  const startExam = async (domain: Domain, model?: string) => {
+    if (!game || !lowStaminaOk()) return
     setError('')
     try {
-      const { jobId, lesson } = await bridge.startExam(game.profile, domain)
+      const { jobId, lesson } = await bridge.startExam(game.profile, domain, model)
       update((g) => ({ ...addExam(g, lesson), activeJobId: jobId }))
       setRunVisible(true)
       setModal(null)
@@ -275,6 +303,7 @@ export default function App() {
       .review(profile)
       .then((r) => setReviewPending(r.pending))
       .catch(() => undefined)
+    void loadStamina(profile, true)
   }
 
   const finishQuest = useCallback(
@@ -305,8 +334,12 @@ export default function App() {
     return <TitleScreen hasSave={!!game} onNew={() => setScreen('setup')} onContinue={() => setScreen('main')} />
   }
 
-  const mood = growth.stats.mood >= 75 ? 'happy' : growth.stats.mood < 35 ? 'upset' : 'normal'
-  const greeting = game.activeJobId
+  const staminaLeft = stamina?.account.available ? (stamina.account.stamina ?? null) : null
+  const tired = staminaLeft != null && staminaLeft < (stamina?.tiredAt ?? 15)
+  const mood = tired ? 'tired' : growth.stats.mood >= 75 ? 'happy' : growth.stats.mood < 35 ? 'upset' : 'normal'
+  const greeting = tired && !game.activeJobId
+    ? `헉헉… ${game.guardianTitle}, 조금 지쳤어요. 체력이 ${staminaLeft}%밖에 없어서 큰 일은 쉬었다 할래요.`
+    : game.activeJobId
     ? `(${game.name}이(가) 수업 폴더에서 열심히 과제 중…)`
     : !game.curriculum
       ? `${game.guardianTitle}, 저는 어떤 헤르메스가 되면 좋을까요? 집사님과 이야기해 주세요!`
@@ -340,6 +373,11 @@ export default function App() {
           </button>
           <span className="pill">{growth.job.icon} {growth.job.title}</span>
           <span className="pill">🪙 {game.gold}C</span>
+          {staminaLeft != null && (
+            <button className={`pill ${tired ? 'warn' : ''}`} onClick={() => setModal('stamina')} title="실제 사용 한도 (ChatGPT 요금제)">
+              ⚡ {staminaLeft}%
+            </button>
+          )}
           <span className={`pill ${connected && !loginNeeded ? 'live' : ''}`}>🧠 {loginNeeded ? '로그인 필요' : status?.agent?.model ?? '연결 전'}</span>
           {game.activeJobId && !runVisible && (
             <button className="pill live" onClick={() => setRunVisible(true)}>
@@ -371,6 +409,7 @@ export default function App() {
             <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('talk')}>💬<span>대화하기</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('village')}>🏘️<span>마을</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('gallery')}>🖼️<span>작품실</span></button>
+            <button className="btn cmd" disabled={!connected} onClick={() => setModal('stamina')}>⚡<span>체력·비용</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('review')}>🔍<span>검토함{reviewPending ? ` (${reviewPending})` : ''}</span></button>
             <button className="btn cmd" onClick={() => setModal('shop')}>🛍️<span>잡화점</span></button>
             <button className="btn cmd" onClick={() => setModal('room')}>🏠<span>방 꾸미기</span></button>
@@ -419,7 +458,10 @@ export default function App() {
         />
       )}
       {modal === 'review' && <ReviewInbox game={game} onChanged={setReviewPending} onClose={() => setModal(null)} />}
-      {modal === 'exam' && <ExamBoard game={game} running={!!game.activeJobId} onStart={(d) => void startExam(d)} onClose={() => setModal(null)} />}
+      {modal === 'stamina' && (
+        <StaminaPanel game={game} stamina={stamina} running={!!game.activeJobId} onRefresh={() => void loadStamina(profile, true)} onClose={() => setModal(null)} />
+      )}
+      {modal === 'exam' && <ExamBoard game={game} running={!!game.activeJobId} onStart={(d, m) => void startExam(d, m)} onClose={() => setModal(null)} />}
       {modal === 'shop' && <Shop game={game} onUpdate={update} onClose={() => setModal(null)} />}
       {modal === 'room' && <RoomEditor game={game} onUpdate={update} onClose={() => setModal(null)} />}
       {modal === 'book' && <GrowthBook game={game} snapshot={game.lastSnapshot} onClose={() => setModal(null)} />}
