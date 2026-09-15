@@ -64,7 +64,8 @@ export const bridge = {
     call<{ text: string }>('butler', { body: { messages, guardianTitle, agentName } }),
   curriculum: (messages: ChatMessage[], guardianTitle: string, agentName: string, existing: Lesson[] = [], count = 6) =>
     call<Curriculum>('curriculum', { body: { messages, guardianTitle, agentName, existing, count } }),
-  startLesson: (profile: string, lesson: Lesson, goal: Goal | undefined) => call<{ jobId: string }>('lessons', { body: { profile, lesson, goal } }),
+  startLesson: (profile: string, lesson: Lesson, goal: Goal | undefined, previousLessons: { id: string; title: string }[] = []) =>
+    call<{ jobId: string }>('lessons', { body: { profile, lesson, goal, previousLessons } }),
   job: (id: string) => call<LessonJob>(`jobs?id=${encodeURIComponent(id)}`),
   feedback: (profile: string, lesson: Lesson, grade: Grade | null | undefined, verdict: 'good' | 'bad', comment: string, guardianTitle: string) =>
     call<{ ok: boolean; error: string | null; learned: Learned; tokens: number; text: string; after: Snapshot }>('lessons/feedback', {

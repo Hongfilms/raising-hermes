@@ -131,22 +131,35 @@ export function parseCurriculum(text) {
   }
 }
 
-export function lessonPrompt(lesson, goal, workdir) {
+/**
+ * previous: 같은 커리큘럼에서 앞서 한 수업들의 결과물 [{ title, folder, files }]
+ * — 수업마다 폴더가 따로라, 이어지는 과제("이전 수업의 보고서를 바탕으로…")가 자료를 찾을 수 있게 위치를 알려준다.
+ */
+export function lessonPrompt(lesson, goal, workdir, previous = []) {
   const domain = DOMAINS[lesson.domain] ?? DOMAINS.planning
+  const earlier = previous.length
+    ? `
+[앞서 끝낸 수업의 결과물 — 필요할 때 읽기만 해]
+${previous.map((p) => `- "${p.title}": ${p.files.map((f) => `${p.folder}/${f}`).join(', ')}`).join('\n')}
+과제가 이전 수업의 결과물(보고서·목록·초안 등)을 말하면 위 파일에서 찾아 써. 이전 수업 폴더의 파일은 고치지 마. 찾는 자료가 위에 없으면 지어내지 말고 없다고 적어.
+`
+    : ''
   return `[오마이헤르메스 수업: ${lesson.title}] (분야: ${domain.label}, 난이도 ${lesson.difficulty})
 수업 폴더: ${workdir}
 모든 결과물 파일은 반드시 이 수업 폴더 안에 절대 경로로 저장해. 홈 폴더나 다른 곳에 만들지 마.
+${earlier}
 ${goal?.summary ? `보호자가 바라는 너의 모습: ${goal.summary}\n` : ''}${goal?.principles?.length ? `지켜야 할 원칙: ${goal.principles.join(' / ')}\n` : ''}
 과제: ${lesson.task}
 
 ${LESSON_TOOLSETS[lesson.domain]?.includes('web') ? LESSON_WEB_BUDGET : ''}
 규칙:
 - 수업 폴더 밖의 파일은 만들거나 수정하지 마.
+- 결과물이 아주 길면(항목이 수십 개) 한 번에 몰아 쓰지 말고 두세 번에 나눠 저장해. 한 번에 너무 긴 내용을 쓰면 응답이 끊길 수 있어.
 - 패키지 전역 설치, 시스템 설정 변경, 로그인, 결제, 메시지 발송은 하지 마.
 - 필요할 때만 웹 검색을 해.
 
 수업 마무리 (반드시 모두 수행):
-1) 이번에 익힌 재사용 가능한 절차를 skill_manage 도구로 이름 ${lesson.skillName}, category ${domain.category} 인 스킬로 저장해. 이미 있으면 patch로 더 낫게 고쳐.
+1) 이번에 익힌 재사용 가능한 절차를 skill_manage 도구로 이름 ${lesson.skillName}, category ${domain.category} 인 스킬로 저장해. 이미 있으면 patch로 더 낫게 고쳐. 스킬 설명(description)과 본문은 한국어로 써.
 2) memory 도구로 이번 수업에서 배운 핵심을 한 줄 저장해.
 3) 만든 결과물 파일 이름을 알려주고, 마지막 줄에 RESULT: 성공 또는 RESULT: 실패 - 이유 를 출력해.`
 }

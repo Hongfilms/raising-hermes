@@ -49,6 +49,10 @@ export function run(args, { cwd, env = {}, timeoutMs = 120_000, onLine } = {}) {
 
 export const runProfile = (profile, args, options) => enqueue(profile, () => run(['-p', profile, ...args], options))
 
+/** 모델 서버 쪽의 일시적인 문제(응답 스트림 멈춤·타임아웃·과부하·요청 한도)인지 */
+export const isTransientError = (message) =>
+  /no SSE events|stream (stalled|produced no)|empty stream|timed? ?out|ECONNRESET|ETIMEDOUT|socket hang up|overloaded|rate.?limit|\b(429|500|502|503|504)\b/i.test(String(message))
+
 /** 프로필이 Docker 격리 실행을 쓰는지 (terminal.backend: docker) */
 export function isDockerSandbox(profile) {
   const config = readText(join(profileDir(profile), 'config.yaml'))
@@ -80,7 +84,12 @@ export async function oneshot(profile, prompt, { cwd, toolCwd, resume, toolsets,
   // Docker 격리는 TERMINAL_CWD 환경변수를 무시하고 설정의 terminal.cwd만 따른다.
   if (docker && toolCwd) sets.push({ key: 'terminal.cwd', value: toolCwd, restore: CONTAINER_LESSONS })
   // 로컬 실행: 원샷 모드는 설정의 작업 폴더를 도구에 넘기지 않아 $HOME에 파일을 만든다 → TERMINAL_CWD로 명시
-  const env = docker ? {} : { TERMINAL_CWD: toolCwd ?? workdir }
+  const env = {
+    ...(docker ? {} : { TERMINAL_CWD: toolCwd ?? workdir }),
+    // ChatGPT(Codex) 응답이 잠깐 멈추면 끊는 감시 시간. 요청이 작으면(도구 꾸러미를 줄인 수업) 기본 12초라,
+    // 긴 결과물을 한 번에 쓰는 동안 끊겨 버린다 → 넉넉히 준다 (비용은 늘지 않고 기다리는 시간만 늘어남)
+    HERMES_CODEX_EVENT_STALE_TIMEOUT_SECONDS: process.env.OMH_CODEX_IDLE_SECONDS ?? '90',
+  }
   const exec = () => run(['-p', profile, ...args], { cwd: workdir, env, timeoutMs })
   // 같은 프로필 줄 안에서 "설정 적용 → 실행 → 복원"을 한 묶음으로 처리해 다른 요청이 끼어들지 않게 한다
   const res = await enqueue(profile, async () => {
@@ -99,10 +108,13 @@ export async function oneshot(profile, prompt, { cwd, toolCwd, resume, toolsets,
     // 사용량 파일이 없으면 실패 원인은 stderr로 판단
   }
   const failed = res.code !== 0 || usage?.failed === true
+  // 실패 이유는 사용량 리포트 → stderr → stdout(원샷 모드는 에러 문장을 stdout에 찍는다) 순으로 찾는다
+  const tail = (s) => String(s ?? '').trim().split('\n').filter(Boolean).slice(-3).join(' ')
   return {
     text: res.stdout.trim(),
     failed,
-    error: failed ? (usage?.failure ?? res.stderr.trim().split('\n').slice(-3).join(' ')) || `exit ${res.code}` : null,
+    error: failed ? usage?.failure || tail(res.stderr) || tail(res.stdout) || `종료 코드 ${res.code}` : null,
+    transient: failed && isTransientError(`${usage?.failure ?? ''} ${res.stderr} ${res.stdout}`),
     usage,
   }
 }

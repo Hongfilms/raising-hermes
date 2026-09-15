@@ -164,6 +164,12 @@ const summarizeUsage = (u) =>
       }
     : null
 
+/** 실패 이유를 보호자가 이해할 수 있는 말로 */
+const friendlyError = (res) =>
+  res.transient
+    ? `ChatGPT의 응답이 중간에 멈춰서 수업이 끊겼어요. 잠시 뒤 "다시 도전"을 눌러 주세요. (원문: ${res.error})`
+    : res.error
+
 const learnedNothing = (l) => !l.newSkills.length && !l.improvedSkills.length && !l.newMemories.length && !l.newUserMemories.length
 
 async function runLesson(job) {
@@ -175,10 +181,18 @@ async function runLesson(job) {
     job.sandbox = docker ? 'docker' : 'local'
     const toolsets = LESSON_TOOLSETS[lesson.domain] ?? LESSON_TOOLSETS.planning
     const reasoning = lessonReasoning(lesson.difficulty)
-    job.settings = { toolsets, reasoning, sandbox: job.sandbox }
+    // 같은 커리큘럼에서 앞서 한 수업의 결과물 위치 (이어지는 과제가 자료를 찾을 수 있게)
+    const previous = (Array.isArray(job.previousLessons) ? job.previousLessons : [])
+      .filter((p) => p && /^[\w-]+$/.test(String(p.id)) && p.id !== lesson.id)
+      .map((p) => ({ id: p.id, title: String(p.title ?? '').slice(0, 60), dir: join(lessonsDir(profile), p.id) }))
+      .filter((p) => existsSync(p.dir))
+      .slice(-8)
+      .map((p) => ({ title: p.title, folder: docker ? `${CONTAINER_LESSONS}/${p.id}` : p.dir, files: listFiles(p.dir).filter((f) => f.text).map((f) => f.name).slice(0, 6) }))
+      .filter((p) => p.files.length)
+    job.settings = { toolsets, reasoning, sandbox: job.sandbox, previousLessons: previous.length }
     job.before = await snapshot(profile)
     job.phase = docker ? '격리된 수업 방에서 수업 중' : '수업 중'
-    const res = await oneshot(profile, lessonPrompt(lesson, goal, toolCwd), { cwd, toolCwd, toolsets, reasoning, timeoutMs: 20 * 60_000 })
+    const res = await oneshot(profile, lessonPrompt(lesson, goal, toolCwd, previous), { cwd, toolCwd, toolsets, reasoning, timeoutMs: 20 * 60_000 })
     job.phase = '배운 것 정리 중'
     const after = await snapshot(profile)
     const learned = diff(job.before, after)
@@ -202,7 +216,7 @@ async function runLesson(job) {
       grade,
       reason: success
         ? null
-        : res.error ||
+        : (res.failed ? friendlyError(res) : '') ||
           (reported && !gradePassed ? `집사 채점 ${grade.score}점 — 보완이 필요해요${grade.improvements?.[0] ? `: ${grade.improvements[0]}` : ''}` : '') ||
           resultLine.replace(/.*RESULT:\s*/, '').trim() ||
           (learnedNothing(learned) ? '과제를 실제로 수행하지 못했어요 (도구 사용·스킬 저장 없음). 도구를 잘 쓰는 두뇌(모델)가 필요할 수 있어요.' : '결과 보고(RESULT)가 없어요'),
@@ -384,7 +398,8 @@ const routes = {
     const profile = residentFrom(url, body)
     const { lesson, goal } = body
     if (!lesson?.id || !lesson?.task || !/^[\w-]+$/.test(lesson.id)) throw new HttpError(400, '수업 정보가 없어요')
-    return startJob({ id: randomUUID(), type: 'lesson', profile, lesson, goal, status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
+    const previousLessons = (Array.isArray(body.previousLessons) ? body.previousLessons : []).slice(-20).map((p) => ({ id: String(p?.id ?? ''), title: String(p?.title ?? '') }))
+    return startJob({ id: randomUUID(), type: 'lesson', profile, lesson, goal, previousLessons, status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
   },
 
   /** 보호자가 👍/👎와 한마디로 직접 훈련 — 에이전트가 스킬을 고치고 보호자 기준을 기억한다 */

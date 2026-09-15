@@ -151,7 +151,9 @@ export default function App() {
     if (!game) return
     setError('')
     try {
-      const { jobId } = await bridge.startLesson(game.profile, lesson, game.curriculum?.goal)
+      // 같은 커리큘럼에서 앞서 해 본 수업들 — 이어지는 과제가 이전 결과물을 찾을 수 있게
+      const previous = (game.curriculum?.lessons ?? []).filter((l) => l.id !== lesson.id && (l.attempts ?? 0) > 0).map((l) => ({ id: l.id, title: l.title }))
+      const { jobId } = await bridge.startLesson(game.profile, lesson, game.curriculum?.goal, previous)
       update((g) => ({ ...g, activeJobId: jobId }))
       setRunVisible(true)
       setModal(null)
