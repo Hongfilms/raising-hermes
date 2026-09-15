@@ -348,6 +348,19 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .result-banner.no { background: #fde5e8; }
 .result-banner small { font-family: 'Gowun Dodum', sans-serif; font-size: 0.85rem; color: var(--ink-soft); }
 .lesson-result { display: grid; gap: 0.8rem; }
+/* ── 일 맡기기 · 검토함 ── */
+.work-form textarea, .review-list textarea { width: 100%; box-sizing: border-box; border: 2px solid var(--parchment-2); border-radius: 10px; padding: 0.5rem 0.7rem; font: inherit; background: #fff; resize: vertical; }
+.work-form details summary { cursor: pointer; font-size: 0.9rem; color: var(--ink-soft); margin: 0.3rem 0; }
+.work-options { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.work-options label { display: grid; gap: 0.2rem; font-size: 0.88rem; flex: 1 1 220px; min-width: 0; }
+.work-options select { font: inherit; padding: 0.35rem 0.5rem; border: 2px solid var(--parchment-2); border-radius: 10px; background: #fff; max-width: 100%; }
+.review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.review-list li { display: grid; gap: 0.3rem; background: #fff; border: 2px solid var(--parchment-2); border-radius: 12px; padding: 0.55rem 0.75rem; min-width: 0; overflow-wrap: anywhere; }
+.review-list li.reviewed { background: #fbf8f1; }
+.review-list p { margin: 0; }
+.review-kind { color: var(--ink-soft); font-size: 0.8rem; }
+.review-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+
 /* ── 백업 ── */
 .backup-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .backup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }

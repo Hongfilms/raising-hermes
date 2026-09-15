@@ -3,7 +3,7 @@ import type { GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapsh
 import { bridge, galleryImageUrl, type HermesStatus } from './agent/bridge'
 import { computeGrowth, STAGE_NAME } from './game/growth'
 import { buildSoul } from './game/persona'
-import { addLessons, applyLessonResult, applyQuestReward, claimMilestones, newGame, type NewGameOptions } from './game/state'
+import { addLessons, addWork, applyLessonResult, applyQuestReward, claimMilestones, newGame, reviewWork, type NewGameOptions } from './game/state'
 import { RACES } from './game/data/races'
 import { activeProfile, flushSave, loadGame, onSaveEvent, saveGame, setActiveProfile, startSaveWatch, syncAll, syncGame } from './game/save'
 import { Room } from './components/Room'
@@ -18,12 +18,14 @@ import { GrowthBook } from './components/GrowthBook'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Village } from './components/Village'
 import { Gallery } from './components/Gallery'
+import { WorkBoard } from './components/WorkBoard'
+import { ReviewInbox } from './components/ReviewInbox'
 import { BackupSection } from './components/BackupSection'
 import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -35,6 +37,7 @@ export default function App() {
   const [loginNeeded, setLoginNeeded] = useState(false)
   const [imageEnabled, setImageEnabled] = useState(false)
   const [artwork, setArtwork] = useState<{ url: string; title: string }>()
+  const [reviewPending, setReviewPending] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -74,6 +77,11 @@ export default function App() {
     setError('')
     try {
       const snap = await bridge.growth(target)
+      // 검토함에 새로 확인할 기억·스킬이 몇 개인지
+      bridge
+        .review(target)
+        .then((r) => activeProfile() === target && setReviewPending(r.pending))
+        .catch(() => undefined)
       setGame((g) => {
         if (!g || g.profile !== target) return g
         const withSnap = { ...g, lastSnapshot: snap }
@@ -193,8 +201,9 @@ export default function App() {
     if (!game) return
     setError('')
     try {
+      if (lesson.source === 'work') update((g) => addWork(g, lesson))
       // 같은 커리큘럼에서 앞서 해 본 수업들 — 이어지는 과제가 이전 결과물을 찾을 수 있게
-      const previous = (game.curriculum?.lessons ?? []).filter((l) => l.id !== lesson.id && (l.attempts ?? 0) > 0).map((l) => ({ id: l.id, title: l.title }))
+      const previous = lesson.source === 'work' ? [] : (game.curriculum?.lessons ?? []).filter((l) => l.id !== lesson.id && (l.attempts ?? 0) > 0).map((l) => ({ id: l.id, title: l.title }))
       const { jobId } = await bridge.startLesson(game.profile, lesson, game.curriculum?.goal, previous)
       update((g) => ({ ...g, activeJobId: jobId }))
       setRunVisible(true)
@@ -247,6 +256,10 @@ export default function App() {
       if (reached.length) setNotice(`🏅 ${reached.map((m) => m.title).join(' · ')}`)
       return state
     })
+    bridge
+      .review(profile)
+      .then((r) => setReviewPending(r.pending))
+      .catch(() => undefined)
   }
 
   const finishQuest = useCallback(
@@ -337,10 +350,12 @@ export default function App() {
           </div>
           <nav className="commands">
             <button className="btn primary cmd" disabled={!connected || loginNeeded} onClick={() => setModal('lessons')}>📚<span>수업</span></button>
+            <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('work')}>📮<span>일 맡기기</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('butler')}>🎩<span>집사 상담</span></button>
             <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('talk')}>💬<span>대화하기</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('village')}>🏘️<span>마을</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('gallery')}>🖼️<span>작품실</span></button>
+            <button className="btn cmd" disabled={!connected} onClick={() => setModal('review')}>🔍<span>검토함{reviewPending ? ` (${reviewPending})` : ''}</span></button>
             <button className="btn cmd" onClick={() => setModal('shop')}>🛍️<span>잡화점</span></button>
             <button className="btn cmd" onClick={() => setModal('room')}>🏠<span>방 꾸미기</span></button>
             <button className="btn cmd" onClick={() => setModal('book')}>📖<span>성장 일기</span></button>
@@ -376,6 +391,18 @@ export default function App() {
         />
       )}
       {modal === 'gallery' && <Gallery game={game} onClose={() => setModal(null)} />}
+      {modal === 'work' && (
+        <WorkBoard
+          game={game}
+          running={!!game.activeJobId}
+          imageEnabled={imageEnabled}
+          onStart={(w) => void startLesson(w)}
+          onReview={(w, v) => update((g) => reviewWork(g, w.id, v))}
+          onEnableImage={() => void toggleImage(true)}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal === 'review' && <ReviewInbox game={game} onChanged={setReviewPending} onClose={() => setModal(null)} />}
       {modal === 'shop' && <Shop game={game} onUpdate={update} onClose={() => setModal(null)} />}
       {modal === 'room' && <RoomEditor game={game} onUpdate={update} onClose={() => setModal(null)} />}
       {modal === 'book' && <GrowthBook game={game} snapshot={game.lastSnapshot} onClose={() => setModal(null)} />}

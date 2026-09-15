@@ -6,7 +6,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { AGENT_PROFILE, profileDir, readText, runProfile } from './hermes.mjs'
 
-function findSkillFiles(dir) {
+export function findSkillFiles(dir) {
   if (!existsSync(dir)) return []
   const out = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -18,7 +18,7 @@ function findSkillFiles(dir) {
   return out
 }
 
-function frontmatter(text) {
+export function frontmatter(text) {
   const match = text.match(/^---\n([\s\S]*?)\n---/)
   if (!match) return {}
   const get = (key) => match[1].match(new RegExp(`^\\s*${key}:\\s*(.+)$`, 'm'))?.[1]?.trim().replace(/^["']|["']$/g, '')
@@ -26,7 +26,7 @@ function frontmatter(text) {
 }
 
 /** `hermes curator usage` 표 → { name: { origin, use, view, patch, activity, last } } */
-function parseUsage(stdout) {
+export function parseUsage(stdout) {
   const rows = {}
   for (const line of stdout.split('\n')) {
     const m = line.match(/^\s+(\S+)\s+(bundled|agent|hub|user|\S+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/)

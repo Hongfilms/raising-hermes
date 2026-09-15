@@ -56,7 +56,44 @@ export function addLessons(g: GameState, lessons: Lesson[], source: Lesson['sour
   return { ...g, curriculum: { ...existing, lessons: [...existing.lessons, ...fresh] } }
 }
 
+/** 📮 맡긴 일을 목록 맨 앞에 넣는다 (다시 맡기면 그대로 둔다) */
+export function addWork(g: GameState, work: Lesson): GameState {
+  const works = g.works ?? []
+  if (works.some((w) => w.id === work.id)) return g
+  return { ...g, works: [{ ...work, source: 'work' as const, status: 'todo' as const, attempts: 0 }, ...works].slice(0, 60) }
+}
+
+/** 결과 창을 닫은 뒤에 맡긴 일을 평가한다 */
+export function reviewWork(g: GameState, workId: string, verdict: 'good' | 'bad'): GameState {
+  const work = g.works?.find((w) => w.id === workId)
+  if (!work?.result) return g
+  const works = (g.works ?? []).map((w) => (w.id === workId && w.result ? { ...w, result: { ...w.result, guardian: { verdict, comment: '', at: Date.now() } } } : w))
+  return log({ ...g, works }, `${verdict === 'good' ? '👍' : '👎'} 맡긴 일 "${work.title}" 평가`)
+}
+
+function applyWorkResult(g: GameState, work: Lesson, result: LessonResult): GameState {
+  const works = (g.works ?? []).map((w) =>
+    w.id === work.id
+      ? { ...w, status: result.success ? ('done' as const) : ('failed' as const), attempts: (w.attempts ?? 0) + 1, result: { ...result, finishedAt: Date.now() } }
+      : w,
+  )
+  let next: GameState = { ...g, activeJobId: undefined, works }
+  if (result.success) {
+    const reward = lessonReward(work.difficulty)
+    next = log({ ...next, gold: next.gold + reward, lessonsDone: next.lessonsDone + 1 }, `📮 맡긴 일 "${work.title}" 끝냄! +${reward}C`)
+  } else {
+    next = log({ ...next, lessonsFailed: next.lessonsFailed + 1 }, `📮 맡긴 일 "${work.title}" 못 끝냄 — ${result.reason ?? '이유 모름'}`)
+  }
+  if (result.guardian) {
+    const r = result.guardian
+    next = log(next, `${r.verdict === 'good' ? '👍' : '👎'} ${next.guardianTitle}의 평가${r.comment ? `: "${r.comment}"` : ''}${r.trained?.ok ? ' → 스킬에 반영함' : ''}`)
+  }
+  return next
+}
+
 export function applyLessonResult(g: GameState, lessonId: string, result: LessonResult): GameState {
+  const work = g.works?.find((w) => w.id === lessonId)
+  if (work) return applyWorkResult(g, work, result)
   const lesson = g.curriculum?.lessons.find((l) => l.id === lessonId)
   if (!g.curriculum || !lesson) return { ...g, activeJobId: undefined }
   const lessons = g.curriculum.lessons.map((l) =>

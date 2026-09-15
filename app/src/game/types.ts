@@ -71,7 +71,9 @@ export interface Lesson {
   task: string
   skillName: string
   why: string
-  source?: 'butler' | 'library' | 'retest'
+  source?: 'butler' | 'library' | 'retest' | 'work'
+  /** 📮 맡긴 일에 붙인 참고 자료 */
+  reference?: string
   retestOf?: string
   status?: 'todo' | 'done' | 'failed'
   attempts?: number
@@ -303,6 +305,8 @@ export interface GameState {
   ownedWallpapers: string[]
   butlerChat: ChatMessage[]
   curriculum?: Curriculum
+  /** 📮 보호자가 맡긴 진짜 일 (최근 것이 앞) */
+  works?: Lesson[]
   /** 집사가 짜 준 커리큘럼 초안 — 상담 창을 닫아도 남는다 */
   curriculumDraft?: Curriculum
   /** 집사에게 보낸 요청이 진행 중인지 (창을 닫았다 다시 열어도 보이게) */

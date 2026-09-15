@@ -146,9 +146,10 @@ export function LessonRun({ game, jobId, onFinish, onHide }: Props) {
 
   const result = job?.result
   const done = job && job.status !== 'running'
+  const isWork = job?.lesson.source === 'work'
 
   return (
-    <Modal title={`📖 수업: ${job?.lesson.title ?? '불러오는 중'}`} onClose={done ? undefined : onHide} wide>
+    <Modal title={`${isWork ? '📮 맡긴 일' : '📖 수업'}: ${job?.lesson.title ?? '불러오는 중'}`} onClose={done ? undefined : onHide} wide>
       {!job ? (
         error ? (
           <section className="book-section">
@@ -166,19 +167,23 @@ export function LessonRun({ game, jobId, onFinish, onHide }: Props) {
           <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={stageOfGame(game)} mood="normal" size={150} className="idle" />
           <div>
             <p className="big-line">
-              {game.name}이(가) 과제를 하고 있어요 <span className="dots" />
+              {game.name}이(가) {isWork ? '맡긴 일을' : '과제를'} 하고 있어요 <span className="dots" />
             </p>
             <p className="phase">
               {job.phase} · {formatDuration(job.elapsedMs)}
             </p>
             <p className="lesson-task">{job.lesson.task}</p>
-            <p className="hint">Hermes가 격리된 수업 방에서 실제로 도구를 써서 수행하고, 끝나면 집사가 결과물을 채점해요. 창을 닫아도 계속돼요.</p>
+            <p className="hint">
+              {isWork
+                ? `Hermes가 격리된 작업 방에서 실제로 도구를 써서 해내요. 끝나면 ${game.guardianTitle}의 👍/👎가 곧 점수예요. 창을 닫아도 계속돼요.`
+                : 'Hermes가 격리된 수업 방에서 실제로 도구를 써서 수행하고, 끝나면 집사가 결과물을 채점해요. 창을 닫아도 계속돼요.'}
+            </p>
           </div>
         </div>
       ) : (
         <div className="lesson-result pop">
           <p className={`result-banner ${result?.success ? 'ok' : 'no'}`}>
-            {result?.success ? `🎉 통과! +${lessonReward(job.lesson.difficulty, result.grade?.score)}C` : '😢 이번 수업은 통과하지 못했어요'}
+            {result?.success ? `🎉 ${isWork ? '다 했어요' : '통과'}! +${lessonReward(job.lesson.difficulty, result.grade?.score)}C` : isWork ? '😢 이번 일은 끝내지 못했어요' : '😢 이번 수업은 통과하지 못했어요'}
             <small> · {formatDuration(job.elapsedMs)}</small>
           </p>
           {!result?.success && result?.reason && <p className="error">{result.reason}</p>}
@@ -193,7 +198,11 @@ export function LessonRun({ game, jobId, onFinish, onHide }: Props) {
           {result && (
             <section className="book-section guardian-review">
               <h3>🧑‍🏫 {game.guardianTitle}의 평가 — 직접 가르치기</h3>
-              <p className="hint">집사 채점은 참고예요. {game.name}에게 가장 중요한 기준은 {game.guardianTitle}의 판단이에요. 평가는 능력치에도 반영돼요.</p>
+              <p className="hint">
+                {isWork
+                  ? `이 일은 집사가 채점하지 않아요. ${game.guardianTitle}의 👍/👎가 곧 점수라서, 평가해야 능력치에 반영돼요.`
+                  : `집사 채점은 참고예요. ${game.name}에게 가장 중요한 기준은 ${game.guardianTitle}의 판단이에요. 평가는 능력치에도 반영돼요.`}
+              </p>
               <div className="verdict-buttons">
                 <button className={`btn ${verdict === 'good' ? 'primary' : ''}`} disabled={!!trained} onClick={() => setVerdict('good')}>
                   👍 좋았어요
@@ -230,7 +239,7 @@ export function LessonRun({ game, jobId, onFinish, onHide }: Props) {
 
           {result?.usage && (
             <section className="book-section">
-              <h3>이번 수업 사용량</h3>
+              <h3>{isWork ? '이번 일 사용량' : '이번 수업 사용량'}</h3>
               <p className="usage-line">
                 <span>🔋 {formatTokens(result.usage.totalTokens)} 토큰</span>
                 <span>📞 AI 호출 {result.usage.apiCalls ?? '?'}회</span>
@@ -251,7 +260,7 @@ export function LessonRun({ game, jobId, onFinish, onHide }: Props) {
           )}
           {result?.text && (
             <details className="soul">
-              <summary>{game.name}의 수업 보고 전문</summary>
+              <summary>{game.name}의 {isWork ? '작업' : '수업'} 보고 전문</summary>
               <pre>{result.text}</pre>
             </details>
           )}

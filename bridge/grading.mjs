@@ -230,7 +230,7 @@ ${criteria.map((c) => `- ${c.name}: ${c.guide}`).join('\n')}
 // ── 보호자 피드백으로 직접 훈련 ──
 export async function trainFromFeedback({ profile, lesson, grade, verdict, comment, guardianTitle }) {
   const liked = verdict === 'good'
-  const prompt = `[보호자 피드백 — 수업 "${lesson.title}"]
+  const prompt = `[보호자 피드백 — ${lesson.source === 'work' ? '맡긴 일' : '수업'} "${lesson.title}"]
 보호자(${guardianTitle || '보호자'})의 평가: ${liked ? '👍 좋았어요' : '👎 아쉬워요'}
 ${comment ? `보호자의 말: "${String(comment).slice(0, 500)}"` : '보호자가 따로 남긴 말은 없어.'}
 ${grade?.summary ? `집사 채점: ${grade.score}점 — ${grade.summary}` : ''}

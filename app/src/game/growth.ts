@@ -108,7 +108,10 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
   const lessonXp = lessonsList
     .filter((l) => l.status === 'done')
     .reduce((sum, l) => sum + 10 + Math.round((l.result?.grade?.score ?? 0) / 10), 0)
-  const xp = learned.length * 20 + memoryCount * 6 + Math.max(lessonXp, game.lessonsDone * 10) + Math.min(snap?.sessions.total ?? 0, 50) + patches * 4
+  // 맡긴 일은 끝내면 경험치, 보호자가 👍하면 더 준다
+  const works = game.works ?? []
+  const workXp = works.filter((w) => w.status === 'done').reduce((sum, w) => sum + 12 + (w.result?.guardian?.verdict === 'good' ? 8 : 0), 0)
+  const xp = learned.length * 20 + memoryCount * 6 + Math.max(lessonXp + workXp, game.lessonsDone * 10) + Math.min(snap?.sessions.total ?? 0, 50) + patches * 4
 
   const stage = (STAGE_XP.findLastIndex((floor) => xp >= floor) as Stage) ?? 0
 
@@ -116,14 +119,22 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
   const unverified: Record<SkillStat, number> = { reasoning: 0, coding: 0, writing: 0, knowledge: 0, empathy: 0, trust: 0, art: 0 }
   for (const skill of learned) unverified[DOMAIN_STAT[domainOfCategory(skill.category)]] += 12 + skill.use * 2 + skill.patch * 3
 
-  // ② 검증 점수: 집사 채점(보호자 평가 가산·감산)의 최근 5회 평균 × 검증 횟수 신뢰도
+  // ② 검증 점수: 집사 채점(보호자 평가 가산·감산)과 보호자가 평가한 맡긴 일의 최근 5회 평균 × 검증 횟수 신뢰도
   const graded: Record<SkillStat, number[]> = { reasoning: [], coding: [], writing: [], knowledge: [], empathy: [], trust: [], art: [] }
+  const scored: { stat: SkillStat; score: number; at: number }[] = []
   for (const lesson of lessonsList) {
     const s = lesson.result?.grade?.score
     if (s == null) continue
     const adjust = lesson.result?.guardian ? (lesson.result.guardian.verdict === 'good' ? 5 : -15) : 0
-    graded[DOMAIN_STAT[lesson.domain]].push(clamp(s + adjust))
+    scored.push({ stat: DOMAIN_STAT[lesson.domain], score: clamp(s + adjust), at: lesson.result?.finishedAt ?? 0 })
   }
+  // 맡긴 일: 보호자의 👍/👎가 곧 점수 (평가 전이면 반영하지 않는다)
+  for (const work of works) {
+    const verdict = work.result?.guardian?.verdict
+    if (!verdict || work.status !== 'done') continue
+    scored.push({ stat: DOMAIN_STAT[work.domain], score: verdict === 'good' ? 88 : 40, at: work.result?.finishedAt ?? 0 })
+  }
+  for (const s of scored.sort((a, b) => a.at - b.at)) graded[s.stat].push(s.score)
   const verified = Object.fromEntries(SKILL_STATS.map((k) => [k, graded[k].length])) as Record<SkillStat, number>
   const statFor = (k: SkillStat) => {
     const scores = graded[k].slice(-5)
@@ -144,7 +155,7 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
     ? { title: '견습 헤르메스', icon: '🪽', desc: '아직 무엇이 될지 몰라요. 수업을 들으며 찾아가는 중이에요.' }
     : verified[topStat]
       ? JOBS[topStat]
-      : { ...JOBS[topStat], title: `견습 ${JOBS[topStat].title}`, desc: `${JOBS[topStat].desc} 채점을 거친 수업을 통과하면 견습을 뗄 수 있어요.` }
+      : { ...JOBS[topStat], title: `견습 ${JOBS[topStat].title}`, desc: `${JOBS[topStat].desc} 채점을 거친 수업이나 보호자가 평가한 맡긴 일이 있으면 견습을 뗄 수 있어요.` }
 
   // 집사와 정한 목표(수업 분야 분포)와 실제 성장 분포가 얼마나 닮았는지
   let goalMatch: number | null = null

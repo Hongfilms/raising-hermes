@@ -59,6 +59,39 @@ export interface BackupEntry {
   lessonsDone: number
 }
 
+/** 🔍 검토함 */
+export interface ReviewMemory {
+  id: string
+  file: string
+  kind: 'memory' | 'user'
+  text: string
+  reviewed: boolean
+}
+export interface ReviewSkill {
+  id: string
+  name: string
+  description: string
+  category: string
+  origin: string
+  updatedAt: number
+  status: 'new' | 'changed' | 'reviewed'
+}
+export interface ReviewTrash {
+  at: number
+  kind: 'memory' | 'memory-edit' | 'skill'
+  file?: string
+  text?: string
+  after?: string
+  name?: string
+  description?: string
+}
+export interface ReviewData {
+  memories: ReviewMemory[]
+  skills: ReviewSkill[]
+  trash: ReviewTrash[]
+  pending: number
+}
+
 export interface HermesStatus {
   installed: boolean
   version?: string
@@ -108,6 +141,9 @@ export const bridge = {
   lessonFile: (profile: string, lessonId: string, name: string) =>
     call<{ name: string; text: string }>(`lessons/file?${q(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`),
   revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
+  review: (profile: string) => call<ReviewData>(`review?${q(profile)}`),
+  reviewAction: (profile: string, action: string, id?: string, text?: string) => call<ReviewData>('review', { body: { profile, action, id, text } }),
+  reviewSkill: (profile: string, name: string) => call<{ text: string }>(`review/skill?${q(profile)}&name=${encodeURIComponent(name)}`),
   backups: () => call<{ dir: string; backups: BackupEntry[] }>('backups'),
   createBackup: (profile: string) => call<BackupEntry>('backups', { body: { profile } }),
   restoreBackup: (file: string) => call<{ profile: string; name: string }>('backups/restore', { body: { file } }),

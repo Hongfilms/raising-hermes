@@ -14,7 +14,7 @@ export function Gallery({ game, onClose }: { game: GameState; onClose: () => voi
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const lessonTitle = useMemo(() => new Map((game.curriculum?.lessons ?? []).map((l) => [l.id, l.title])), [game.curriculum])
+  const lessonTitle = useMemo(() => new Map([...(game.curriculum?.lessons ?? []), ...(game.works ?? [])].map((l) => [l.id, l.title])), [game.curriculum, game.works])
 
   const load = useCallback(
     async (first = false) => {

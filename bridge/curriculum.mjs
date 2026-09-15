@@ -139,23 +139,26 @@ export function parseCurriculum(text) {
  * previous: 같은 커리큘럼에서 앞서 한 수업들의 결과물 [{ title, folder, files }]
  * — 수업마다 폴더가 따로라, 이어지는 과제("이전 수업의 보고서를 바탕으로…")가 자료를 찾을 수 있게 위치를 알려준다.
  */
-export function lessonPrompt(lesson, goal, workdir, previous = [], { imageEnabled = false } = {}) {
-  const domain = DOMAINS[lesson.domain] ?? DOMAINS.planning
-  const artGuide =
-    lesson.domain !== 'art'
-      ? ''
-      : imageEnabled
-        ? `
-[그림 수업 안내]
-- image_gen 도구로 그림을 그려. 한 수업에 최대 2장.
-- 만든 그림은 terminal로 수업 폴더의 images/ 폴더에 복사해 둬 (복사를 못 해도 브릿지가 가져와).
+/** 그림 분야 안내 — 그림 도구가 켜져 있으면 AI로, 꺼져 있으면 코드(SVG)로 */
+function artGuideFor(domain, imageEnabled, unit) {
+  if (domain !== 'art') return ''
+  return imageEnabled
+    ? `
+[그림 안내]
+- image_gen 도구로 그림을 그려. 한 ${unit}에 최대 2장.
+- 만든 그림은 terminal로 ${unit} 폴더의 images/ 폴더에 복사해 둬 (복사를 못 해도 브릿지가 가져와).
 - 그림마다 주제·구도·색·분위기를 어떤 의도로 정했는지 artist-note.md에 짧게 적어.
 `
-        : `
-[그림 수업 안내]
+    : `
+[그림 안내]
 - AI 그림 도구가 꺼져 있으니 SVG 같은 코드로 직접 그려서 파일로 저장해 (예: drawing.svg).
 - 주제·구도·색·분위기를 어떤 의도로 정했는지 artist-note.md에 짧게 적어.
 `
+}
+
+export function lessonPrompt(lesson, goal, workdir, previous = [], { imageEnabled = false } = {}) {
+  const domain = DOMAINS[lesson.domain] ?? DOMAINS.planning
+  const artGuide = artGuideFor(lesson.domain, imageEnabled, '수업')
   const earlier = previous.length
     ? `
 [앞서 끝낸 수업의 결과물 — 필요할 때 읽기만 해]
@@ -190,3 +193,31 @@ export function lessonWorkdir(lesson, profile = AGENT_PROFILE) {
 }
 
 export const AGENT = AGENT_PROFILE
+
+/**
+ * 📮 보호자가 맡긴 진짜 일. 채점은 집사가 아니라 보호자의 👍/👎가 한다.
+ * 스킬은 분야마다 하나(omh-guardian-<분야>)에 보호자 맞춤 요령을 쌓아서, 일을 맡길수록 스킬이 난립하지 않고 깊어진다.
+ */
+export function workPrompt(lesson, goal, workdir, { imageEnabled = false, hasReference = false, guardianTitle = '보호자' } = {}) {
+  const domain = DOMAINS[lesson.domain] ?? DOMAINS.planning
+  const who = guardianTitle || '보호자'
+  return `[오마이헤르메스 · ${who}가 맡긴 진짜 일] (분야: ${domain.label})
+작업 폴더: ${workdir}
+모든 결과물 파일은 반드시 이 작업 폴더 안에 절대 경로로 저장해. 홈 폴더나 다른 곳에 만들지 마.
+${hasReference ? `${who}가 준 참고 자료: ${workdir}/reference.md — 먼저 읽고 시작해.\n` : ''}${artGuideFor(lesson.domain, imageEnabled, '작업')}
+${goal?.principles?.length ? `지켜야 할 원칙: ${goal.principles.join(' / ')}\n` : ''}
+맡긴 일:
+${lesson.task}
+
+${LESSON_TOOLSETS[lesson.domain]?.includes('web') ? LESSON_WEB_BUDGET : ''}
+규칙:
+- 작업 폴더 밖의 파일은 만들거나 수정하지 마.
+- 요청이 애매하면 가장 그럴듯하게 해석해서 끝까지 해내고, 어떻게 해석했는지 결과물 맨 앞에 한 줄로 적어.
+- 결과물이 아주 길면 두세 번에 나눠 저장해.
+- 패키지 전역 설치, 시스템 설정 변경, 로그인, 결제, 메시지 발송은 하지 마.
+
+마무리 (반드시 모두 수행):
+1) 이 일을 하며 알게 된 ${who} 맞춤 요령(선호하는 형식·말투·기준·주의점)을 skill_manage 도구로 이름 ${lesson.skillName}, category ${domain.category} 인 스킬에 저장해. 이미 있으면 patch로 보태. 설명과 본문은 한국어로 써.
+2) ${who}에 대해 새로 알게 된 점이 있을 때만 memory 도구로 한 줄 저장해.
+3) 만든 결과물 파일 이름과 한두 줄 요약을 알려주고, 마지막 줄에 RESULT: 성공 또는 RESULT: 실패 - 이유 를 출력해.`
+}

@@ -16,7 +16,8 @@ import { createServer } from 'node:http'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
-import { LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir } from './curriculum.mjs'
+import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
+import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import { readSave, writeSave } from './saves.mjs'
 import { BACKUP_DIR, createBackup, listBackups, restoreBackup } from './backup.mjs'
@@ -242,6 +243,7 @@ const learnedNothing = (l) => !l.newSkills.length && !l.improvedSkills.length &&
 
 async function runLesson(job) {
   const { lesson, goal, profile } = job
+  const isWork = lesson.source === 'work'
   try {
     const cwd = lessonWorkdir(lesson, profile)
     const docker = isDockerSandbox(profile)
@@ -252,7 +254,7 @@ async function runLesson(job) {
     const toolsets = [...(LESSON_TOOLSETS[lesson.domain] ?? LESSON_TOOLSETS.planning), ...(imageEnabled ? ['image_gen'] : [])]
     const reasoning = lessonReasoning(lesson.difficulty)
     // 같은 커리큘럼에서 앞서 한 수업의 결과물 위치 (이어지는 과제가 자료를 찾을 수 있게)
-    const previous = (Array.isArray(job.previousLessons) ? job.previousLessons : [])
+    const previous = (!isWork && Array.isArray(job.previousLessons) ? job.previousLessons : [])
       .filter((p) => p && /^[\w-]+$/.test(String(p.id)) && p.id !== lesson.id)
       .map((p) => ({ id: p.id, title: String(p.title ?? '').slice(0, 60), dir: join(lessonsDir(profile), p.id) }))
       .filter((p) => existsSync(p.dir))
@@ -261,10 +263,16 @@ async function runLesson(job) {
       .filter((p) => p.files.length)
     job.settings = { toolsets, reasoning, sandbox: job.sandbox, previousLessons: previous.length }
     job.before = await snapshot(profile)
-    job.phase = docker ? '격리된 수업 방에서 수업 중' : '수업 중'
+    job.phase = isWork ? '맡긴 일을 하는 중' : docker ? '격리된 수업 방에서 수업 중' : '수업 중'
+    if (isWork && lesson.reference) {
+      mkdirSync(cwd, { recursive: true })
+      writeFileSync(join(cwd, 'reference.md'), String(lesson.reference).slice(0, 20_000))
+    }
     const cacheImages = join(profileDir(profile), 'cache', 'images')
     const imagesBefore = new Set(existsSync(cacheImages) ? readdirSync(cacheImages) : [])
-    const res = await oneshot(profile, lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled }), { cwd, toolCwd, toolsets, reasoning, timeoutMs: 20 * 60_000 })
+    const res = await oneshot(profile, isWork
+        ? workPrompt(lesson, goal, toolCwd, { imageEnabled, hasReference: !!lesson.reference, guardianTitle: residentInfo(profile).meta.guardianTitle })
+        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled }), { cwd, toolCwd, toolsets, reasoning, timeoutMs: 20 * 60_000 })
     // 그림 도구가 캐시에 저장한 그림을 수업 폴더 images/ 로 가져온다 (에이전트가 복사를 못 했어도 결과물로 보이게)
     if (imageEnabled && existsSync(cacheImages)) {
       const fresh = readdirSync(cacheImages).filter((f) => !imagesBefore.has(f) && IMAGE_EXT.has(extname(f).toLowerCase()))
@@ -279,7 +287,8 @@ async function runLesson(job) {
     const reported = !res.failed && /RESULT:\s*성공/.test(resultLine)
     // 진짜 실력 측정: 에이전트의 "성공" 보고만 믿지 않고 집사가 결과물을 채점한다
     let grade = null
-    if (!res.failed) {
+    // 맡긴 일은 집사 대신 보호자의 👍/👎가 채점한다 (채점 비용도 아낀다)
+    if (!res.failed && !isWork) {
       job.phase = '집사가 채점하는 중'
       try {
         grade = await gradeLesson({ lesson, goal, workdir: cwd, report: res.text, agentName: residentName(profile) })
@@ -312,7 +321,7 @@ async function runLesson(job) {
         {
           icon: '📚',
           profile,
-          text: `${josa(residentName(profile), '이', '가')} 수업 "${lesson.title}" 통과했어요${grade?.score != null ? ` (집사 채점 ${grade.score}점)` : ''}${learned.newSkills.length ? ` · 새 스킬 ${learned.newSkills.length}개` : ''}.`,
+          text: `${josa(residentName(profile), '이', '가')} ${isWork ? `맡긴 일 "${lesson.title}"을(를) 끝냈어요` : `수업 "${lesson.title}" 통과했어요${grade?.score != null ? ` (집사 채점 ${grade.score}점)` : ''}`}${learned.newSkills.length ? ` · 새 스킬 ${learned.newSkills.length}개` : ''}.`,
         },
       ])
     }
@@ -322,7 +331,7 @@ async function runLesson(job) {
     job.result = { success: false, reason: String(error?.message ?? error) }
   } finally {
     job.finishedAt = Date.now()
-    spend('lesson', job.result?.usage?.totalTokens, `${residentName(profile)} · ${lesson.title}`)
+    spend('lesson', job.result?.usage?.totalTokens, `${residentName(profile)} · ${isWork ? '📮 ' : ''}${lesson.title}`)
     persistJob(job)
   }
 }
@@ -524,6 +533,11 @@ const routes = {
     const profile = residentFrom(url, body)
     const { lesson, goal } = body
     if (!lesson?.id || !lesson?.task || !/^[\w-]+$/.test(lesson.id)) throw new HttpError(400, '수업 정보가 없어요')
+    if (lesson.source === 'work') {
+      if (!DOMAINS[lesson.domain] || lesson.skillName !== `omh-guardian-${lesson.domain}`) throw new HttpError(400, '맡길 일의 분야가 올바르지 않아요')
+      lesson.task = String(lesson.task).slice(0, 4000)
+      if (lesson.reference) lesson.reference = String(lesson.reference).slice(0, 20_000)
+    }
     const previousLessons = (Array.isArray(body.previousLessons) ? body.previousLessons : []).slice(-20).map((p) => ({ id: String(p?.id ?? ''), title: String(p?.title ?? '') }))
     return startJob({ id: randomUUID(), type: 'lesson', profile, lesson, goal, previousLessons, status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
   },
@@ -539,6 +553,28 @@ const routes = {
     spend('feedback', out.tokens, `보호자 피드백 · ${lesson.title}`)
     if (out.ok) addNews([{ icon: '🧑‍🏫', profile, text: `${josa(residentName(profile), '이', '가')} 보호자 피드백을 반영해 "${lesson.title}" 스킬을 다듬었어요.` }])
     return out
+  },
+
+  /** 🔍 검토함: 에이전트가 스스로 남긴 기억·스킬 확인 · 고치기 · 지우기 · 보관 · 되돌리기 */
+  'GET /api/review': async ({ url }) => reviewInbox(residentFrom(url)),
+
+  'GET /api/review/skill': async ({ url }) => {
+    try {
+      return { text: await reviewSkillText(residentFrom(url), String(url.searchParams.get('name') ?? '')) }
+    } catch (error) {
+      throw new HttpError(404, error.message)
+    }
+  },
+
+  'POST /api/review': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 검토해 주세요')
+    try {
+      await reviewAction(profile, body)
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+    return reviewInbox(profile)
   },
 
   /** 통과한 수업의 재시험 문제 (같은 스킬, 다른 주제) */
