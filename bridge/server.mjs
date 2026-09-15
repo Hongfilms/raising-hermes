@@ -16,6 +16,7 @@ import { basename, join } from 'node:path'
 import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
 import { LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir } from './curriculum.mjs'
+import { PASS_SCORE, gradeLesson, planRetest, trainFromFeedback } from './grading.mjs'
 import {
   QUEST_ROLES,
   RESEARCH_DEPTHS,
@@ -133,12 +134,27 @@ async function runLesson(job) {
     const after = await snapshot(profile)
     const learned = diff(job.before, after)
     const resultLine = res.text.split('\n').reverse().find((l) => l.includes('RESULT:')) ?? ''
-    const success = !res.failed && /RESULT:\s*성공/.test(resultLine)
+    const reported = !res.failed && /RESULT:\s*성공/.test(resultLine)
+    // 진짜 실력 측정: 에이전트의 "성공" 보고만 믿지 않고 집사가 결과물을 채점한다
+    let grade = null
+    if (!res.failed) {
+      job.phase = '집사가 채점하는 중'
+      try {
+        grade = await gradeLesson({ lesson, goal, workdir: cwd, report: res.text, agentName: residentName(profile) })
+      } catch (error) {
+        grade = { score: null, verdict: '채점 못함', error: String(error?.message ?? error) }
+      }
+      spend('grade', grade.tokens, `채점 · ${lesson.title}`)
+    }
+    const gradePassed = grade?.score == null || grade.score >= PASS_SCORE
+    const success = reported && gradePassed
     job.result = {
       success,
+      grade,
       reason: success
         ? null
         : res.error ||
+          (reported && !gradePassed ? `집사 채점 ${grade.score}점 — 보완이 필요해요${grade.improvements?.[0] ? `: ${grade.improvements[0]}` : ''}` : '') ||
           resultLine.replace(/.*RESULT:\s*/, '').trim() ||
           (learnedNothing(learned) ? '과제를 실제로 수행하지 못했어요 (도구 사용·스킬 저장 없음). 도구를 잘 쓰는 두뇌(모델)가 필요할 수 있어요.' : '결과 보고(RESULT)가 없어요'),
       text: res.text.slice(-4000),
@@ -150,7 +166,13 @@ async function runLesson(job) {
       after,
     }
     if (success) {
-      addNews([{ icon: '📚', profile, text: `${josa(residentName(profile), '이', '가')} 수업 "${lesson.title}" 통과했어요${learned.newSkills.length ? ` · 새 스킬 ${learned.newSkills.length}개` : ''}.` }])
+      addNews([
+        {
+          icon: '📚',
+          profile,
+          text: `${josa(residentName(profile), '이', '가')} 수업 "${lesson.title}" 통과했어요${grade?.score != null ? ` (집사 채점 ${grade.score}점)` : ''}${learned.newSkills.length ? ` · 새 스킬 ${learned.newSkills.length}개` : ''}.`,
+        },
+      ])
     }
     job.status = 'done'
   } catch (error) {
@@ -312,6 +334,29 @@ const routes = {
     const { lesson, goal } = body
     if (!lesson?.id || !lesson?.task || !/^[\w-]+$/.test(lesson.id)) throw new HttpError(400, '수업 정보가 없어요')
     return startJob({ id: randomUUID(), type: 'lesson', profile, lesson, goal, status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
+  },
+
+  /** 보호자가 👍/👎와 한마디로 직접 훈련 — 에이전트가 스킬을 고치고 보호자 기준을 기억한다 */
+  'POST /api/lessons/feedback': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    const { lesson, grade, verdict, comment, guardianTitle } = body
+    if (!lesson?.title || !['good', 'bad'].includes(verdict)) throw new HttpError(400, '평가(👍/👎)와 수업 정보가 필요해요')
+    if (!/^omh-[a-z0-9-]+$/.test(String(lesson.skillName ?? ''))) throw new HttpError(400, '스킬 이름이 올바르지 않아요')
+    if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 가르쳐 주세요')
+    const out = await trainFromFeedback({ profile, lesson, grade, verdict, comment, guardianTitle })
+    spend('feedback', out.tokens, `보호자 피드백 · ${lesson.title}`)
+    if (out.ok) addNews([{ icon: '🧑‍🏫', profile, text: `${josa(residentName(profile), '이', '가')} 보호자 피드백을 반영해 "${lesson.title}" 스킬을 다듬었어요.` }])
+    return out
+  },
+
+  /** 통과한 수업의 재시험 문제 (같은 스킬, 다른 주제) */
+  'POST /api/lessons/retest': async ({ body }) => {
+    const { lesson, goal } = body
+    if (!lesson?.task || !lesson?.domain || !/^omh-[a-z0-9-]+$/.test(String(lesson.skillName ?? ''))) throw new HttpError(400, '재시험할 수업 정보가 없어요')
+    const out = await planRetest({ lesson, goal })
+    spend('butler', out.tokens, `재시험 출제 · ${lesson.title}`)
+    if (!out.lesson) throw new HttpError(502, out.error)
+    return out.lesson
   },
 
   'GET /api/jobs': async ({ url }) => {

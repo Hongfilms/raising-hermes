@@ -13,6 +13,7 @@ interface Props {
   game: GameState
   running: boolean
   onStart: (lesson: Lesson) => void
+  onRetest: (lesson: Lesson) => void
   onUpdate: Update
   onButler: () => void
   onClose: () => void
@@ -20,7 +21,7 @@ interface Props {
 
 const STATUS = { todo: '대기', done: '통과', failed: '다시 도전' } as const
 
-export function CurriculumBoard({ game, running, onStart, onUpdate, onButler, onClose }: Props) {
+export function CurriculumBoard({ game, running, onStart, onRetest, onUpdate, onButler, onClose }: Props) {
   const [tab, setTab] = useState<'curriculum' | 'library'>('curriculum')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -48,6 +49,10 @@ export function CurriculumBoard({ game, running, onStart, onUpdate, onButler, on
         <header className="lesson-head">
           <span className="act-icon">{DOMAIN_ICON[lesson.domain]}</span>
           <span className="act-name">{lesson.title}</span>
+          {!inLibrary && lesson.result?.grade?.score != null && (
+            <span className={`badge ${lesson.result.grade.score >= 80 ? 'great' : lesson.result.grade.score >= 60 ? 'success' : 'fail'}`}>📝 {lesson.result.grade.score}점</span>
+          )}
+          {!inLibrary && lesson.result?.guardian && <span title={lesson.result.guardian.comment}>{lesson.result.guardian.verdict === 'good' ? '👍' : '👎'}</span>}
           {!inLibrary && <span className={`badge ${status === 'done' ? 'success' : status === 'failed' ? 'fail' : ''}`}>{STATUS[status]}</span>}
         </header>
         <p className="hint">
@@ -74,9 +79,16 @@ export function CurriculumBoard({ game, running, onStart, onUpdate, onButler, on
               커리큘럼에 넣기
             </button>
           ) : (
-            <button className="btn small primary" disabled={running} onClick={() => onStart(lesson)}>
-              {status === 'done' ? '한 번 더 (스킬 다듬기)' : status === 'failed' ? '다시 도전' : '수업 시작'}
-            </button>
+            <>
+              {status === 'done' && (
+                <button className="btn small" disabled={running} title="같은 스킬이 다른 주제에서도 통하는지 새 과제로 확인해요" onClick={() => onRetest(lesson)}>
+                  🔁 재시험
+                </button>
+              )}
+              <button className="btn small primary" disabled={running} onClick={() => onStart(lesson)}>
+                {status === 'done' ? '한 번 더 (스킬 다듬기)' : status === 'failed' ? '다시 도전' : '수업 시작'}
+              </button>
+            </>
           )}
         </footer>
       </article>

@@ -7,6 +7,8 @@ import type {
   ChatMessage,
   Curriculum,
   Goal,
+  Grade,
+  Learned,
   Lesson,
   LessonJob,
   QuestJob,
@@ -58,6 +60,11 @@ export const bridge = {
     call<Curriculum>('curriculum', { body: { messages, guardianTitle, agentName, existing, count } }),
   startLesson: (profile: string, lesson: Lesson, goal: Goal | undefined) => call<{ jobId: string }>('lessons', { body: { profile, lesson, goal } }),
   job: (id: string) => call<LessonJob>(`jobs?id=${encodeURIComponent(id)}`),
+  feedback: (profile: string, lesson: Lesson, grade: Grade | null | undefined, verdict: 'good' | 'bad', comment: string, guardianTitle: string) =>
+    call<{ ok: boolean; error: string | null; learned: Learned; tokens: number; text: string; after: Snapshot }>('lessons/feedback', {
+      body: { profile, lesson, grade, verdict, comment, guardianTitle },
+    }),
+  retest: (lesson: Lesson, goal: Goal | undefined) => call<Lesson>('lessons/retest', { body: { lesson, goal } }),
   soul: (profile: string, content: string) => call<{ ok: true }>('soul', { body: { profile, content } }),
 
   village: () => call<VillageInfo>('village'),

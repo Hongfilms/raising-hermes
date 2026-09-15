@@ -347,6 +347,22 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .result-banner.no { background: #fde5e8; }
 .result-banner small { font-family: 'Gowun Dodum', sans-serif; font-size: 0.85rem; color: var(--ink-soft); }
 .lesson-result { display: grid; gap: 0.8rem; }
+.grade-card { background: #fff; border: 2px solid var(--parchment-2); border-radius: 12px; padding: 0.7rem 0.9rem; }
+.grade-score { font-size: 1rem; padding: 0.1rem 0.6rem; border-radius: 999px; margin-left: 0.3rem; }
+.grade-score.great { background: var(--gold); color: #3a2608; }
+.grade-score.ok { background: #dff5ea; color: #23704f; }
+.grade-score.low { background: #fde5e8; color: #a3273d; }
+.grade-summary { margin: 0.2rem 0; }
+.criteria { list-style: none; margin: 0.3rem 0; padding: 0; display: grid; gap: 0.35rem; }
+.criteria li { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 2.2rem; gap: 0.5rem; align-items: center; font-size: 0.9rem; }
+.crit-comment { grid-column: 1 / -1; color: var(--ink-soft); margin-top: -0.2rem; }
+.grade-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.6rem; font-size: 0.9rem; }
+.guardian-review { background: linear-gradient(#fff8ee, #fff); border: 2px solid var(--gold-hi); border-radius: 12px; padding: 0.7rem 0.9rem; }
+.guardian-review textarea { font: inherit; color: var(--ink); padding: 0.5rem 0.7rem; border: 2px solid var(--parchment-2); border-radius: 10px; resize: vertical; }
+.verdict-buttons { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.ok-line { color: #23704f; margin: 0.2rem 0; }
+.stat-tier.verified { color: #23704f; font-weight: 600; }
+.badge.great { background: var(--gold); color: #3a2608; }
 .usage-line { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0; }
 .usage-line span { background: #fff; border: 2px solid var(--parchment-2); border-radius: 999px; padding: 0.1rem 0.6rem; font-size: 0.85rem; }
 @media (max-width: 600px) { .lesson-running { grid-template-columns: minmax(0, 1fr); justify-items: center; } }

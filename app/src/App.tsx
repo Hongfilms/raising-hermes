@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { GameState, Lesson, LessonJob, QuestOutcome, Stage } from './game/types'
+import type { GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
 import { bridge, type HermesStatus } from './agent/bridge'
 import { computeGrowth, STAGE_NAME } from './game/growth'
 import { buildSoul } from './game/persona'
-import { applyLessonResult, applyQuestReward, claimMilestones, newGame, type NewGameOptions } from './game/state'
+import { addLessons, applyLessonResult, applyQuestReward, claimMilestones, newGame, type NewGameOptions } from './game/state'
 import { RACES } from './game/data/races'
 import { activeProfile, loadGame, saveGame, setActiveProfile } from './game/save'
 import { Room } from './components/Room'
@@ -149,14 +149,29 @@ export default function App() {
     }
   }
 
-  const finishLesson = (job: LessonJob | null) => {
+  const retestLesson = async (lesson: Lesson) => {
+    if (!game) return
+    setError('')
+    setNotice(`🔁 집사가 "${lesson.title}" 재시험 문제를 내는 중이에요…`)
+    try {
+      const retest = await bridge.retest(lesson, game.curriculum?.goal)
+      update((g) => addLessons(g, [retest], 'retest'))
+      setNotice(`🔁 재시험: ${retest.title}`)
+      await startLesson(retest)
+    } catch (e) {
+      setNotice('')
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const finishLesson = (job: LessonJob | null, review?: GuardianReview, trainedAfter?: Snapshot) => {
     if (!job?.result) {
       update((g) => ({ ...g, activeJobId: undefined }))
       return
     }
-    const after = job.result.after
+    const after = trainedAfter ?? job.result.after
     update((g) => {
-      const next = applyLessonResult(g, job.lesson.id, job.result!)
+      const next = applyLessonResult(g, job.lesson.id, { ...job.result!, guardian: review })
       if (!after) return next
       const withSnap = { ...next, lastSnapshot: after }
       const { state, reached } = claimMilestones(withSnap, computeGrowth(withSnap, after), after)
@@ -271,6 +286,7 @@ export default function App() {
           game={game}
           running={!!game.activeJobId}
           onStart={(l) => void startLesson(l)}
+          onRetest={(l) => void retestLesson(l)}
           onUpdate={update}
           onButler={() => setModal('butler')}
           onClose={() => setModal(null)}

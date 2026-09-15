@@ -13,7 +13,7 @@ export function TitleScreen({ hasSave, onNew, onContinue }: { hasSave: boolean; 
     <main className="title-screen">
       {titleArt && <img className="title-art" src={titleArt} alt="" />}
       <div className="title-card">
-        <p className="title-kicker">쓸수록 자라는 AI 에이전트</p>
+        <p className="title-kicker">내가 직접 훈련해 내 컴퓨터에서 사는 AI 에이전트</p>
         <h1 className="logo">
           오 나의 <span>헤르메스</span>
         </h1>

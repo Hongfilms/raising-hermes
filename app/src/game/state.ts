@@ -32,7 +32,8 @@ export function newGame(o: NewGameOptions): GameState {
   }
 }
 
-export const lessonReward = (difficulty: number) => 40 + difficulty * 30
+/** 수업 보상: 채점 80점 이상이면 1.5배 */
+export const lessonReward = (difficulty: number, score?: number | null) => Math.round((40 + difficulty * 30) * (score != null && score >= 80 ? 1.5 : 1))
 export const QUEST_REWARD = 90
 
 /** 마을 의뢰에 참여한 주민의 저장에 보상과 기록을 남긴다 */
@@ -64,13 +65,18 @@ export function applyLessonResult(g: GameState, lessonId: string, result: Lesson
       : l,
   )
   let next: GameState = { ...g, activeJobId: undefined, curriculum: { ...g.curriculum, lessons } }
+  const scoreNote = result.grade?.score != null ? ` (집사 채점 ${result.grade.score}점)` : ''
   if (result.success) {
-    const reward = lessonReward(lesson.difficulty)
+    const reward = lessonReward(lesson.difficulty, result.grade?.score)
     const learned = result.learned
     const detail = learned ? ` · 새 스킬 ${learned.newSkills.length} · 새 기억 ${learned.newMemories.length + learned.newUserMemories.length}` : ''
-    next = log({ ...next, gold: next.gold + reward, lessonsDone: next.lessonsDone + 1 }, `수업 "${lesson.title}" 통과! +${reward}C${detail}`)
+    next = log({ ...next, gold: next.gold + reward, lessonsDone: next.lessonsDone + 1 }, `수업 "${lesson.title}" 통과${scoreNote}! +${reward}C${detail}`)
   } else {
-    next = log({ ...next, lessonsFailed: next.lessonsFailed + 1 }, `수업 "${lesson.title}" 실패 — ${result.reason ?? '이유 모름'}`)
+    next = log({ ...next, lessonsFailed: next.lessonsFailed + 1 }, `수업 "${lesson.title}" 통과 못함${scoreNote} — ${result.reason ?? '이유 모름'}`)
+  }
+  if (result.guardian) {
+    const g = result.guardian
+    next = log(next, `${g.verdict === 'good' ? '👍' : '👎'} ${next.guardianTitle}의 평가${g.comment ? `: "${g.comment}"` : ''}${g.trained?.ok ? ' → 스킬에 반영함' : ''}`)
   }
   return next
 }

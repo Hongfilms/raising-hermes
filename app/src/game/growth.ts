@@ -80,6 +80,8 @@ export interface Growth {
   stageFloor: number
   nextStageXp: number | null
   stats: Stats
+  /** 분야별로 채점을 거친 수업 수 (0이면 미검증) */
+  verified: Record<SkillStat, number>
   learnedCount: number
   memoryCount: number
   job: Job
@@ -95,30 +97,48 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
   const memoryCount = (snap?.memory.length ?? 0) + (snap?.userMemory.length ?? 0)
   const patches = learned.reduce((sum, s) => sum + s.patch, 0)
 
-  const xp =
-    learned.length * 20 +
-    memoryCount * 6 +
-    game.lessonsDone * 10 +
-    Math.min(snap?.sessions.total ?? 0, 50) +
-    patches * 4
+  const lessonsList = game.curriculum?.lessons ?? []
+  // 통과한 수업의 경험치는 채점 점수만큼 더 준다
+  const lessonXp = lessonsList
+    .filter((l) => l.status === 'done')
+    .reduce((sum, l) => sum + 10 + Math.round((l.result?.grade?.score ?? 0) / 10), 0)
+  const xp = learned.length * 20 + memoryCount * 6 + Math.max(lessonXp, game.lessonsDone * 10) + Math.min(snap?.sessions.total ?? 0, 50) + patches * 4
 
   const stage = (STAGE_XP.findLastIndex((floor) => xp >= floor) as Stage) ?? 0
 
-  const score: Record<SkillStat, number> = { reasoning: 0, coding: 0, writing: 0, knowledge: 0, empathy: 0, trust: 0 }
-  for (const skill of learned) score[DOMAIN_STAT[domainOfCategory(skill.category)]] += 18 + skill.use * 3 + skill.patch * 4
-  for (const lesson of game.curriculum?.lessons ?? []) {
-    if (lesson.status === 'done') score[DOMAIN_STAT[lesson.domain]] += 8 * lesson.difficulty
+  // ① 미검증 점수: 스킬 개수·사용량 기반 (최대 25로 묶음)
+  const unverified: Record<SkillStat, number> = { reasoning: 0, coding: 0, writing: 0, knowledge: 0, empathy: 0, trust: 0 }
+  for (const skill of learned) unverified[DOMAIN_STAT[domainOfCategory(skill.category)]] += 12 + skill.use * 2 + skill.patch * 3
+
+  // ② 검증 점수: 집사 채점(보호자 평가 가산·감산)의 최근 5회 평균 × 검증 횟수 신뢰도
+  const graded: Record<SkillStat, number[]> = { reasoning: [], coding: [], writing: [], knowledge: [], empathy: [], trust: [] }
+  for (const lesson of lessonsList) {
+    const s = lesson.result?.grade?.score
+    if (s == null) continue
+    const adjust = lesson.result?.guardian ? (lesson.result.guardian.verdict === 'good' ? 5 : -15) : 0
+    graded[DOMAIN_STAT[lesson.domain]].push(clamp(s + adjust))
+  }
+  const verified = Object.fromEntries(SKILL_STATS.map((k) => [k, graded[k].length])) as Record<SkillStat, number>
+  const statFor = (k: SkillStat) => {
+    const scores = graded[k].slice(-5)
+    if (!scores.length) return Math.min(25, clamp(unverified[k]))
+    const quality = scores.reduce((a, b) => a + b, 0) / scores.length
+    return clamp(Math.round(quality * Math.min(1, 0.4 + 0.15 * graded[k].length)))
   }
 
   const stats: Stats = {
-    ...(Object.fromEntries(SKILL_STATS.map((k) => [k, clamp(score[k])])) as Record<SkillStat, number>),
+    ...(Object.fromEntries(SKILL_STATS.map((k) => [k, statFor(k)])) as Record<SkillStat, number>),
     bond: clamp(10 + (snap?.userMemory.length ?? 0) * 12 + Math.floor((snap?.sessions.messages ?? 0) / 2) * 2),
     mood: clamp(65 + game.lessonsDone * 4 - game.lessonsFailed * 12),
   }
 
   const ranked = [...SKILL_STATS].sort((a, b) => stats[b] - stats[a])
   const topStat = stats[ranked[0]] >= 20 ? ranked[0] : null
-  const job = topStat ? JOBS[topStat] : { title: '견습 헤르메스', icon: '🪽', desc: '아직 무엇이 될지 몰라요. 수업을 들으며 찾아가는 중이에요.' }
+  const job = !topStat
+    ? { title: '견습 헤르메스', icon: '🪽', desc: '아직 무엇이 될지 몰라요. 수업을 들으며 찾아가는 중이에요.' }
+    : verified[topStat]
+      ? JOBS[topStat]
+      : { ...JOBS[topStat], title: `견습 ${JOBS[topStat].title}`, desc: `${JOBS[topStat].desc} 채점을 거친 수업을 통과하면 견습을 뗄 수 있어요.` }
 
   // 집사와 정한 목표(수업 분야 분포)와 실제 성장 분포가 얼마나 닮았는지
   let goalMatch: number | null = null
@@ -137,6 +157,7 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
     stageFloor: STAGE_XP[stage],
     nextStageXp: stage < 3 ? STAGE_XP[stage + 1] : null,
     stats,
+    verified,
     learnedCount: learned.length,
     memoryCount,
     job,

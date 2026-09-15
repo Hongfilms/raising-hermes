@@ -38,7 +38,7 @@ export function GrowthPanel({ game, growth, snapshot, refreshing, onRefresh }: P
       <p className="hint">{growth.nextStageXp ? `다음 성장까지 ${growth.nextStageXp - growth.xp}` : '다 자랐어요!'}</p>
 
       <h3 className="panel-title">
-        능력치 <small>실제로 익힌 스킬·통과한 수업에서 계산</small>
+        능력치 <small>집사 채점·보호자 평가 기준 (미검증은 최대 25)</small>
       </h3>
       <ul className="stat-list">
         {SKILL_STATS.map((k) => (
@@ -48,7 +48,9 @@ export function GrowthPanel({ game, growth, snapshot, refreshing, onRefresh }: P
             </span>
             <Bar value={growth.stats[k]} max={100} tone={k} />
             <span className="stat-val">{Math.round(growth.stats[k])}</span>
-            <span className="stat-tier" />
+            <span className={`stat-tier ${growth.verified[k] ? 'verified' : ''}`} title={growth.verified[k] ? `채점을 거친 수업 ${growth.verified[k]}회` : '아직 채점으로 확인하지 않았어요'}>
+              {growth.verified[k] ? `✓ ${growth.verified[k]}회` : '미검증'}
+            </span>
           </li>
         ))}
         <li>

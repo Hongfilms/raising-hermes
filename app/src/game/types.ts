@@ -69,7 +69,8 @@ export interface Lesson {
   task: string
   skillName: string
   why: string
-  source?: 'butler' | 'library'
+  source?: 'butler' | 'library' | 'retest'
+  retestOf?: string
   status?: 'todo' | 'done' | 'failed'
   attempts?: number
   result?: LessonResult
@@ -98,9 +99,39 @@ export interface LessonSettings {
   sandbox: 'docker' | 'local'
 }
 
+export interface GradeCriterion {
+  name: string
+  score: number | null
+  comment: string
+}
+
+/** 집사 채점 — 결과물을 기준표로 채점하고, 링크는 브릿지가 실제로 접속해 확인 */
+export interface Grade {
+  score: number | null
+  verdict: string
+  criteria?: GradeCriterion[]
+  strengths?: string[]
+  improvements?: string[]
+  summary?: string
+  links?: { found: number; checked: number; alive: number; blocked: number; dead: string[] }
+  tokens?: number
+  gradedAt?: number
+  error?: string
+}
+
+/** 보호자의 평가 — 에이전트가 이걸로 직접 훈련된다 */
+export interface GuardianReview {
+  verdict: 'good' | 'bad'
+  comment: string
+  at: number
+  trained?: { ok: boolean; learned?: Learned; tokens: number }
+}
+
 export interface LessonResult {
   success: boolean
   reason: string | null
+  grade?: Grade | null
+  guardian?: GuardianReview
   text?: string
   files?: string[]
   workdir?: string
