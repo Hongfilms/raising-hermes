@@ -208,6 +208,56 @@ export interface LearningInfo {
   running?: { id: string; phase: string; startedAt: number } | null
 }
 
+/** 🏘️ 살아 있는 마을 (온톨로지 + 로컬 두뇌) */
+export type PlaceId = 'home' | 'plaza' | 'library' | 'workshop' | 'training' | 'cafe' | 'shop'
+export interface WorldActor {
+  id: string
+  kind: 'resident' | 'npc'
+  name: string
+  role: string
+  place: PlaceId
+  activity: string
+  label: string
+  busy?: boolean
+  race?: string
+  look?: string
+  hair?: string
+  house?: number
+  loggedIn?: boolean
+}
+export interface WorldLine {
+  speaker: string
+  text: string
+  id?: string
+}
+export interface WorldEvent {
+  at: number
+  type: string
+  place?: string
+  who: string[]
+  lines?: WorldLine[]
+  source?: string
+}
+export interface BrainStatus {
+  enabled: boolean
+  model: string
+  ollama: boolean
+  installed: { name: string; size: number }[]
+  ready: boolean
+  stats: { calls: number; ok: number; fallback: number; lastMs: number | null; lastError: string | null }
+}
+export interface WorldInfo {
+  at: number
+  hour: number
+  period: 'dawn' | 'day' | 'evening' | 'night'
+  tired: boolean
+  stamina: number | null
+  residents: WorldActor[]
+  npcs: WorldActor[]
+  events: WorldEvent[]
+  brain: BrainStatus
+}
+
 export interface HermesStatus {
   installed: boolean
   version?: string
@@ -261,6 +311,10 @@ export const bridge = {
   revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
   exams: () => call<{ brains: string[]; exams: ExamInfo[] }>('exams'),
   startExam: (profile: string, domain: Domain, model?: string) => call<{ jobId: string; lesson: Lesson }>('exams', { body: { profile, domain, model } }),
+  world: () => call<WorldInfo>('world'),
+  worldChatter: (a: string, b: string) => call<{ lines: WorldLine[]; source: string }>('world/chatter', { body: { a, b } }),
+  worldTalk: (target: string, guardianTitle: string) => call<{ text: string; source: string }>('world/talk', { body: { target, guardianTitle } }),
+  worldBrain: (settings: { enabled?: boolean; model?: string }) => call<BrainStatus>('world/brain', { body: settings }),
   learning: (profile: string) => call<LearningInfo>(`learning?${q(profile)}`),
   saveLearning: (profile: string, settings: Partial<LearningInfo['settings']>) => call<LearningInfo>('learning/settings', { body: { profile, ...settings } }),
   runLearning: (profile: string, domain?: Domain) => call<{ jobId: string }>('learning/run', { body: { profile, domain } }),

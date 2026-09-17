@@ -348,6 +348,32 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .result-banner.no { background: #fde5e8; }
 .result-banner small { font-family: 'Gowun Dodum', sans-serif; font-size: 0.85rem; color: var(--ink-soft); }
 .lesson-result { display: grid; gap: 0.8rem; }
+/* ── 🏘️ 도트 마을 ── */
+.screen-fade { position: fixed; inset: 0; background: #000; z-index: 300; pointer-events: none; animation: screen-fade 0.65s ease both; }
+@keyframes screen-fade { 0% { opacity: 0 } 45% { opacity: 1 } 60% { opacity: 1 } 100% { opacity: 0 } }
+.room-door { position: absolute; left: 3%; bottom: 4%; z-index: 2; display: flex; align-items: center; gap: 0.3rem; background: #6b4424; color: #fff3dc; border: 3px solid #3b2412; border-radius: 12px 12px 4px 4px; padding: 0.35rem 0.75rem; font-family: 'Jua', sans-serif; font-size: 1rem; cursor: pointer; box-shadow: 0 4px 0 #3b2412; }
+.room-door:hover { transform: translateY(-1px); }
+.village { display: grid; gap: 0.6rem; }
+.village-hud { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; justify-content: space-between; }
+.village-hud .pills { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.village-stage { position: relative; width: 100%; max-width: 1280px; margin: 0 auto; border: 4px solid #2b2233; border-radius: 10px; overflow: hidden; background: #2b2233; }
+.village-stage canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; cursor: pointer; touch-action: manipulation; }
+.village-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.nametag { position: absolute; transform: translate(-50%, -100%); font-size: clamp(9px, 1.05vw, 13px); font-weight: 700; color: #fff; text-shadow: 0 1px 0 #000, 0 0 3px #000; white-space: nowrap; }
+.nametag.npc { color: #ffe9a8; }
+.nametag.me { color: #9fe7ff; }
+.nametag.inside { opacity: 0.75; font-size: clamp(8px, 0.9vw, 11px); }
+.sign { position: absolute; transform: translate(-50%, -50%); font-size: clamp(8px, 0.95vw, 12px); background: rgba(40, 28, 20, 0.78); color: #fff3dc; padding: 1px 6px; border-radius: 6px; white-space: nowrap; }
+.speech { position: absolute; transform: translate(-50%, -100%); max-width: min(46%, 280px); width: max-content; background: #fffdf5; color: #2b2233; border: 2px solid #2b2233; border-radius: 10px; padding: 3px 8px; font-size: clamp(10px, 1.1vw, 14px); line-height: 1.35; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); animation: speech-in 0.2s ease; }
+@keyframes speech-in { from { opacity: 0 } to { opacity: 1 } }
+.village-dialog { position: absolute; left: 2%; right: 2%; bottom: 2.5%; pointer-events: auto; background: #fffdf5; color: #2b2233; border: 4px solid #2b2233; border-radius: 12px; padding: 0.55rem 0.85rem; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); display: grid; gap: 0.35rem; }
+.village-dialog h3 { margin: 0; font-size: 1rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.village-dialog p { margin: 0; }
+.village-dialog .actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.village-story { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; font-size: 0.88rem; }
+.village-story li { background: #fff; border: 2px solid var(--parchment-2); border-radius: 8px; padding: 0.3rem 0.6rem; }
+.source-badge { font-size: 0.72rem; color: var(--ink-soft); }
+
 /* ── 자율 학습 ── */
 .learning-running { background: #f2fbf6; border: 2px solid #bfe6cf; border-radius: 12px; padding: 0.6rem 0.8rem; }
 .learning-running .phase { margin: 0.2rem 0; font-family: 'Jua', sans-serif; color: var(--gold-dark); }

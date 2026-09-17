@@ -24,6 +24,7 @@ import { ExamBoard } from './components/ExamBoard'
 import { RemoteSection } from './components/RemoteSection'
 import { StaminaPanel } from './components/StaminaPanel'
 import { LearningPanel } from './components/LearningPanel'
+import { VillageMap, type VillageAction } from './village/VillageMap'
 import { BackupSection } from './components/BackupSection'
 import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
@@ -42,6 +43,8 @@ export default function App() {
   const [imageEnabled, setImageEnabled] = useState(false)
   const [artwork, setArtwork] = useState<{ url: string; title: string }>()
   const [reviewPending, setReviewPending] = useState(0)
+  const [outside, setOutside] = useState(false)
+  const [fading, setFading] = useState(false)
   const [stamina, setStamina] = useState<StaminaInfo>()
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
@@ -330,6 +333,19 @@ export default function App() {
     [profile, update, refresh],
   )
 
+  /** 🚪 집 ↔ 🏘️ 도트 마을 (포켓몬처럼 화면이 어두워졌다 밝아지며 바뀐다) */
+  const travel = (toOutside: boolean) => {
+    setFading(true)
+    window.setTimeout(() => setOutside(toOutside), 300)
+    window.setTimeout(() => setFading(false), 650)
+  }
+
+  /** 마을에서 주민·NPC·건물을 통해 기존 기능 창을 연다 (다른 주민이면 먼저 그 주민으로 바꾼다) */
+  const openFromVillage = async (action: VillageAction, target?: string) => {
+    if (target && target !== profile) await switchResident(target)
+    setModal(action)
+  }
+
   const toast = notice && (
     <button className="toast" onClick={() => setNotice('')}>
       {notice}
@@ -357,6 +373,7 @@ export default function App() {
   return (
     <div className="app">
       {toast}
+      {fading && <div className="screen-fade" />}
       {!connected && <Connect onReady={onConnected} />}
       {connected && loginNeeded && (
         <Modal title="🔑 두뇌 로그인이 필요해요">
@@ -399,10 +416,13 @@ export default function App() {
         </p>
       )}
 
+      {outside ? (
+        <VillageMap game={game} onGoHome={() => travel(false)} onOpen={(action, target) => void openFromVillage(action, target)} />
+      ) : (
       <main className="main-grid">
         <section className="stage-col">
           <div className="frame room-frame">
-            <Room game={game} stage={growth.stage} mood={mood} bounce={refreshing} artwork={artwork} onArtwork={() => setModal('gallery')} />
+            <Room game={game} stage={growth.stage} mood={mood} bounce={refreshing} artwork={artwork} onArtwork={() => setModal('gallery')} onGoOutside={() => travel(true)} />
             <div className="dialogue">
               <span className="name-tag">{game.name}</span>
               <p>{greeting}</p>
@@ -427,6 +447,7 @@ export default function App() {
         </section>
         <GrowthPanel game={game} growth={growth} snapshot={game.lastSnapshot} refreshing={refreshing} onRefresh={() => void refresh(profile)} />
       </main>
+      )}
 
       {modal === 'butler' && <Butler game={game} onUpdate={update} onClose={() => setModal(null)} />}
       {modal === 'lessons' && (

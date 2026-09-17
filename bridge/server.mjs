@@ -21,6 +21,8 @@ import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { BRAINS, EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
 import { TIRED_AT, VILLAGE_RESERVE, accountStamina, staminaDelta } from './stamina.mjs'
 import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
+import { brainStatus, saveBrainSettings } from './localbrain.mjs'
+import { chatter, greet, worldState } from './world.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
@@ -439,6 +441,13 @@ async function startLearning(profile, domain = null) {
   return startJob({ id: randomUUID(), type: 'learning', profile, domain, status: 'running', phase: '준비 중', startedAt: Date.now() }, runLearningJob)
 }
 
+/** 마을 지금 상태 (체력은 주민들이 같은 요금제를 쓰므로 로그인된 주민 한 명으로 잰다, 1분 캐시) */
+async function currentWorld() {
+  const first = residentProfiles().find((p) => residentInfo(p).loggedIn)
+  const stamina = first ? await accountStamina(first).catch(() => null) : null
+  return worldState({ running: runningJob(), stamina })
+}
+
 async function villageTired() {
   for (const p of residentProfiles()) {
     const s = await accountStamina(p, { fresh: true }).catch(() => null)
@@ -635,6 +644,30 @@ const routes = {
       byKind[kind] = (byKind[kind] ?? 0) + r.tokens
     }
     return { account, today: { tokens: today.tokens, byKind }, stats: ledgerStats(14), tiredAt: TIRED_AT, villageReserve: VILLAGE_RESERVE }
+  },
+
+  /** 🏘️ 살아 있는 마을: 온톨로지(장소·주민·NPC·사건) + 로컬 학생 두뇌 (ChatGPT 한도를 쓰지 않는다) */
+  'GET /api/world': async () => ({ ...(await currentWorld()), brain: await brainStatus() }),
+
+  'POST /api/world/chatter': async ({ body }) => {
+    try {
+      return await chatter(String(body.a ?? ''), String(body.b ?? ''), await currentWorld())
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  'POST /api/world/talk': async ({ body }) => {
+    try {
+      return await greet(String(body.target ?? ''), await currentWorld(), String(body.guardianTitle ?? '보호자'))
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  'POST /api/world/brain': async ({ body }) => {
+    saveBrainSettings(body)
+    return brainStatus()
   },
 
   /** 🔁 자율 학습: 스스로 약점 찾기 → 연습 → 채점 돌아보기 → 같은 시험으로 검증 → 발전만 남기기 */

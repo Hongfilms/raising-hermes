@@ -22,9 +22,11 @@ interface Props {
   /** 작품실에서 가장 최근에 전시한 그림 — 벽에 액자로 건다 */
   artwork?: { url: string; title: string }
   onArtwork?: () => void
+  /** 🚪 문을 열고 도트 마을로 나간다 */
+  onGoOutside?: () => void
 }
 
-export function Room({ game, stage, mood, bounce, artwork, onArtwork }: Props) {
+export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside }: Props) {
   const wp = wallpaperById(game.wallpaper)
   const bg = art(`room/${wp.id}.png`)
 
@@ -44,6 +46,11 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork }: Props) {
       {artwork && (
         <button className="wall-art" onClick={onArtwork} title={`${artwork.title} · 작품실 열기`}>
           <img src={artwork.url} alt={artwork.title} />
+        </button>
+      )}
+      {onGoOutside && (
+        <button className="room-door" onClick={onGoOutside} title="문을 열고 마을로 나가기">
+          🚪<span>마을로</span>
         </button>
       )}
       <div className={`room-hero ${bounce ? 'hop' : ''}`}>
