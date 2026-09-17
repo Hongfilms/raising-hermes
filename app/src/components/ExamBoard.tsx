@@ -39,6 +39,7 @@ export function ExamBoard({ game, running, onStart, onClose }: Props) {
   const [brain, setBrain] = useState('')
   const [error, setError] = useState('')
   const [viewing, setViewing] = useState<Lesson | null>(null)
+  const [selfViewing, setSelfViewing] = useState<{ folder: string; at: number } | null>(null)
 
   useEffect(() => {
     bridge
@@ -84,7 +85,14 @@ export function ExamBoard({ game, running, onStart, onClose }: Props) {
         <div className="exam-grid">
           {exams.map((exam) => {
             const history = historyOf(exam)
-            const scores = history.filter((h) => !h.model).map((h) => h.result!.grade!.score!)
+            // 🔁 자율 학습에서 발전이 확인된 검증 시험도 같은 곡선에 잇는다
+            const selfRuns = (game.lastSnapshot?.selfExams ?? []).filter((s) => s.domain === exam.domain && s.version === exam.version)
+            const scores = [
+              ...history.filter((h) => !h.model).map((h) => ({ score: h.result!.grade!.score!, at: h.result?.finishedAt ?? 0 })),
+              ...selfRuns.map((s) => ({ score: s.score, at: s.at })),
+            ]
+              .sort((a, b) => a.at - b.at)
+              .map((t) => t.score)
             const first = scores[0]
             const last = scores[scores.length - 1]
             const delta = scores.length > 1 ? last - first : null
@@ -111,7 +119,7 @@ export function ExamBoard({ game, running, onStart, onClose }: Props) {
                   <summary>문제 보기</summary>
                   <p className="lesson-task">{exam.task}</p>
                 </details>
-                {!!history.length && (
+                {!!(history.length || selfRuns.length) && (
                   <details>
                     <summary>지난 결과</summary>
                     <ul className="exam-history">
@@ -123,6 +131,17 @@ export function ExamBoard({ game, running, onStart, onClose }: Props) {
                             {h.result?.usage?.totalTokens ? ` · 🔋${formatTokens(h.result.usage.totalTokens)}` : ''}
                           </span>
                           <button className="btn small ghost" onClick={() => setViewing(h)}>
+                            📄 답안
+                          </button>
+                        </li>
+                      ))}
+                      {[...selfRuns].reverse().map((r) => (
+                        <li key={r.cycleId}>
+                          <span>
+                            {day(r.at)} · <strong>{r.score}점</strong>
+                            <span className="badge success"> 🔁 자율 학습 검증</span>
+                          </span>
+                          <button className="btn small ghost" onClick={() => setSelfViewing({ folder: r.folder, at: r.at })}>
                             📄 답안
                           </button>
                         </li>
@@ -139,6 +158,11 @@ export function ExamBoard({ game, running, onStart, onClose }: Props) {
             )
           })}
         </div>
+      )}
+      {selfViewing && (
+        <Modal title={`📄 자율 학습 검증 시험 — ${day(selfViewing.at)} 답안`} onClose={() => setSelfViewing(null)} wide>
+          <LessonFiles profile={game.profile} lessonId={selfViewing.folder} />
+        </Modal>
       )}
       {viewing && (
         <Modal title={`📄 ${viewing.title} — ${day(viewing.result?.finishedAt)} 답안`} onClose={() => setViewing(null)} wide>

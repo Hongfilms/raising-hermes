@@ -140,6 +140,8 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
     // 다른 두뇌로 본 비교 시험은 이 주민의 실력이 아니므로 넣지 않는다
     if (s != null && !exam.model) scored.push({ stat: DOMAIN_STAT[exam.domain], score: s, at: exam.result?.finishedAt ?? 0 })
   }
+  // 🔁 자율 학습에서 발전이 확인돼 남긴 검증 시험 (같은 문제·같은 기준)
+  for (const e of snap?.selfExams ?? []) scored.push({ stat: DOMAIN_STAT[e.domain], score: e.score, at: e.at })
   for (const s of scored.sort((a, b) => a.at - b.at)) graded[s.stat].push(s.score)
   const verified = Object.fromEntries(SKILL_STATS.map((k) => [k, graded[k].length])) as Record<SkillStat, number>
   const statFor = (k: SkillStat) => {

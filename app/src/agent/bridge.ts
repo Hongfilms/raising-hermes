@@ -162,6 +162,52 @@ export interface CostInfo {
   similar: { keep: string; drop: string; score: number }[]
 }
 
+/** 🔁 자율 학습 */
+export interface LearningCycle {
+  id: string
+  jobId?: string
+  domain?: Domain
+  startedAt: number
+  finishedAt?: number
+  outcome?: 'kept' | 'reverted' | 'baseline' | 'paused' | 'failed'
+  reason?: string | null
+  weakness?: string
+  why?: string
+  skillName?: string
+  practice?: { task: string; score: number | null; improvements: string[]; folder: string }
+  reflected?: boolean
+  changedSkills?: string[]
+  baseline?: { score: number; from: string; at: number }
+  verify?: { score: number | null; counted: boolean; version: number; folder: string; verdict?: string | null }
+  delta?: number
+  reverted?: string[]
+  tokens: number
+  quota?: { session?: number; weekly?: number }
+  sharedTo?: string[]
+}
+export interface LearningCandidate {
+  domain: Domain
+  label: string
+  examTitle: string
+  baseline: { score: number; at: number; from: string } | null
+  evidence: { source: string; text: string; at: number }[]
+  evidenceCount: number
+  goal: number
+  cooling: boolean
+  priority: number
+}
+export interface LearningInfo {
+  settings: { enabled: boolean; weeklyCycles: number; minStamina: number; focus: Domain[] }
+  weekly: { done: number; limit: number }
+  estimate: { cycle: number; baseline: number; revertMargin: number }
+  candidates: LearningCandidate[]
+  cycles: LearningCycle[]
+  lastRunAt: number | null
+  residents: { profile: string; name: string }[]
+  village?: { enabled: boolean; wakeTimes: string[] }
+  running?: { id: string; phase: string; startedAt: number } | null
+}
+
 export interface HermesStatus {
   installed: boolean
   version?: string
@@ -215,6 +261,11 @@ export const bridge = {
   revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
   exams: () => call<{ brains: string[]; exams: ExamInfo[] }>('exams'),
   startExam: (profile: string, domain: Domain, model?: string) => call<{ jobId: string; lesson: Lesson }>('exams', { body: { profile, domain, model } }),
+  learning: (profile: string) => call<LearningInfo>(`learning?${q(profile)}`),
+  saveLearning: (profile: string, settings: Partial<LearningInfo['settings']>) => call<LearningInfo>('learning/settings', { body: { profile, ...settings } }),
+  runLearning: (profile: string, domain?: Domain) => call<{ jobId: string }>('learning/run', { body: { profile, domain } }),
+  shareLearning: (profile: string, cycleId: string, to: string) =>
+    call<{ skillName: string; to: string; toName: string }>('learning/share', { body: { profile, cycleId, to } }),
   stamina: (profile: string, fresh = false) => call<StaminaInfo>(`stamina?${q(profile)}${fresh ? '&fresh=1' : ''}`),
   costs: (profile: string) => call<CostInfo>(`costs?${q(profile)}`),
   mergeSkills: (profile: string, keep: string, drop: string) =>

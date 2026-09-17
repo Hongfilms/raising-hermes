@@ -348,6 +348,16 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .result-banner.no { background: #fde5e8; }
 .result-banner small { font-family: 'Gowun Dodum', sans-serif; font-size: 0.85rem; color: var(--ink-soft); }
 .lesson-result { display: grid; gap: 0.8rem; }
+/* ── 자율 학습 ── */
+.learning-running { background: #f2fbf6; border: 2px solid #bfe6cf; border-radius: 12px; padding: 0.6rem 0.8rem; }
+.learning-running .phase { margin: 0.2rem 0; font-family: 'Jua', sans-serif; color: var(--gold-dark); }
+.toggle-line { display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; font-weight: 600; text-align: left; }
+.toggle-line input { width: auto; flex: none; margin: 0; }
+.focus-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+.chip { border: 2px solid var(--parchment-2); background: #fff; border-radius: 999px; padding: 0.15rem 0.6rem; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.chip.on { border-color: var(--gold-dark); background: linear-gradient(#fffaf0, #fbefd2); }
+.review-actions select { font: inherit; padding: 0.25rem 0.4rem; border: 2px solid var(--parchment-2); border-radius: 8px; background: #fff; max-width: 100%; }
+
 /* ── 체력 · 비용 ── */
 .pill.warn { background: #fde5e8; color: #a3273d; border-color: #f3c6ce; }
 .stamina-windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 0.6rem; }

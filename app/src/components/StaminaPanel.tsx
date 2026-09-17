@@ -15,6 +15,7 @@ const KIND_LABEL: Record<string, string> = {
   diary: '📔 일기',
   feedback: '🧑‍🏫 피드백 훈련',
   skills: '🧹 스킬 정리',
+  learning: '🔁 자율 학습',
 }
 const kb = (b: number) => `${(b / 1024).toFixed(1)}KB`
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))

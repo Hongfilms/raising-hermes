@@ -23,12 +23,13 @@ import { ReviewInbox } from './components/ReviewInbox'
 import { ExamBoard } from './components/ExamBoard'
 import { RemoteSection } from './components/RemoteSection'
 import { StaminaPanel } from './components/StaminaPanel'
+import { LearningPanel } from './components/LearningPanel'
 import { BackupSection } from './components/BackupSection'
 import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -156,6 +157,12 @@ export default function App() {
     const timer = window.setInterval(() => void loadStamina(profile), 5 * 60_000)
     return () => window.clearInterval(timer)
   }, [connected, screen, profile, loadStamina])
+
+  // 🔁 자율 학습 한 순환이 끝나면 성장 기록과 체력을 새로 읽는다
+  const onLearningChanged = useCallback(() => {
+    void refresh(profile)
+    void loadStamina(profile, true)
+  }, [refresh, loadStamina, profile])
 
   // 주민 이름·모습을 마을에 알린다
   useEffect(() => {
@@ -405,6 +412,7 @@ export default function App() {
             <button className="btn primary cmd" disabled={!connected || loginNeeded} onClick={() => setModal('lessons')}>📚<span>수업</span></button>
             <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('work')}>📮<span>일 맡기기</span></button>
             <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('exam')}>📊<span>실력 시험</span></button>
+            <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('learning')}>🔁<span>자율 학습</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('butler')}>🎩<span>집사 상담</span></button>
             <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('talk')}>💬<span>대화하기</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('village')}>🏘️<span>마을</span></button>
@@ -458,6 +466,7 @@ export default function App() {
         />
       )}
       {modal === 'review' && <ReviewInbox game={game} onChanged={setReviewPending} onClose={() => setModal(null)} />}
+      {modal === 'learning' && <LearningPanel game={game} onChanged={onLearningChanged} onClose={() => setModal(null)} />}
       {modal === 'stamina' && (
         <StaminaPanel game={game} stamina={stamina} running={!!game.activeJobId} onRefresh={() => void loadStamina(profile, true)} onClose={() => setModal(null)} />
       )}

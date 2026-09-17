@@ -46,6 +46,8 @@ export interface Snapshot {
   userMemory: string[]
   sessions: { total: number; messages: number }
   journey: Record<string, unknown> | null
+  /** 🔁 자율 학습에서 발전이 확인돼 남긴 검증 시험 점수 */
+  selfExams?: { domain: Domain; score: number; at: number; version: number; folder: string; cycleId: string; outcome: string }[]
 }
 
 export interface Learned {

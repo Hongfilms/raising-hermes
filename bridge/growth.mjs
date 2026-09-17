@@ -43,6 +43,18 @@ function memoryEntries(text) {
   return parts.map((p) => p.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean)
 }
 
+/** 🔁 자율 학습에서 발전이 확인돼 남긴 검증 시험 점수 (bridge/learning.mjs가 기록) */
+function selfExams(dir) {
+  try {
+    const s = JSON.parse(readText(join(dir, 'omh', 'learning.json')) || '{}')
+    return (s.cycles ?? [])
+      .filter((c) => c.verify?.counted && c.verify.score != null)
+      .map((c) => ({ domain: c.domain, score: c.verify.score, at: c.finishedAt ?? c.startedAt, version: c.verify.version, folder: c.verify.folder, cycleId: c.id, outcome: c.outcome }))
+  } catch {
+    return []
+  }
+}
+
 export async function snapshot(profile = AGENT_PROFILE) {
   const dir = profileDir(profile)
   const [journeyRes, usageRes, sessionsRes] = await Promise.all([
@@ -88,6 +100,7 @@ export async function snapshot(profile = AGENT_PROFILE) {
     userMemory: memoryEntries(readText(join(dir, 'memories', 'USER.md'))),
     sessions: { total: num('Total sessions'), messages: num('Total messages') },
     journey: journey?.stats ?? null,
+    selfExams: selfExams(dir),
   }
 }
 

@@ -21,6 +21,7 @@ import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { BRAINS, EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
 import { TIRED_AT, VILLAGE_RESERVE, accountStamina, staminaDelta } from './stamina.mjs'
 import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
+import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import { readSave, writeSave } from './saves.mjs'
@@ -380,7 +381,7 @@ async function runQuestJob(job) {
 
 function startJob(job, runner) {
   const running = runningJob()
-  if (running) throw new HttpError(409, running.type === 'quest' ? '마을 의뢰가 진행 중이에요' : '이미 수업 중이에요')
+  if (running) throw new HttpError(409, running.type === 'quest' ? '마을 의뢰가 진행 중이에요' : running.type === 'learning' ? `${residentName(running.profile)}의 자율 학습이 진행 중이에요` : '이미 수업 중이에요')
   jobs.set(job.id, job)
   void runner(job)
   return { jobId: job.id }
@@ -416,6 +417,28 @@ const startQuestJob = (quest, boardId) =>
 let ticking = false
 
 /** 실제 체력이 마을 예비분보다 적으면 그 체력 정보를 돌려준다 (주민들이 같은 요금제를 쓰므로 한 명만 재면 된다) */
+/** 🔁 자율 학습 한 순환을 작업으로 실행하고 기록을 남긴다 */
+async function runLearningJob(job) {
+  try {
+    await runLearningCycle(job, { spend, addNews, josa })
+  } catch (error) {
+    job.status = 'failed'
+    job.result = { outcome: 'failed', reason: String(error?.message ?? error) }
+  } finally {
+    job.finishedAt = Date.now()
+    persistJob(job)
+  }
+}
+
+async function startLearning(profile, domain = null) {
+  const s = await accountStamina(profile, { fresh: true }).catch(() => null)
+  const need = Math.max(readLearning(profile).minStamina, VILLAGE_RESERVE)
+  if (s?.available && s.stamina != null && s.stamina < need) {
+    return { skipped: `체력이 ${s.stamina}%라 스스로 연습하기엔 부족해요 (${need}% 이상 필요). ⚡ 체력이 회복된 뒤 해 주세요.` }
+  }
+  return startJob({ id: randomUUID(), type: 'learning', profile, domain, status: 'running', phase: '준비 중', startedAt: Date.now() }, runLearningJob)
+}
+
 async function villageTired() {
   for (const p of residentProfiles()) {
     const s = await accountStamina(p, { fresh: true }).catch(() => null)
@@ -453,6 +476,15 @@ async function villageTick(reason, timeLabel) {
       updateBoardItem(pending.id, { status: 'running', jobId, startedAt: Date.now() })
       addNews([{ icon: '📜', questId: pending.id, text: `주민들이 게시판에서 "${pending.title}" 의뢰${depthNote(pending)}를 떼어 갔어요.` }])
       return { result: 'quest', id: pending.id, jobId }
+    }
+    // 🔁 자율 학습: 켜 둔 주민 중 이번 주 연습 횟수가 남은 주민 하나 (하루 체력 예산 안에서)
+    const learner = used + LEARNING_ESTIMATE <= budget ? nextLearner(residentProfiles()) : null
+    if (learner) {
+      const started = await startLearning(learner)
+      if (started.jobId) {
+        addNews([{ icon: '🔁', profile: learner, text: `${josa(residentName(learner), '이', '가')} 스스로 연습하러 갔어요.` }])
+        return { result: 'learning', profile: learner, jobId: started.jobId }
+      }
     }
     if (schedule.diary) {
       const estimate = diaryEstimate()
@@ -603,6 +635,41 @@ const routes = {
       byKind[kind] = (byKind[kind] ?? 0) + r.tokens
     }
     return { account, today: { tokens: today.tokens, byKind }, stats: ledgerStats(14), tiredAt: TIRED_AT, villageReserve: VILLAGE_RESERVE }
+  },
+
+  /** 🔁 자율 학습: 스스로 약점 찾기 → 연습 → 채점 돌아보기 → 같은 시험으로 검증 → 발전만 남기기 */
+  'GET /api/learning': async ({ url }) => {
+    const profile = residentFrom(url)
+    const running = runningJob()
+    const schedule = getSchedule()
+    return {
+      ...learningInfo(profile),
+      village: { enabled: schedule.enabled, wakeTimes: schedule.wakeTimes },
+      running: running?.type === 'learning' && running.profile === profile ? { id: running.id, phase: running.phase, startedAt: running.startedAt } : null,
+    }
+  },
+
+  'POST /api/learning/settings': async ({ url, body }) => updateLearning(residentFrom(url, body), body),
+
+  'POST /api/learning/run': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    if (!residentInfo(profile).loggedIn) throw new HttpError(400, `${josa(residentName(profile), '은', '는')} 아직 두뇌 로그인이 안 됐어요`)
+    const domain = body.domain && EXAMS[body.domain] ? String(body.domain) : null
+    const started = await startLearning(profile, domain)
+    if (started.skipped) throw new HttpError(409, started.skipped)
+    addNews([{ icon: '🔁', profile, text: `${josa(residentName(profile), '이', '가')} 스스로 연습을 시작했어요.` }])
+    return started
+  },
+
+  'POST /api/learning/share': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    try {
+      const r = await shareSkill(profile, String(body.cycleId ?? ''), String(body.to ?? ''))
+      addNews([{ icon: '🎓', profile: r.to, text: `${josa(residentName(profile), '이', '가')} 발전이 확인된 스킬 "${r.skillName}"을(를) ${r.toName}에게 가르쳤어요.` }])
+      return r
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
   },
 
   /** 🧹 스킬 정리 · 📐 호출 무게 */
