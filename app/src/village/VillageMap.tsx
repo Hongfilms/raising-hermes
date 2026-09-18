@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, type WorldActor, type WorldInfo } from '../agent/bridge'
 import { BOARD, BUILDINGS, COLS, FIELD, ROWS, TILE, buildMap, findPath, placeSpots, walkable, type Point } from './map'
-import { GUARDIAN_LOOK, NPC_LOOKS, drawBuilding, drawCharacter, drawTile, residentLook, type Dir, type Look } from './sprites'
+import { GUARDIAN_LOOK, NPC_LOOKS, drawBuilding, drawCharacter, drawTile, loadSheet, residentLook, sheetReady, type Dir, type Look } from './sprites'
 
 /** 마을에서 열 수 있는 기존 기능 창 */
 export type VillageAction = 'talk' | 'work' | 'exam' | 'learning' | 'lessons' | 'stamina' | 'village' | 'shop' | 'room'
@@ -287,16 +287,23 @@ export function VillageMap({ game, onGoHome, onOpen }: Props) {
   const handlers = useRef({ arrive, interactNearby })
   handlers.current = { arrive, interactNearby }
 
+  // CC0 타일 그림을 읽어 오면 배경을 한 번 다시 그린다 (읽기 전에는 코드 그림)
+  const [tiles, setTiles] = useState(sheetReady())
+  useEffect(() => {
+    loadSheet(() => setTiles(true))
+  }, [])
+
   // 배경(타일·건물)은 한 번만 그린다
   const background = useMemo(() => {
     const c = document.createElement('canvas')
     c.width = COLS * TILE
     c.height = ROWS * TILE
     const ctx = c.getContext('2d')!
+    ctx.imageSmoothingEnabled = false
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) drawTile(ctx, grid, x, y)
     for (const b of BUILDINGS) drawBuilding(ctx, b)
     return c
-  }, [grid])
+  }, [grid, tiles])
 
   // 움직임과 그리기
   useEffect(() => {

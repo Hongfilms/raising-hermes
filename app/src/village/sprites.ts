@@ -1,8 +1,53 @@
 /**
- * 도트 그림 — 타일·건물·캐릭터를 코드로 직접 그린다 (외부 에셋 없음 → 라이선스 걱정 없음).
- * 나중에 CC0 타일셋으로 바꿀 때는 drawTile / drawBuilding만 바꾸면 된다.
+ * 도트 그림 — 땅·나무·건물은 CC0 타일셋(Kenney "Tiny Town", public/village/tiny-town.png)으로 그리고,
+ * 주민·NPC 캐릭터는 코드로 그린다(타일셋에 걷는 캐릭터가 없어서, 종족별 색·뿔·빛도 살릴 겸).
+ * 타일셋을 아직 못 읽었을 때는 예전처럼 코드로 그린 그림으로 버틴다 → 마을이 비어 보이지 않게.
  */
 import { type Building, type Tile, TILE, rand } from './map'
+
+// ── CC0 타일셋 (16px 타일 12×11, 여백 없음) ──
+const SHEET_SRC = '/village/tiny-town.png'
+const SHEET_COLS = 12
+let sheet: HTMLImageElement | null = null
+let ready = false
+
+export function loadSheet(onReady?: () => void) {
+  if (sheet) return
+  const img = new Image()
+  img.src = SHEET_SRC
+  img.onload = () => {
+    ready = true
+    onReady?.()
+  }
+  img.onerror = () => {
+    ready = false // 코드로 그린 그림으로 버틴다
+  }
+  sheet = img
+}
+export const sheetReady = () => ready
+
+/** 타일 한 장 (index = 0~131) */
+function tile(ctx: CanvasRenderingContext2D, index: number, x: number, y: number) {
+  if (!sheet) return
+  ctx.drawImage(sheet, (index % SHEET_COLS) * 16, Math.floor(index / SHEET_COLS) * 16, 16, 16, x, y, TILE, TILE)
+}
+
+/** 무엇을 어떤 타일로 그릴지 — 타일셋을 바꾸면 이 표만 손보면 된다 */
+const T = {
+  grass: [0, 0, 0, 1],
+  // 17(새싹)은 멀리서 보면 검은 낙서처럼 보여서 뺐다
+  flower: [2],
+  dirt: [39, 40, 41],
+  // 한 칸에 딱 들어가는 나무만 (6·19 같은 것은 여러 칸짜리 나무의 조각이라 안 쓴다)
+  tree: [4, 28, 3, 27],
+  mushroom: 29,
+  board: 57,
+  fenceH: 45,
+  fenceV: 56,
+  roof: { a: [48, 49, 50], b: [60, 61, 62], red: { a: [52, 53, 54], b: [64, 65, 66] } },
+  wall: { top: [72, 73, 74], bottom: [84, 85, 86], door: 87 },
+}
+const pick = (list: number[], x: number, y: number, salt: number) => list[Math.floor(rand(x, y, salt) * list.length) % list.length]
 
 export type Dir = 'down' | 'up' | 'left' | 'right'
 export interface Look {
@@ -50,7 +95,53 @@ export const NPC_LOOKS: Record<string, Look> = {
   'npc-sage': { body: '#b5473b', skin: '#f0cfae', hair: '#e8e8e8' },
 }
 
+/** 땅 한 칸 — 타일셋이 준비됐으면 CC0 타일로, 아니면 코드 그림으로 */
 export function drawTile(ctx: CanvasRenderingContext2D, grid: Tile[][], x: number, y: number) {
+  if (!ready) return drawTileByCode(ctx, grid, x, y)
+  const t = grid[y][x]
+  const ox = x * TILE
+  const oy = y * TILE
+  // 땅은 언제나 먼저 깔고, 그 위에 물건을 얹는다 (나무·표지판은 배경이 비어 있다)
+  const ground = t === 'path' || t === 'door' || t === 'stone' || t === 'board' ? T.dirt : T.grass
+  tile(ctx, pick(ground, x, y, 1), ox, oy)
+  switch (t) {
+    case 'flower':
+      tile(ctx, pick(T.flower, x, y, 2), ox, oy)
+      if (rand(x, y, 3) > 0.85) tile(ctx, T.mushroom, ox, oy)
+      break
+    case 'tree':
+      tile(ctx, pick(T.tree, x, y, 4), ox, oy)
+      break
+    case 'board':
+      tile(ctx, T.board, ox, oy)
+      break
+    case 'fence':
+      tile(ctx, T.fenceH, ox, oy)
+      break
+    case 'wall':
+      tile(ctx, T.fenceV, ox, oy)
+      break
+    case 'water':
+      drawWater(ctx, x, y)
+      break
+    case 'field':
+      tile(ctx, 1, ox, oy)
+      break
+    default:
+      break
+  }
+}
+
+/** 타일셋에 물이 없어서 연못만 코드로 그린다 */
+function drawWater(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  const ox = x * TILE
+  const oy = y * TILE
+  px(ctx, ox, oy, TILE, TILE, '#4a9fdc')
+  px(ctx, ox, oy, TILE, 2, '#3f8cc4')
+  for (let i = 0; i < 2; i++) px(ctx, ox + 1 + Math.floor(rand(x, y, 60 + i) * 10), oy + 3 + Math.floor(rand(x, y, 70 + i) * 10), 5, 1, '#8cc9f0')
+}
+
+function drawTileByCode(ctx: CanvasRenderingContext2D, grid: Tile[][], x: number, y: number) {
   const t = grid[y][x]
   const ox = x * TILE
   const oy = y * TILE
@@ -121,7 +212,27 @@ export function drawTile(ctx: CanvasRenderingContext2D, grid: Tile[][], x: numbe
   }
 }
 
+/** 건물 — 지붕 줄 + 벽 줄로 쌓아 올린다 (문은 아래 줄 가운데) */
 export function drawBuilding(ctx: CanvasRenderingContext2D, b: Building) {
+  if (!ready) return drawBuildingByCode(ctx, b)
+  const red = b.house != null ? b.house % 2 === 1 : b.id === 'cafe' || b.id === 'workshop'
+  const roof = red ? T.roof.red : T.roof
+  const roofRows = b.h >= 4 ? 2 : 1
+  const edge = (row: number[], i: number) => (i === 0 ? row[0] : i === b.w - 1 ? row[2] : row[1])
+  for (let i = 0; i < b.w; i++) {
+    let r = 0
+    if (roofRows === 2) tile(ctx, edge(roof.a, i), (b.x + i) * TILE, (b.y + r++) * TILE)
+    tile(ctx, edge(roof.b, i), (b.x + i) * TILE, (b.y + r++) * TILE)
+    for (let row = r; row < b.h; row++) {
+      const last = row === b.h - 1
+      const isDoor = last && b.x + i === b.door.x
+      tile(ctx, isDoor ? T.wall.door : edge(last ? T.wall.bottom : T.wall.top, i), (b.x + i) * TILE, (b.y + row) * TILE)
+    }
+  }
+  px(ctx, b.x * TILE + 2, (b.y + b.h) * TILE - 2, b.w * TILE, 4, 'rgba(0,0,0,0.18)')
+}
+
+function drawBuildingByCode(ctx: CanvasRenderingContext2D, b: Building) {
   const ox = b.x * TILE
   const oy = b.y * TILE
   const w = b.w * TILE
