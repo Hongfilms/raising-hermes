@@ -191,6 +191,22 @@ export function VillageMap({ game, onGoHome, onOpen }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // 📔 하루 정리 — 아침·밤에 주민이 스스로 계획하고 돌아본다 (필요한 주민이 없으면 아무 일도 안 한다, 토큰 0)
+  useEffect(() => {
+    let alive = true
+    const tick = () => {
+      if (!alive || chatterBusy.current || dialogOpen.current || document.hidden) return
+      void bridge.diaryTick().catch(() => {})
+    }
+    const timer = window.setInterval(tick, 90_000)
+    const first = window.setTimeout(tick, 6000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+      window.clearTimeout(first)
+    }
+  }, [])
+
   const speakTo = (a: WorldActor) => {
     const choices: Choice[] =
       a.kind === 'resident'

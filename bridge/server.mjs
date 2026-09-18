@@ -23,6 +23,7 @@ import { TIRED_AT, VILLAGE_RESERVE, accountStamina, staminaDelta } from './stami
 import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
 import { brainStatus, saveBrainSettings } from './localbrain.mjs'
 import { chatter, greet, worldState } from './world.mjs'
+import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview, wishAction } from './diary.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
@@ -668,6 +669,60 @@ const routes = {
   'POST /api/world/brain': async ({ body }) => {
     saveBrainSettings(body)
     return brainStatus()
+  },
+
+  /** 📔 하루 정리: 아침 계획·밤 성찰(로컬, 토큰 0) → 기억 후보 → 보호자 승인 → 진짜 기억 */
+  'GET /api/diary': async ({ url }) => diaryInfo(residentFrom(url)),
+
+  /** 마을 화면이 주기적으로 부른다. 필요한 주민이 없으면 아무것도 하지 않는다 */
+  'POST /api/diary/tick': async ({ body }) => {
+    try {
+      return await runDaily(body?.profile && body?.kind ? { profile: String(body.profile), kind: String(body.kind) } : {})
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  'POST /api/diary/decide': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    try {
+      return proposalAction(profile, { id: String(body.id ?? ''), action: String(body.action ?? ''), text: body.text })
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  /** 마을에서 친구 스킬을 알게 된 "배우고 싶어요" — 보호자가 승인하면 🎓 가르치기로 이어진다 */
+  'POST /api/diary/wish': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    let wish
+    try {
+      wish = wishAction(profile, { cycleId: String(body.cycleId ?? ''), action: String(body.action ?? '') })
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+    if (wish.status !== 'approved') return { ...diaryInfo(profile), taught: null }
+    try {
+      const r = await shareSkill(wish.from, wish.cycleId, profile)
+      addNews([{ icon: '🎓', profile, text: `${josa(residentName(profile), '이', '가')} ${residentName(wish.from)}에게 ${r.skillName}을(를) 배웠어요.` }])
+      return { ...diaryInfo(profile), taught: r }
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  /** 선생님(클라우드 집사)이 오늘 기억 후보를 사실과 대조해 다듬는다 — 보호자가 누를 때만, 체력이 있을 때만 */
+  'POST /api/diary/teacher': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    const s = await accountStamina(profile, { fresh: true }).catch(() => null)
+    if (s?.available && s.stamina != null && s.stamina < TEACHER_MIN_STAMINA) {
+      throw new HttpError(409, `체력이 ${s.stamina}%라 선생님 검토는 쉬어 가요 (${TEACHER_MIN_STAMINA}% 이상일 때만).`)
+    }
+    try {
+      return await teacherReview(profile)
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
   },
 
   /** 🔁 자율 학습: 스스로 약점 찾기 → 연습 → 채점 돌아보기 → 같은 시험으로 검증 → 발전만 남기기 */

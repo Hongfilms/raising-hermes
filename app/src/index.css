@@ -425,6 +425,12 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .review-kind { color: var(--ink-soft); font-size: 0.8rem; }
 .review-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
 
+/* ── 📔 하루 정리 ── */
+.diary-today { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 0.5rem; }
+.diary-entry { display: grid; gap: 0.2rem; align-content: start; background: #fffdf7; border: 2px solid var(--parchment-2); border-radius: 12px; padding: 0.55rem 0.75rem; min-width: 0; overflow-wrap: anywhere; }
+.diary-entry p { margin: 0; }
+.diary-sub { margin: 0.4rem 0 0; font-size: 0.95rem; }
+
 /* ── 백업 ── */
 .backup-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .backup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }

@@ -43,6 +43,22 @@ const rawEntries = (text) =>
 const memoryPath = (profile, file) => join(profileDir(profile), 'memories', file)
 const writeMemory = (profile, file, entries) => writeAtomic(memoryPath(profile, file), entries.length ? `${entries.join('\n§\n')}\n` : '')
 
+/**
+ * 보호자가 승인한 문장을 진짜 기억(MEMORY.md)에 남긴다 (📔 하루 정리에서 부른다).
+ * 승인한 것이므로 검토함에서는 "확인함"으로 표시된 채 들어간다.
+ */
+export function appendMemory(profile, text) {
+  const clean = String(text ?? '').replace(/§/g, '').trim().slice(0, 600)
+  if (!clean) throw new Error('남길 내용이 비어 있어요')
+  const entries = rawEntries(readText(memoryPath(profile, 'MEMORY.md')))
+  if (!entries.includes(clean)) entries.push(clean)
+  writeMemory(profile, 'MEMORY.md', entries)
+  const state = stateOf(profile)
+  state.memory = [...new Set([...state.memory, `MEMORY.md:${hash(clean)}`])]
+  saveState(profile, state)
+  return clean
+}
+
 /** 에이전트가 만든 스킬만 (기본 제공·허브 설치 스킬은 검토 대상이 아니다) */
 export async function learnedSkills(profile) {
   const root = join(profileDir(profile), 'skills')

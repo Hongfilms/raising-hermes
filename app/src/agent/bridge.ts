@@ -258,6 +258,42 @@ export interface WorldInfo {
   brain: BrainStatus
 }
 
+/** 📔 하루 정리 — 아침 계획 · 밤 성찰 · 기억 후보 (승인해야 진짜 기억이 된다) */
+export interface DiaryEntry {
+  at: number
+  hour: number
+  text: string
+  focus?: string | null
+  /** local = 이 컴퓨터의 두뇌가 씀 · empty = 적을 일이 없었음 · template = 두뇌를 못 써서 기본 문장 */
+  source: 'local' | 'empty' | 'template' | 'teacher'
+}
+export interface DiaryProposal {
+  id: string
+  at: number
+  date: string
+  text: string
+  draft?: string
+  source: 'local' | 'teacher'
+  status: 'pending' | 'kept' | 'dropped'
+  teacherWhy?: string
+}
+export interface DiaryWish {
+  from: string
+  fromName: string
+  cycleId: string
+  skillName: string
+  why: string
+  at: number
+  status: 'pending' | 'approved' | 'declined'
+}
+export interface DiaryInfo {
+  today: { date: string; plan?: DiaryEntry; reflect?: DiaryEntry; teacher?: { at: number; tokens: number; dropped: number; polished: number } }
+  days: { date: string; plan: string | null; reflect: string | null }[]
+  proposals: DiaryProposal[]
+  wishes: DiaryWish[]
+  pending: number
+}
+
 export interface HermesStatus {
   installed: boolean
   version?: string
@@ -315,6 +351,14 @@ export const bridge = {
   worldChatter: (a: string, b: string) => call<{ lines: WorldLine[]; source: string }>('world/chatter', { body: { a, b } }),
   worldTalk: (target: string, guardianTitle: string) => call<{ text: string; source: string }>('world/talk', { body: { target, guardianTitle } }),
   worldBrain: (settings: { enabled?: boolean; model?: string }) => call<BrainStatus>('world/brain', { body: settings }),
+  diary: (profile: string) => call<DiaryInfo>(`diary?${q(profile)}`),
+  diaryTick: (job?: { profile: string; kind: 'plan' | 'reflect' }) =>
+    call<{ ran: { profile: string; kind: string; name: string } | null }>('diary/tick', { body: job ?? {} }),
+  diaryDecide: (profile: string, id: string, action: 'keep' | 'drop', text?: string) =>
+    call<DiaryInfo>('diary/decide', { body: { profile, id, action, text } }),
+  diaryWish: (profile: string, cycleId: string, action: 'approve' | 'decline') =>
+    call<DiaryInfo & { taught: { skillName: string; toName: string } | null }>('diary/wish', { body: { profile, cycleId, action } }),
+  diaryTeacher: (profile: string) => call<DiaryInfo & { dropped: number; polished: number; tokens: number }>('diary/teacher', { body: { profile } }),
   learning: (profile: string) => call<LearningInfo>(`learning?${q(profile)}`),
   saveLearning: (profile: string, settings: Partial<LearningInfo['settings']>) => call<LearningInfo>('learning/settings', { body: { profile, ...settings } }),
   runLearning: (profile: string, domain?: Domain) => call<{ jobId: string }>('learning/run', { body: { profile, domain } }),

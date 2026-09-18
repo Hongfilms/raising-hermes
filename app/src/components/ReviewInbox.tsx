@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, type ReviewData } from '../agent/bridge'
 import { DOMAIN_ICON, DOMAIN_LABEL, domainOfCategory } from '../game/growth'
+import { DiarySection } from './DiarySection'
 import { Markdown } from './Markdown'
 import { Modal } from './ui'
 
@@ -13,18 +14,33 @@ const SKILL_STATUS = { new: '새로 생김', changed: '바뀜', reviewed: '확�
 export function ReviewInbox({ game, onChanged, onClose }: { game: GameState; onChanged: (pending: number) => void; onClose: () => void }) {
   const profile = game.profile
   const [data, setData] = useState<ReviewData>()
+  const [diaryPending, setDiaryPending] = useState(0)
   const [showAll, setShowAll] = useState(false)
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null)
   const [skillView, setSkillView] = useState<{ name: string; text: string } | null>(null)
   const [error, setError] = useState('')
 
+  /** 검토함(기억·스킬)과 📔 하루 정리의 확인할 것을 함께 센다 */
+  const counts = useRef({ review: 0, diary: 0 })
+  const report = useCallback(() => onChanged(counts.current.review + counts.current.diary), [onChanged])
+
   const apply = useCallback(
     (d: ReviewData) => {
       setData(d)
-      onChanged(d.pending)
+      counts.current.review = d.pending
+      report()
     },
-    [onChanged],
+    [report],
+  )
+
+  const onDiaryPending = useCallback(
+    (n: number) => {
+      setDiaryPending(n)
+      counts.current.diary = n
+      report()
+    },
+    [report],
   )
 
   useEffect(() => {
@@ -69,19 +85,21 @@ export function ReviewInbox({ game, onChanged, onClose }: { game: GameState; onC
       <div className="shop-head">
         <div className="tabs">
           <button className={`tab ${!showAll ? 'on' : ''}`} onClick={() => setShowAll(false)}>
-            확인할 것 ({data?.pending ?? '…'})
+            확인할 것 ({data ? data.pending + diaryPending : '…'})
           </button>
           <button className={`tab ${showAll ? 'on' : ''}`} onClick={() => setShowAll(true)}>
             전체 보기
           </button>
         </div>
         {!!data?.pending && (
-          <button className="btn small" disabled={busy} onClick={() => void act('keep-all', undefined, undefined, `확인할 것 ${data.pending}개를 모두 괜찮다고 표시할까요?`)}>
+          <button className="btn small" disabled={busy} onClick={() => void act('keep-all', undefined, undefined, `기억·스킬 ${data.pending}개를 모두 괜찮다고 표시할까요? (하루 정리의 기억 후보는 그대로 둬요)`)}>
             👍 모두 괜찮아요
           </button>
         )}
       </div>
       {error && <p className="error">{error}</p>}
+
+      <DiarySection profile={profile} name={game.name} onPending={onDiaryPending} />
 
       {!data ? (
         <p className="empty">기억과 스킬을 읽는 중…</p>
