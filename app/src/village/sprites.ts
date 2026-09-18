@@ -11,6 +11,10 @@ const SHEET_COLS = 12
 let sheet: HTMLImageElement | null = null
 let ready = false
 
+const CHAR_SRC = '/village/tiny-dungeon.png'
+let chars: HTMLImageElement | null = null
+let charsReady = false
+
 export function loadSheet(onReady?: () => void) {
   if (sheet) return
   const img = new Image()
@@ -23,6 +27,17 @@ export function loadSheet(onReady?: () => void) {
     ready = false // 코드로 그린 그림으로 버틴다
   }
   sheet = img
+  // 캐릭터도 같은 시리즈의 CC0 타일(Tiny Dungeon)에서 가져온다
+  const c = new Image()
+  c.src = CHAR_SRC
+  c.onload = () => {
+    charsReady = true
+    onReady?.()
+  }
+  c.onerror = () => {
+    charsReady = false
+  }
+  chars = c
 }
 export const sheetReady = () => ready
 
@@ -57,6 +72,8 @@ export interface Look {
   hat?: string
   apron?: string
   accent?: 'horns' | 'glow' | 'antenna'
+  /** CC0 캐릭터 타일 번호 (Tiny Dungeon) — 없으면 코드로 그린다 */
+  tile?: number
 }
 
 const OUTLINE = '#2b2233'
@@ -72,6 +89,14 @@ export function shade(hex: string, amount: number) {
   return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`
 }
 
+/** 종족 → CC0 캐릭터 타일 (남/여 두 가지씩) */
+const RACE_TILES: Record<string, [number, number]> = {
+  human: [98, 99], // 마을 청년 / 긴 머리 마을 처녀
+  demon: [110, 84], // 붉은 마족 / 보라 마법사
+  spirit: [108, 108], // 초록 정령
+  automata: [96, 97], // 갑옷 기사 (금속 몸)
+}
+
 const RACE_LOOK: Record<string, Omit<Look, 'hair'>> = {
   human: { body: '#4f7fcf', skin: '#f3d2b0' },
   demon: { body: '#7e4fb0', skin: '#ecc9df', accent: 'horns' },
@@ -79,20 +104,21 @@ const RACE_LOOK: Record<string, Omit<Look, 'hair'>> = {
   automata: { body: '#7f8a98', skin: '#d9dfe6', accent: 'antenna' },
 }
 
-export const residentLook = (race: string | undefined, hair: string | undefined): Look => ({
+export const residentLook = (race: string | undefined, hair: string | undefined, look?: string): Look => ({
   ...(RACE_LOOK[race ?? 'human'] ?? RACE_LOOK.human),
   hair: /^#[0-9a-f]{6}$/i.test(hair ?? '') ? hair! : '#8b5a3c',
+  tile: (RACE_TILES[race ?? 'human'] ?? RACE_TILES.human)[look === 'girl' ? 1 : 0],
 })
 
-export const GUARDIAN_LOOK: Look = { body: '#d9a441', skin: '#f3d2b0', hair: '#3a2a1a', hat: '#8a3b2e' }
+export const GUARDIAN_LOOK: Look = { body: '#d9a441', skin: '#f3d2b0', hair: '#3a2a1a', hat: '#8a3b2e', tile: 85 }
 
 export const NPC_LOOKS: Record<string, Look> = {
-  'npc-lumi': { body: '#6b5fb5', skin: '#f3d2b0', hair: '#f2d27a' },
-  'npc-felix': { body: '#c0584a', skin: '#e9c09a', hair: '#3b2a20', hat: '#2f4f8a' },
-  'npc-mocha': { body: '#8b5e3c', skin: '#f3d2b0', hair: '#5a3a22', apron: '#f5f0e6' },
-  'npc-dotori': { body: '#6a8f3a', skin: '#e9c09a', hair: '#a0522d', hat: '#c8a24a' },
-  'npc-bolt': { body: '#5a6570', skin: '#d9a77c', hair: '#222222', hat: '#e0a030' },
-  'npc-sage': { body: '#b5473b', skin: '#f0cfae', hair: '#e8e8e8' },
+  'npc-lumi': { body: '#6b5fb5', skin: '#f3d2b0', hair: '#f2d27a', tile: 100 }, // 백발 사서
+  'npc-felix': { body: '#c0584a', skin: '#e9c09a', hair: '#3b2a20', hat: '#2f4f8a', tile: 112 }, // 두건 쓴 소식통
+  'npc-mocha': { body: '#8b5e3c', skin: '#f3d2b0', hair: '#5a3a22', apron: '#f5f0e6', tile: 88 }, // 카페 주인
+  'npc-dotori': { body: '#6a8f3a', skin: '#e9c09a', hair: '#a0522d', hat: '#c8a24a', tile: 86 }, // 잡화점 아저씨
+  'npc-bolt': { body: '#5a6570', skin: '#d9a77c', hair: '#222222', hat: '#e0a030', tile: 87 }, // 작업반장
+  'npc-sage': { body: '#b5473b', skin: '#f0cfae', hair: '#e8e8e8', tile: 84 }, // 훈련 교관
 }
 
 /** 땅 한 칸 — 타일셋이 준비됐으면 CC0 타일로, 아니면 코드 그림으로 */
@@ -264,8 +290,26 @@ function drawBuildingByCode(ctx: CanvasRenderingContext2D, b: Building) {
   }
 }
 
-/** 16×16 캐릭터 한 명 (frame 0/1 = 걷기 두 동작) */
+/** 16×16 캐릭터 한 명 — CC0 타일이 있으면 그걸로, 없으면 코드로 그린다 */
 export function drawCharacter(ctx: CanvasRenderingContext2D, ox: number, oy: number, look: Look, dir: Dir, frame: number) {
+  if (!charsReady || !chars || look.tile == null) return drawCharacterByCode(ctx, ox, oy, look, dir, frame)
+  const sx = (look.tile % SHEET_COLS) * 16
+  const sy = Math.floor(look.tile / SHEET_COLS) * 16
+  // 걷기 그림이 없어서: 한 걸음마다 1px 들썩이고, 왼쪽으로 갈 때는 좌우를 뒤집는다
+  const bob = frame % 2 ? -1 : 0
+  px(ctx, ox + 4, oy + 14, 8, 2, 'rgba(0,0,0,0.25)')
+  if (dir === 'left') {
+    ctx.save()
+    ctx.translate(ox + TILE, oy + bob)
+    ctx.scale(-1, 1)
+    ctx.drawImage(chars, sx, sy, 16, 16, 0, 0, TILE, TILE)
+    ctx.restore()
+    return
+  }
+  ctx.drawImage(chars, sx, sy, 16, 16, ox, oy + bob, TILE, TILE)
+}
+
+function drawCharacterByCode(ctx: CanvasRenderingContext2D, ox: number, oy: number, look: Look, dir: Dir, frame: number) {
   const step = frame % 2
   px(ctx, ox + 4, oy + 14, 8, 2, 'rgba(0,0,0,0.25)')
   px(ctx, ox + 5, oy + 11, 2, step ? 3 : 4, OUTLINE)

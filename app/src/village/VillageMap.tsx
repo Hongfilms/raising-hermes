@@ -316,7 +316,7 @@ export function VillageMap({ game, onGoHome, onOpen }: Props) {
     const lookOf = (id: string): Look => {
       if (id === 'guardian') return GUARDIAN_LOOK
       const a = actorOf(id)
-      return a?.kind === 'npc' ? NPC_LOOKS[id] ?? GUARDIAN_LOOK : residentLook(a?.race, a?.hair)
+      return a?.kind === 'npc' ? NPC_LOOKS[id] ?? GUARDIAN_LOOK : residentLook(a?.race, a?.hair, a?.look)
     }
     const frameLoop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000)

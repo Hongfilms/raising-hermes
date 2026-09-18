@@ -2,3 +2,11 @@
 라이선스: CC0 1.0 (퍼블릭 도메인) — 개인·상업 이용 모두 자유, 표기는 선택.
 파일: tiny-town.png = 원본 Tilemap/tilemap_packed.png (192x176, 16px 타일 12x11, 여백 없음)
 2026-09-18 보호자 허락을 받고 내려받음.
+
+--- 캐릭터 ---
+출처: Kenney "Tiny Dungeon" (https://kenney.nl/assets/tiny-dungeon)
+라이선스: CC0 1.0 (퍼블릭 도메인)
+파일: tiny-dungeon.png = 원본 Tilemap/tilemap_packed.png (192x176, 16px 타일 12x11, 여백 없음)
+쓰는 곳: 주민·NPC·보호자 캐릭터 (걷기 그림이 없어서 위아래로 살짝 흔들고 좌우로 뒤집어 걷는 느낌을 낸다)
+2026-09-18 보호자 허락을 받고 내려받음.
+
