@@ -1,33 +1,57 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GameState } from '../game/types'
-import { bridge, type StudioInfo, type StudioItem } from '../agent/bridge'
+import { bridge, type BasketEntry, type StudioInfo, type StudioItem } from '../agent/bridge'
+import { Markdown } from '../components/Markdown'
 import { Modal } from '../components/ui'
 import { drawFrom, loadSheet, residentLook, sheetReady } from './sprites'
 
 /**
  * 🏭 공방 — 작업대를 놓는 순서가 곧 작업 순서.
- * 꾸미기·배치는 공짜이고, "이 라인으로 일 시키기"를 눌러 실제로 돌릴 때만 사용 한도를 쓴다.
+ * 꾸미기·배치·주민 앉히기는 공짜. "이 라인으로 일 시키기"를 눌러 실제로 돌릴 때만 사용 한도를 쓴다.
+ * 주민은 문으로 들어와 자기 책상까지 걸어가고, 끝난 일은 🧺 결과 바구니에 물건으로 쌓인다.
  */
 const CELL = 32
 /** 물건 → 도트 타일 (town = Tiny Town, chars = Tiny Dungeon) */
 const ART: Record<string, { sheet: 'town' | 'chars'; tile: number }> = {
-  'desk-research': { sheet: 'chars', tile: 72 },
+  'desk-research': { sheet: 'chars', tile: 79 },
   'desk-writing': { sheet: 'chars', tile: 72 },
-  'desk-planning': { sheet: 'chars', tile: 72 },
+  'desk-planning': { sheet: 'chars', tile: 80 },
+  'desk-art': { sheet: 'chars', tile: 66 },
   basket: { sheet: 'chars', tile: 89 },
   mailbox: { sheet: 'chars', tile: 65 },
   shelf: { sheet: 'chars', tile: 63 },
   plant: { sheet: 'town', tile: 5 },
-  rug: { sheet: 'chars', tile: 60 },
+  rug: { sheet: 'chars', tile: 42 },
+  lamp: { sheet: 'chars', tile: 41 },
+  table: { sheet: 'chars', tile: 73 },
 }
-const FLOOR = [48, 49, 50]
+// 0만 깔끔한 나무 바닥이다 (1·2·3에는 돌덩이가 그려져 있다)
+const FLOOR = [0]
+const WALL = 57
+const WINDOW = 43
+const DOOR = 45
+const WALK = 3.2 // 칸/초
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const when = (ms: number) => new Date(ms).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 const hash = (x: number, y: number) => (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0
+
+interface Walker {
+  x: number
+  y: number
+  tx: number
+  ty: number
+  tile: number | null
+  moving: boolean
+  flip: boolean
+}
 
 export function Studio({ game, running, onClose }: { game: GameState; running: boolean; onClose: () => void }) {
   const [data, setData] = useState<StudioInfo>()
-  const [picked, setPicked] = useState<string | null>(null) // 팔레트에서 고른 물건
-  const [selected, setSelected] = useState<StudioItem | null>(null) // 방에서 고른 물건
+  const [picked, setPicked] = useState<string | null>(null)
+  const [selected, setSelected] = useState<StudioItem | null>(null)
+  const [openBasket, setOpenBasket] = useState(false)
+  const [viewing, setViewing] = useState<{ title: string; text: string } | null>(null)
   const [request, setRequest] = useState('')
   const [depth, setDepth] = useState<'quick' | 'deep'>('quick')
   const [busy, setBusy] = useState(false)
@@ -35,11 +59,25 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
   const [error, setError] = useState('')
   const [tiles, setTiles] = useState(sheetReady())
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const walkers = useRef(new Map<string, Walker>())
+  const dataRef = useRef<StudioInfo | undefined>(undefined)
+  dataRef.current = data
+
+  const load = useCallback(async () => {
+    try {
+      setData(await bridge.studio())
+      setError('')
+    } catch (e) {
+      setError(message(e))
+    }
+  }, [])
 
   useEffect(() => {
     loadSheet(() => setTiles(true))
-    bridge.studio().then(setData).catch((e) => setError(message(e)))
-  }, [])
+    void load()
+    const timer = window.setInterval(() => void load(), 20_000)
+    return () => window.clearInterval(timer)
+  }, [load])
 
   const apply = useCallback((d: StudioInfo) => {
     setData(d)
@@ -58,70 +96,197 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
     }
   }
 
-  // 방 그리기
+  // 주민은 문으로 들어와 자기 책상까지 걸어간다
   useEffect(() => {
-    const c = canvasRef.current
-    if (!c || !data) return
-    const ctx = c.getContext('2d')!
-    ctx.imageSmoothingEnabled = false
-    ctx.clearRect(0, 0, c.width, c.height)
-    for (let y = 0; y < data.size.rows; y++) {
-      for (let x = 0; x < data.size.cols; x++) {
-        const ok = drawFrom(ctx, 'chars', FLOOR[hash(x, y) % FLOOR.length], x * CELL, y * CELL, CELL)
-        if (!ok) {
-          ctx.fillStyle = (x + y) % 2 ? '#e8d9b8' : '#e2d2ae'
-          ctx.fillRect(x * CELL, y * CELL, CELL, CELL)
+    if (!data) return
+    const doorX = Math.floor(data.size.cols / 2)
+    const doorY = data.size.rows - 1
+    const seats = new Map<string, { x: number; y: number }>()
+    for (const item of data.items) if (item.profile) seats.set(item.profile, { x: item.x, y: item.y - 0.55 })
+    for (const [profile, seat] of seats) {
+      const look = data.residents.find((r) => r.profile === profile)
+      const tile = look ? residentLook(look.race, look.hair, look.look).tile ?? null : null
+      const w = walkers.current.get(profile)
+      if (!w) walkers.current.set(profile, { x: doorX, y: doorY, tx: seat.x, ty: seat.y, tile, moving: true, flip: false })
+      else Object.assign(w, { tx: seat.x, ty: seat.y, tile, moving: w.x !== seat.x || w.y !== seat.y })
+    }
+    for (const id of [...walkers.current.keys()]) if (!seats.has(id)) walkers.current.delete(id)
+  }, [data])
+
+  // 방 그리기 + 걷기 (한 화면에서 계속 돈다)
+  useEffect(() => {
+    let raf = 0
+    let last = performance.now()
+    const draw = (now: number) => {
+      raf = requestAnimationFrame(draw)
+      const dt = Math.min(0.05, (now - last) / 1000)
+      last = now
+      const c = canvasRef.current
+      const d = dataRef.current
+      if (!c || !d) return
+      const ctx = c.getContext('2d')!
+      ctx.imageSmoothingEnabled = false
+      const { cols, rows, wallRows } = d.size
+
+      // 벽
+      for (let y = 0; y < wallRows; y++) {
+        for (let x = 0; x < cols; x++) {
+          if (!drawFrom(ctx, 'chars', WALL, x * CELL, y * CELL, CELL)) {
+            ctx.fillStyle = y === 0 ? '#6a6f7a' : '#7c828e'
+            ctx.fillRect(x * CELL, y * CELL, CELL, CELL)
+          }
+        }
+      }
+      for (const x of [2, cols - 3]) drawFrom(ctx, 'chars', WINDOW, x * CELL, 0, CELL)
+      // 바닥
+      for (let y = wallRows; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          if (!drawFrom(ctx, 'chars', FLOOR[hash(x, y) % FLOOR.length], x * CELL, y * CELL, CELL)) {
+            ctx.fillStyle = (x + y) % 2 ? '#6b4a33' : '#61432e'
+            ctx.fillRect(x * CELL, y * CELL, CELL, CELL)
+          }
+        }
+      }
+      // 벽 그림자와 문
+      ctx.fillStyle = 'rgba(0,0,0,0.22)'
+      ctx.fillRect(0, wallRows * CELL, cols * CELL, 5)
+      const doorX = Math.floor(cols / 2)
+      drawFrom(ctx, 'chars', DOOR, doorX * CELL, (rows - 1) * CELL, CELL)
+
+      // 벽에 걸린 작품
+      for (const f of d.frames) {
+        const ox = f.x * CELL
+        const oy = f.y * CELL
+        ctx.fillStyle = '#c9a227'
+        ctx.fillRect(ox + 2, oy + 3, CELL - 4, CELL - 8)
+        ctx.fillStyle = '#fdf6e3'
+        ctx.fillRect(ox + 5, oy + 6, CELL - 10, CELL - 14)
+        if (f.image) {
+          const img = frameImages.current.get(f.id)
+          if (img?.complete) ctx.drawImage(img, ox + 5, oy + 6, CELL - 10, CELL - 14)
+        } else {
+          ctx.fillStyle = '#9a8c6a'
+          for (let i = 0; i < 3; i++) ctx.fillRect(ox + 7, oy + 9 + i * 4, CELL - 14, 2)
+        }
+      }
+
+      // 작업 순서 점선
+      const desks = d.items.filter((i) => d.catalog[i.type]?.kind === 'desk').sort((a, b) => a.x - b.x || a.y - b.y)
+      ctx.strokeStyle = 'rgba(255,225,170,0.5)'
+      ctx.lineWidth = 3
+      ctx.setLineDash([6, 4])
+      for (let i = 1; i < desks.length; i++) {
+        ctx.beginPath()
+        ctx.moveTo(desks[i - 1].x * CELL + CELL, desks[i - 1].y * CELL + CELL / 2)
+        ctx.lineTo(desks[i].x * CELL, desks[i].y * CELL + CELL / 2)
+        ctx.stroke()
+      }
+      ctx.setLineDash([])
+
+      // 물건
+      for (const item of d.items) {
+        const art = ART[item.type]
+        const ox = item.x * CELL
+        const oy = item.y * CELL
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'
+        ctx.fillRect(ox + 5, oy + CELL - 6, CELL - 10, 4)
+        if (!art || !drawFrom(ctx, art.sheet, art.tile, ox, oy, CELL)) {
+          ctx.fillStyle = '#b98b52'
+          ctx.fillRect(ox + 4, oy + 8, CELL - 8, CELL - 14)
+        }
+        if (selected?.id === item.id) {
+          ctx.strokeStyle = '#ffd166'
+          ctx.lineWidth = 2
+          ctx.strokeRect(ox + 1, oy + 1, CELL - 2, CELL - 2)
+        }
+      }
+
+      // 걸어 다니는 주민
+      for (const w of walkers.current.values()) {
+        const dx = w.tx - w.x
+        const dy = w.ty - w.y
+        const dist = Math.hypot(dx, dy)
+        if (dist > 0.02) {
+          const step = Math.min(dist, WALK * dt)
+          w.x += (dx / dist) * step
+          w.y += (dy / dist) * step
+          w.moving = true
+          if (Math.abs(dx) > 0.05) w.flip = dx < 0
+        } else {
+          w.x = w.tx
+          w.y = w.ty
+          w.moving = false
+        }
+        const ox = w.x * CELL
+        const oy = w.y * CELL + (w.moving && Math.floor(now / 200) % 2 ? -2 : 0)
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'
+        ctx.fillRect(ox + 8, oy + CELL - 4, CELL - 16, 3)
+        if (w.tile != null) {
+          if (w.flip) {
+            ctx.save()
+            ctx.translate(ox + CELL, oy)
+            ctx.scale(-1, 1)
+            drawFrom(ctx, 'chars', w.tile, 0, 0, CELL)
+            ctx.restore()
+          } else {
+            drawFrom(ctx, 'chars', w.tile, ox, oy, CELL)
+          }
+        }
+        if (running && !w.moving) {
+          ctx.fillStyle = 'rgba(255,255,255,0.9)'
+          ctx.fillRect(ox + CELL - 12, oy - 6, 14, 10)
+          ctx.fillStyle = '#3b2d4f'
+          ctx.fillText('…', ox + CELL - 9, oy + 2)
         }
       }
     }
-    // 작업 순서 화살표 (왼쪽 → 오른쪽)
-    const desks = data.items.filter((i) => data.catalog[i.type]?.kind === 'desk').sort((a, b) => a.x - b.x || a.y - b.y)
-    ctx.strokeStyle = 'rgba(90,60,30,0.45)'
-    ctx.lineWidth = 3
-    ctx.setLineDash([6, 4])
-    for (let i = 1; i < desks.length; i++) {
-      ctx.beginPath()
-      ctx.moveTo(desks[i - 1].x * CELL + CELL, desks[i - 1].y * CELL + CELL / 2)
-      ctx.lineTo(desks[i].x * CELL, desks[i].y * CELL + CELL / 2)
-      ctx.stroke()
+    raf = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(raf)
+  }, [selected, tiles, running])
+
+  // 벽에 건 그림 미리 읽어 두기
+  const frameImages = useRef(new Map<string, HTMLImageElement>())
+  useEffect(() => {
+    if (!data) return
+    for (const f of data.frames) {
+      if (!f.image || frameImages.current.has(f.id)) continue
+      const img = new Image()
+      img.src = bridge.questImageUrl(f.questId, f.file)
+      frameImages.current.set(f.id, img)
     }
-    ctx.setLineDash([])
-    for (const item of data.items) {
-      const art = ART[item.type]
-      const ox = item.x * CELL
-      const oy = item.y * CELL
-      if (!art || !drawFrom(ctx, art.sheet, art.tile, ox, oy, CELL)) {
-        ctx.fillStyle = '#b98b52'
-        ctx.fillRect(ox + 4, oy + 8, CELL - 8, CELL - 14)
-      }
-      // 앉은 주민
-      const who = data.residents.find((r) => r.profile === item.profile)
-      if (who) {
-        const look = residentLook(who.race, who.hair, who.look)
-        if (look.tile != null) drawFrom(ctx, 'chars', look.tile, ox, oy - CELL * 0.55, CELL)
-      }
-      if (selected?.id === item.id) {
-        ctx.strokeStyle = '#d9534f'
-        ctx.lineWidth = 2
-        ctx.setLineDash([])
-        ctx.strokeRect(ox + 1, oy + 1, CELL - 2, CELL - 2)
-      }
-    }
-  }, [data, selected, tiles])
+  }, [data])
 
   const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (!data || busy) return
     const r = e.currentTarget.getBoundingClientRect()
     const x = Math.floor(((e.clientX - r.left) / r.width) * data.size.cols)
     const y = Math.floor(((e.clientY - r.top) / r.height) * data.size.rows)
+    const frame = data.frames.find((f) => f.x === x && f.y === y)
+    if (frame) return void openFile(frame.questId, frame.file, frame.title)
     const hit = data.items.find((i) => i.x === x && i.y === y)
     if (hit) {
+      if (data.catalog[hit.type]?.kind === 'basket') setOpenBasket(true)
       setSelected(hit)
       setPicked(null)
       return
     }
+    if (y < data.size.wallRows) return
     if (picked) return void act(() => bridge.studioPlace({ type: picked, x, y }))
     if (selected) return void act(() => bridge.studioPlace({ id: selected.id, x, y }))
+  }
+
+  const openFile = async (questId: string, name: string, title: string) => {
+    setError('')
+    if (/\.(png|jpe?g|webp|gif|svg)$/i.test(name)) {
+      window.open(bridge.questImageUrl(questId, name), '_blank', 'noopener')
+      return
+    }
+    try {
+      const r = await bridge.questFile(questId, name)
+      setViewing({ title: `${title} · ${name}`, text: r.text })
+    } catch (e) {
+      setError(message(e))
+    }
   }
 
   const run = () =>
@@ -133,7 +298,7 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
         const r = await bridge.studioRun({ request: request.trim(), depth })
         apply(r)
         setRequest('')
-        setNote(`🏭 "${r.quest.title}" 작업이 시작됐어요. 끝나면 🏘️ 마을 게시판에서 결과를 볼 수 있어요.`)
+        setNote(`🏭 "${r.quest.title}" 작업이 시작됐어요. 끝나면 🧺 결과 바구니에 담겨요.`)
       } catch (e) {
         setError(message(e))
       } finally {
@@ -147,7 +312,7 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
   return (
     <Modal title="🏭 공방" onClose={onClose} wide>
       <p className="hint">
-        작업대를 <b>왼쪽부터 놓는 순서가 곧 작업 순서</b>예요. 책상에 주민을 앉히면 그 순서대로 이어서 일해요. 꾸미고 배치하는 건 공짜고, "이 라인으로 일 시키기"를 누를 때만
+        작업대를 <b>왼쪽부터 놓는 순서가 곧 작업 순서</b>예요. 책상에 주민을 앉히면 문으로 들어와 자기 자리로 걸어가요. 꾸미기·배치는 공짜고, "시작하기"를 누를 때만
         {game.guardianTitle}의 사용 한도를 써요.
       </p>
       {error && <p className="error">{error}</p>}
@@ -169,7 +334,11 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
                 </small>
               </span>
             ))}
-            {!!data.line.length && <span className="studio-step">→ 🧺 결과</span>}
+            {!!data.line.length && (
+              <span className="studio-step">
+                → 🧺 결과 <small>{data.basket.length}개 보관 중</small>
+              </span>
+            )}
           </div>
 
           <canvas
@@ -184,10 +353,22 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
           <div className="studio-tools">
             <div className="studio-palette">
               {Object.entries(cat).map(([type, c]) => (
-                <button key={type} className={`btn small ${picked === type ? 'primary' : 'ghost'}`} disabled={busy} onClick={() => (setPicked(picked === type ? null : type), setSelected(null))} title={c.about}>
+                <button
+                  key={type}
+                  className={`btn small ${picked === type ? 'primary' : 'ghost'}`}
+                  disabled={busy}
+                  onClick={() => {
+                    setPicked(picked === type ? null : type)
+                    setSelected(null)
+                  }}
+                  title={c.about}
+                >
                   {c.icon} {c.label}
                 </button>
               ))}
+              <button className="btn small ghost" disabled={busy} onClick={() => setOpenBasket(true)}>
+                🧺 결과 바구니 ({data.basket.length})
+              </button>
             </div>
             {picked && <p className="hint">👉 방 안 빈 자리를 누르면 {cat[picked].label}을(를) 놓아요.</p>}
 
@@ -249,6 +430,70 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
             </div>
           </section>
         </>
+      )}
+
+      {openBasket && data && (
+        <Modal title="🧺 결과 바구니" onClose={() => setOpenBasket(false)} wide>
+          <p className="hint">공방에서 끝난 일이 여기 쌓여요. 마음에 드는 건 벽에 걸어 두면 공방에 액자로 걸려요.</p>
+          {data.basket.length === 0 ? (
+            <p className="empty">아직 비어 있어요.</p>
+          ) : (
+            <ul className="review-list">
+              {data.basket.map((b: BasketEntry) => (
+                <li key={b.id}>
+                  <small className="review-kind">
+                    {when(b.at)} · {b.by.join(' → ')}
+                  </small>
+                  <p>
+                    <b>{b.title}</b>
+                  </p>
+                  <div className="review-actions">
+                    {b.files.map((f) => (
+                      <button key={f.name} className="btn small ghost" onClick={() => void openFile(b.questId, f.name, b.title)}>
+                        📄 {f.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="review-actions">
+                    <button className="btn small" disabled={busy} onClick={() => void act(() => bridge.studioHang(b.id, b.images[0] ?? b.files[0].name))}>
+                      🖼️ 벽에 걸기
+                    </button>
+                    <button className="btn small ghost" disabled={busy} onClick={() => void act(() => bridge.studioBasketRemove(b.id))}>
+                      🗑 바구니에서 빼기
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!!data.frames.length && (
+            <section className="book-section">
+              <h3>🖼️ 벽에 걸린 것 ({data.frames.length}/6)</h3>
+              <ul className="review-list">
+                {data.frames.map((f) => (
+                  <li key={f.id} className="reviewed">
+                    <p>
+                      {f.image ? '🖼️' : '📄'} {f.title} · {f.file}
+                    </p>
+                    <div className="review-actions">
+                      <button className="btn small ghost" disabled={busy} onClick={() => void act(() => bridge.studioUnhang(f.id))}>
+                        내리기
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </Modal>
+      )}
+
+      {viewing && (
+        <Modal title={`📄 ${viewing.title}`} onClose={() => setViewing(null)} wide>
+          <div className="file-body">
+            <Markdown text={viewing.text} />
+          </div>
+        </Modal>
       )}
     </Modal>
   )

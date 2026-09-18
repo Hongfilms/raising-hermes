@@ -321,8 +321,28 @@ export interface StudioStep {
   score: number | null
   ready: boolean
 }
+export interface BasketEntry {
+  id: string
+  questId: string
+  title: string
+  at: number
+  by: string[]
+  files: { name: string; by: string; role: string }[]
+  images: string[]
+}
+export interface WallFrame {
+  id: string
+  questId: string
+  title: string
+  file: string
+  image: boolean
+  x: number
+  y: number
+}
 export interface StudioInfo {
-  size: { cols: number; rows: number }
+  size: { cols: number; rows: number; wallRows: number }
+  basket: BasketEntry[]
+  frames: WallFrame[]
   catalog: Record<string, StudioCatalogEntry>
   items: StudioItem[]
   line: StudioStep[]
@@ -449,6 +469,9 @@ export const bridge = {
   studio: () => call<StudioInfo>('studio'),
   studioPlace: (body: { id?: string; type?: string; x?: number; y?: number; profile?: string | null }) => call<StudioInfo>('studio/place', { body }),
   studioRemove: (id: string) => call<StudioInfo>('studio/remove', { body: { id } }),
+  studioHang: (basketId: string, file: string) => call<StudioInfo>('studio/hang', { body: { basketId, file } }),
+  studioUnhang: (frameId: string) => call<StudioInfo>('studio/hang', { body: { frameId } }),
+  studioBasketRemove: (basketId: string) => call<StudioInfo>('studio/basket/remove', { body: { basketId } }),
   studioRun: (body: { title?: string; request: string; depth?: 'quick' | 'deep' }) =>
     call<StudioInfo & { jobId: string; quest: { id: string; title: string } }>('studio/run', { body }),
   proposals: () => call<ProposalList>('proposals'),
@@ -535,5 +558,6 @@ export const bridge = {
     call<BoardItem>('village/board', { body: { title, request, steps, depth } }),
   cancelBoard: (id: string) => call<BoardItem>('village/board/cancel', { body: { id } }),
   claimBoard: (id: string) => call<BoardItem>('village/board/claim', { body: { id } }),
+  questImageUrl: (quest: string, name: string) => `/api/village/image?quest=${encodeURIComponent(quest)}&name=${encodeURIComponent(name)}`,
   questFile: (quest: string, name: string) => call<{ text: string }>(`village/file?quest=${encodeURIComponent(quest)}&name=${encodeURIComponent(name)}`),
 }

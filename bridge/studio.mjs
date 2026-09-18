@@ -15,35 +15,50 @@ import { readSave } from './saves.mjs'
 import { QUEST_ROLES, VILLAGE_DIR, isResident, residentInfo, residentName, residentProfiles } from './village.mjs'
 
 const FILE = join(VILLAGE_DIR, 'studio.json')
-export const STUDIO = { cols: 16, rows: 10 }
+/** 위 2줄은 벽(액자를 거는 곳), 그 아래가 바닥이다 */
+export const STUDIO = { cols: 16, rows: 12, wallRows: 2 }
 const MAX_ITEMS = 40
+const MAX_BASKET = 40
 
 /** 놓을 수 있는 물건 — 책상은 의뢰 역할과 1:1이고, 나머지는 기존 기능으로 이어진다 */
 export const CATALOG = {
   'desk-research': { kind: 'desk', role: 'research', label: '조사 책상', icon: '🔎', about: '자료를 찾아 정리해요 (리서처)' },
   'desk-writing': { kind: 'desk', role: 'writing', label: '글쓰기 책상', icon: '✒️', about: '앞 단계 자료로 글을 써요 (작가)' },
   'desk-planning': { kind: 'desk', role: 'planning', label: '검토 책상', icon: '🗂️', about: '앞 단계를 검토하고 정리해요 (편집장)' },
+  'desk-art': { kind: 'desk', role: 'art', label: '그림 책상', icon: '🎨', about: '앞 단계 내용을 그림 한 장으로 그려요 (그림작가)' },
   basket: { kind: 'basket', label: '결과 바구니', icon: '🧺', about: '끝난 일이 여기로 와요' },
   mailbox: { kind: 'mailbox', label: '우편함', icon: '📮', about: '🕊️ 전령 받는곳으로 이어져요' },
   shelf: { kind: 'shelf', label: '책장', icon: '📚', about: '주민이 만든 스킬이 꽂혀요' },
   plant: { kind: 'plant', label: '화분', icon: '🪴', about: '그냥 예뻐요' },
   rug: { kind: 'rug', label: '양탄자', icon: '🟫', about: '그냥 아늑해요' },
+  lamp: { kind: 'lamp', label: '등불', icon: '🔥', about: '방이 따뜻해 보여요' },
+  table: { kind: 'table', label: '작은 탁자', icon: '🪑', about: '쉬는 자리예요' },
 }
 
 const read = () => {
   try {
     const s = JSON.parse(readFileSync(FILE, 'utf8'))
-    return { items: Array.isArray(s.items) ? s.items : [] }
+    return {
+      items: Array.isArray(s.items) ? s.items : [],
+      basket: Array.isArray(s.basket) ? s.basket : [],
+      frames: Array.isArray(s.frames) ? s.frames : [],
+    }
   } catch {
     // 처음 들어오면 기본 배치를 깔아 준다 (빈 방이면 뭘 해야 할지 모르니까)
     return {
       items: [
-        { id: 'd1', type: 'desk-research', x: 3, y: 4, profile: null },
-        { id: 'd2', type: 'desk-writing', x: 7, y: 4, profile: null },
-        { id: 'b1', type: 'basket', x: 12, y: 4 },
-        { id: 'm1', type: 'mailbox', x: 1, y: 1 },
-        { id: 's1', type: 'shelf', x: 13, y: 1 },
+        { id: 'd1', type: 'desk-research', x: 3, y: 5, profile: null },
+        { id: 'd2', type: 'desk-writing', x: 7, y: 5, profile: null },
+        { id: 'd3', type: 'desk-art', x: 10, y: 5, profile: null },
+        { id: 'b1', type: 'basket', x: 13, y: 5 },
+        { id: 'm1', type: 'mailbox', x: 1, y: 2 },
+        { id: 's1', type: 'shelf', x: 14, y: 2 },
+        { id: 'r1', type: 'rug', x: 7, y: 8 },
+        { id: 'l1', type: 'lamp', x: 1, y: 8 },
+        { id: 'p1', type: 'plant', x: 14, y: 8 },
       ],
+      basket: [],
+      frames: [],
     }
   }
 }
@@ -51,7 +66,7 @@ const read = () => {
 function write(state) {
   mkdirSync(VILLAGE_DIR, { recursive: true })
   const tmp = `${FILE}.${process.pid}.tmp`
-  writeFileSync(tmp, JSON.stringify({ items: state.items.slice(0, MAX_ITEMS) }, null, 2))
+  writeFileSync(tmp, JSON.stringify({ items: state.items.slice(0, MAX_ITEMS), basket: (state.basket ?? []).slice(0, MAX_BASKET), frames: (state.frames ?? []).slice(0, 6) }, null, 2))
   renameSync(tmp, FILE)
 }
 
@@ -93,7 +108,7 @@ export function studioLine(items = read().items) {
 }
 
 export function studioInfo() {
-  const { items } = read()
+  const { items, basket, frames } = read()
   const line = studioLine(items)
   const residents = residentProfiles().map((p) => {
     const info = residentInfo(p)
@@ -104,11 +119,76 @@ export function studioInfo() {
   if (line.length > 4) problems.push('작업대는 4개까지만 이어서 일해요. 오른쪽 것부터 치워 주세요.')
   if (line.some((s) => !s.profile)) problems.push('빈 책상이 있어요. 주민을 앉혀 주세요.')
   if (line.some((s) => s.profile && !s.ready)) problems.push('두뇌 로그인이 안 된 주민이 앉아 있어요.')
+  const artStep = line.find((s) => s.role === 'art' && s.profile)
+  if (artStep && !residentInfo(artStep.profile).imageEnabled) problems.push(`${artStep.name}은(는) AI 그림 도구가 꺼져 있어 코드(SVG)로 그려요. 원하면 🎨 그림 도구를 켜 주세요.`)
   if (!items.some((i) => CATALOG[i.type]?.kind === 'basket')) problems.push('결과 바구니가 없어요 (결과를 어디에 둘지 정해 주세요).')
-  return { size: STUDIO, catalog: CATALOG, items, line, residents, problems, canRun: problems.length === 0 }
+  // 그림 도구 안내는 막지 않는다 (SVG로도 그릴 수 있으니 알려만 준다)
+  const blocking = problems.filter((p) => !p.includes('AI 그림 도구'))
+  return { size: STUDIO, catalog: CATALOG, items, basket, frames, line, residents, problems, canRun: blocking.length === 0 }
 }
 
-const inside = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < STUDIO.cols && y >= 0 && y < STUDIO.rows
+// ── 🧺 결과 바구니 (끝난 일이 물건으로 쌓인다) ──
+
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif|svg)$/i
+
+/** 의뢰가 끝나면 결과물을 바구니에 담는다 */
+export function addToBasket(job) {
+  const quest = job.quest
+  if (!quest) return null
+  const files = (job.steps ?? []).flatMap((s) => (s.files ?? []).map((f) => ({ name: f, by: s.name, role: s.label })))
+  if (!files.length) return null
+  const state = read()
+  if (state.basket.some((b) => b.questId === quest.id)) return null
+  const entry = {
+    id: `bk-${Date.now().toString(36)}`,
+    questId: quest.id,
+    title: quest.title,
+    at: Date.now(),
+    by: (job.steps ?? []).map((s) => s.name),
+    files,
+    images: files.filter((f) => IMAGE_EXT.test(f.name)).map((f) => f.name),
+  }
+  state.basket.unshift(entry)
+  write(state)
+  return entry
+}
+
+/** 벽에 걸기 — 액자는 위 벽줄에 걸린다 (최대 6개) */
+export function hangOnWall(basketId, fileName) {
+  const state = read()
+  const entry = state.basket.find((b) => b.id === basketId)
+  if (!entry) throw new Error('그 결과물을 찾을 수 없어요')
+  const file = entry.files.find((f) => f.name === fileName) ?? entry.files[0]
+  if (!file) throw new Error('걸 파일이 없어요')
+  if (state.frames.some((f) => f.questId === entry.questId && f.file === file.name)) throw new Error('이미 걸려 있어요')
+  if (state.frames.length >= 6) throw new Error('벽이 꽉 찼어요 (6개까지). 하나를 내려 주세요.')
+  const used = new Set(state.frames.map((f) => f.x))
+  const x = [2, 5, 8, 11, 13, 4].find((c) => !used.has(c)) ?? state.frames.length
+  state.frames.push({ id: `fr-${Date.now().toString(36)}`, questId: entry.questId, title: entry.title, file: file.name, image: IMAGE_EXT.test(file.name), x, y: 1 })
+  write(state)
+  return studioInfo()
+}
+
+export function unhang(frameId) {
+  const state = read()
+  const i = state.frames.findIndex((f) => f.id === frameId)
+  if (i < 0) throw new Error('그 액자를 찾을 수 없어요')
+  state.frames.splice(i, 1)
+  write(state)
+  return studioInfo()
+}
+
+export function removeFromBasket(basketId) {
+  const state = read()
+  const i = state.basket.findIndex((b) => b.id === basketId)
+  if (i < 0) throw new Error('그 결과물을 찾을 수 없어요')
+  state.basket.splice(i, 1)
+  write(state)
+  return studioInfo()
+}
+
+/** 물건은 바닥에만 놓는다 (위 2줄은 벽) */
+const inside = (x, y) => Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < STUDIO.cols && y >= STUDIO.wallRows && y < STUDIO.rows
 
 export function placeItem({ id, type, x, y, profile }) {
   const state = read()
@@ -116,7 +196,7 @@ export function placeItem({ id, type, x, y, profile }) {
     const item = state.items.find((i) => i.id === id)
     if (!item) throw new Error('그 물건을 찾을 수 없어요')
     if (x != null && y != null) {
-      if (!inside(x, y)) throw new Error('공방 밖에는 놓을 수 없어요')
+      if (!inside(x, y)) throw new Error('벽이나 공방 밖에는 놓을 수 없어요')
       if (state.items.some((i) => i.id !== id && i.x === x && i.y === y)) throw new Error('거기엔 이미 뭔가 있어요')
       item.x = x
       item.y = y
@@ -128,7 +208,7 @@ export function placeItem({ id, type, x, y, profile }) {
     }
   } else {
     if (!CATALOG[type]) throw new Error('그런 물건은 없어요')
-    if (!inside(x, y)) throw new Error('공방 밖에는 놓을 수 없어요')
+    if (!inside(x, y)) throw new Error('벽이나 공방 밖에는 놓을 수 없어요')
     if (state.items.some((i) => i.x === x && i.y === y)) throw new Error('거기엔 이미 뭔가 있어요')
     if (state.items.length >= MAX_ITEMS) throw new Error('공방이 꽉 찼어요')
     state.items.push({ id: `it-${Date.now().toString(36)}`, type, x, y, ...(CATALOG[type].kind === 'desk' ? { profile: null } : {}) })

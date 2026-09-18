@@ -26,7 +26,7 @@ import { chatter, greet, worldState } from './world.mjs'
 import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview, wishAction } from './diary.mjs'
 import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRouting } from './chatroute.mjs'
 import { decideProposal, markProposalDone, proposalList, refreshProposals } from './proposals.mjs'
-import { lineToQuest, placeItem, removeItem, studioInfo } from './studio.mjs'
+import { addToBasket, hangOnWall, lineToQuest, placeItem, removeFromBasket, removeItem, studioInfo, unhang } from './studio.mjs'
 import { AUTO_MIN_STAMINA, addDuty, courierInfo, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
@@ -382,6 +382,12 @@ async function runQuestJob(job) {
     persistJob(job)
     const tokens = (job.steps ?? []).reduce((sum, s) => sum + (s.usage?.totalTokens ?? 0), 0)
     spend('quest', tokens, job.quest.title)
+    // 🧺 끝난 일은 공방 결과 바구니에 물건으로 담긴다 (실패해도 만든 것까지는 담는다)
+    try {
+      addToBasket(job)
+    } catch (error) {
+      console.error('결과 바구니 담기 실패:', error?.message ?? error)
+    }
     if (job.boardId) {
       updateBoardItem(job.boardId, {
         status: job.status === 'done' ? 'done' : 'failed',
@@ -798,6 +804,31 @@ const routes = {
     } catch (error) {
       throw new HttpError(400, error.message)
     }
+  },
+
+  'POST /api/studio/hang': async ({ body }) => {
+    try {
+      return body.frameId ? unhang(String(body.frameId)) : hangOnWall(String(body.basketId ?? ''), String(body.file ?? ''))
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  'POST /api/studio/basket/remove': async ({ body }) => {
+    try {
+      return removeFromBasket(String(body.basketId ?? ''))
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  /** 의뢰 폴더 안의 그림 (결과 바구니·벽 액자에서 쓴다) */
+  'GET /api/village/image': async ({ url }) => {
+    const quest = String(url.searchParams.get('quest') ?? '')
+    const name = String(url.searchParams.get('name') ?? '')
+    if (!/^[\w-]+$/.test(quest) || !/^[\w.-]+$/.test(name)) throw new HttpError(400, '잘못된 파일 경로예요')
+    const base = questDir(quest)
+    return serveImage(resolve(base, name), base)
   },
 
   'POST /api/studio/run': async ({ body }) => {

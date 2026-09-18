@@ -2,11 +2,11 @@
  * 오마이헤르메스 마을 — 여러 주민(각자 전용 Hermes 프로필)이 공용 폴더로 협업한다.
  * 주민 프로필 이름 규칙: ohmyhermes(첫 주민) · omh02, omh03 … (집사 omhbutler와 기본 프로필은 절대 주민이 아니다)
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_PROFILE, BUTLER_PROFILE, HERMES_ROOT, CONTAINER_LESSONS, oneshot, profileDir, readText, run } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
-import { LESSON_TOOLSETS, DOMAINS } from './curriculum.mjs'
+import { LESSON_TOOLSETS, DOMAINS, artGuideFor } from './curriculum.mjs'
 
 export const VILLAGE_DIR = process.env.OMH_VILLAGE_DIR ?? join(HERMES_ROOT, 'ohmyhermes-village')
 export const SHARED_DIR = join(VILLAGE_DIR, 'shared')
@@ -177,6 +177,13 @@ export const QUEST_ROLES = {
     file: 'review.md',
     instruction: '앞 단계 결과물을 검토해 사실 확인이 필요한 곳, 흐름 개선점, 최종 체크리스트를 정리한다.',
   },
+  art: {
+    label: '그림작가',
+    icon: '🎨',
+    domain: 'art',
+    file: 'art.md',
+    instruction: '앞 단계 결과물을 읽고, 그 내용을 대표하는 그림 1장을 만든다. 무엇을 어떤 의도로 그렸는지 짧게 적는다.',
+  },
 }
 
 export const questDir = (questId) => join(SHARED_DIR, 'quests', questId)
@@ -230,7 +237,7 @@ const FILE_BUDGET = `비용 예산 (꼭 지켜):
 - 결과물은 완성한 뒤 write_file 한 번으로 저장해. 저장 후 다시 읽거나 고쳐 쓰지 마.
 - 스킬 저장은 skill_manage 한 번으로 끝내.`
 
-function questPrompt(quest, step, index, previous) {
+function questPrompt(quest, step, index, previous, { imageEnabled = false } = {}) {
   const role = QUEST_ROLES[step.role]
   const domain = DOMAINS[role.domain]
   const depth = RESEARCH_DEPTHS[quest.depth] ?? RESEARCH_DEPTHS.quick
@@ -242,7 +249,7 @@ function questPrompt(quest, step, index, previous) {
 너의 역할: ${role.label}${isResearch ? ` · ${depth.label}` : ''} (${index + 1}/${quest.steps.length}단계)
 ${previous.length ? `앞 단계 결과물 (의뢰 폴더 안): ${previous.map((p) => `${p.file} — ${p.name}(${p.label})가 작성`).join(' / ')}` : '네가 첫 단계야.'}
 할 일: ${step.instruction || (isResearch ? depth.instruction : role.instruction)}
-
+${artGuideFor(role.domain, imageEnabled, '의뢰')}
 의뢰 폴더: ${folder}
 ${isResearch ? depth.budget : FILE_BUDGET}
 
@@ -274,15 +281,19 @@ export async function runQuest(job) {
     const filesBefore = new Set(readdirSync(hostDir))
     const isResearch = QUEST_ROLES[step.role].domain === 'research'
     const depth = RESEARCH_DEPTHS[quest.depth] ?? RESEARCH_DEPTHS.quick
-    const res = await oneshot(step.profile, questPrompt(quest, step, index, previous), {
+    const isArt = QUEST_ROLES[step.role].domain === 'art'
+    const imageEnabled = isArt && residentInfo(step.profile).imageEnabled
+    const imagesBefore = isArt ? new Set(imageFiles(step.profile)) : null
+    const res = await oneshot(step.profile, questPrompt(quest, step, index, previous, { imageEnabled }), {
       cwd: hostDir,
       toolCwd: `${CONTAINER_VILLAGE}/quests/${quest.id}`,
-      toolsets: LESSON_TOOLSETS[QUEST_ROLES[step.role].domain],
+      toolsets: [...LESSON_TOOLSETS[QUEST_ROLES[step.role].domain], ...(imageEnabled ? ['image_gen'] : [])],
       reasoning: isResearch ? depth.reasoning : 'medium',
       overrides: isResearch ? depth.overrides : [],
       timeoutMs: 20 * 60_000,
     })
     const after = await snapshot(step.profile)
+    if (imagesBefore) collectImages(step.profile, imagesBefore, hostDir)
     const created = readdirSync(hostDir).filter((f) => !filesBefore.has(f))
     const resultLine = res.text.split('\n').reverse().find((l) => l.includes('RESULT:')) ?? ''
     const success = !res.failed && /RESULT:\s*성공/.test(resultLine) && created.length > 0
@@ -312,6 +323,29 @@ export async function runQuest(job) {
   }
   addNews([{ icon: '🎉', questId: quest.id, text: `마을 의뢰 "${quest.title}" 완료! ${job.steps.map((s) => s.name).join(' → ')}` }])
   job.status = 'done'
+}
+
+const IMAGE_EXT = /\.(png|jpe?g|webp|gif|svg)$/i
+const imageCacheDir = (profile) => join(profileDir(profile), 'cache', 'images')
+
+function imageFiles(profile) {
+  try {
+    return readdirSync(imageCacheDir(profile)).filter((f) => IMAGE_EXT.test(f))
+  } catch {
+    return []
+  }
+}
+
+/** 이번 단계에서 새로 만든 그림을 의뢰 폴더로 복사한다 (에이전트가 못 옮겨도 결과에 남게) */
+function collectImages(profile, before, hostDir) {
+  for (const f of imageFiles(profile)) {
+    if (before.has(f)) continue
+    try {
+      copyFileSync(join(imageCacheDir(profile), f), join(hostDir, f))
+    } catch {
+      // 한 장을 못 옮겨도 나머지 결과는 그대로 둔다
+    }
+  }
 }
 
 export function readQuestFile(questId, name) {
