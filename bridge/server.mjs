@@ -26,7 +26,7 @@ import { chatter, greet, worldState } from './world.mjs'
 import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview, wishAction } from './diary.mjs'
 import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRouting } from './chatroute.mjs'
 import { decideProposal, markProposalDone, proposalList, refreshProposals } from './proposals.mjs'
-import { draw, grantKey, mediaGuide, mediaStatus, revokeKey, speak, useKey } from './media.mjs'
+import { draw, grantKey, mediaGuide, mediaStatus, render, revokeKey, speak, useKey } from './media.mjs'
 import { addToBasket, hangOnWall, lineToQuest, placeItem, removeFromBasket, removeItem, studioInfo, unhang } from './studio.mjs'
 import { AUTO_MIN_STAMINA, addDuty, courierInfo, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
@@ -136,7 +136,7 @@ function send(res, code, data) {
 function allowed(req) {
   const host = req.headers.host ?? ''
   // 격리된 주민(도커 컨테이너)은 미디어 창구만 부를 수 있다 — 열쇠가 있어야 하고, 결과는 그 작업 폴더에만 쓴다
-  if (/^host\.docker\.internal(:\d+)?$/.test(host)) return /^\/api\/media\/(speak|draw)$/.test(String(req.url ?? '').split('?')[0])
+  if (/^host\.docker\.internal(:\d+)?$/.test(host)) return /^\/api\/media\/(speak|draw|video)$/.test(String(req.url ?? '').split('?')[0])
   if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return false
   const origin = req.headers.origin
   return !origin || ALLOWED_ORIGINS.has(origin)
@@ -421,7 +421,7 @@ function buildQuest(body) {
   const request = String(body.request ?? '').trim().slice(0, 1000)
   const steps = Array.isArray(body.steps) ? body.steps : []
   if (!title || !request) throw new HttpError(400, '의뢰 제목과 내용을 적어 주세요')
-  if (steps.length < 1 || steps.length > 4) throw new HttpError(400, '의뢰 단계는 1~4개예요')
+  if (steps.length < 1 || steps.length > 6) throw new HttpError(400, '의뢰 단계는 1~6개예요')
   for (const s of steps) {
     if (!isResident(s.profile)) throw new HttpError(400, `알 수 없는 주민이에요: ${s.profile}`)
     if (!QUEST_ROLES[s.role]) throw new HttpError(400, `알 수 없는 역할이에요: ${s.role}`)
@@ -814,6 +814,16 @@ const routes = {
     }
   },
 
+  'POST /api/media/video': async ({ body }) => {
+    try {
+      const key = useKey(body.key)
+      const r = await render({ scenes: body.scenes, dir: key.dir, name: String(body.name ?? 'video.mp4') })
+      return { ok: true, file: basename(r.file), seconds: r.seconds, scenes: r.scenes, took: r.took }
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
   /** 🏭 공방 — 작업대를 놓는 순서가 곧 작업 순서 (꾸미기는 공짜, 돌릴 때만 한도를 쓴다) */
   'GET /api/studio': async () => studioInfo(),
 
@@ -862,6 +872,19 @@ const routes = {
     if (!/^[\w-]+$/.test(quest) || !/^[\w.-]+$/.test(name)) throw new HttpError(400, '잘못된 파일 경로예요')
     const base = questDir(quest)
     return serveImage(resolve(base, name), base)
+  },
+
+  /** 의뢰 폴더 안의 목소리·영상 (결과 바구니에서 바로 듣고 본다) */
+  'GET /api/village/media': async ({ url }) => {
+    const quest = String(url.searchParams.get('quest') ?? '')
+    const name = String(url.searchParams.get('name') ?? '')
+    if (!/^[\w-]+$/.test(quest) || !/^[\w.-]+$/.test(name)) throw new HttpError(400, '잘못된 파일 경로예요')
+    const type = { '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.mp4': 'video/mp4' }[extname(name).toLowerCase()]
+    const base = questDir(quest)
+    const full = resolve(base, name)
+    if (!type || !full.startsWith(base + sep) || !existsSync(full) || !statSync(full).isFile()) throw new HttpError(404, '파일을 찾을 수 없어요')
+    if (statSync(full).size > 150_000_000) throw new HttpError(413, '파일이 너무 커요')
+    return { __raw: { type, buffer: readFileSync(full) } }
   },
 
   'POST /api/studio/run': async ({ body }) => {

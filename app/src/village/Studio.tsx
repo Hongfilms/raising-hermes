@@ -17,6 +17,8 @@ const ART: Record<string, { sheet: 'town' | 'chars'; tile: number }> = {
   'desk-writing': { sheet: 'chars', tile: 72 },
   'desk-planning': { sheet: 'chars', tile: 80 },
   'desk-art': { sheet: 'chars', tile: 66 },
+  'desk-voice': { sheet: 'chars', tile: 54 },
+  'desk-video': { sheet: 'chars', tile: 55 },
   basket: { sheet: 'chars', tile: 89 },
   mailbox: { sheet: 'chars', tile: 65 },
   shelf: { sheet: 'chars', tile: 63 },
@@ -518,12 +520,28 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
                   <p>
                     <b>{b.title}</b>
                   </p>
-                  <div className="review-actions">
-                    {b.files.map((f) => (
-                      <button key={f.name} className="btn small ghost" onClick={() => void openFile(b.questId, f.name, b.title)}>
-                        📄 {f.name}
-                      </button>
+                  {b.files
+                    .filter((f) => /\.mp4$/i.test(f.name))
+                    .map((f) => (
+                      <video key={f.name} className="basket-video" src={bridge.questMediaUrl(b.questId, f.name)} controls preload="metadata" />
                     ))}
+                  {b.files
+                    .filter((f) => /\.(wav|mp3|m4a)$/i.test(f.name))
+                    .slice(0, 6)
+                    .map((f) => (
+                      <label key={f.name} className="basket-audio">
+                        🎙️ {f.name}
+                        <audio src={bridge.questMediaUrl(b.questId, f.name)} controls preload="none" />
+                      </label>
+                    ))}
+                  <div className="review-actions">
+                    {b.files
+                      .filter((f) => !/\.(mp4|wav|mp3|m4a)$/i.test(f.name))
+                      .map((f) => (
+                        <button key={f.name} className="btn small ghost" onClick={() => void openFile(b.questId, f.name, b.title)}>
+                          {/\.(png|jpe?g|webp|gif|svg)$/i.test(f.name) ? '🖼️' : '📄'} {f.name}
+                        </button>
+                      ))}
                   </div>
                   <div className="review-actions">
                     <button className="btn small" disabled={busy} onClick={() => void act(() => bridge.studioHang(b.id, b.images[0] ?? b.files[0].name))}>

@@ -104,6 +104,21 @@ export async function draw({ prompt, dir, name = 'image.png', steps = 9, size = 
   return { file: out, took: r.took, seed: r.seed }
 }
 
+/** 장면(그림 + 목소리 + 자막)을 이어 붙여 mp4 한 편 — 이 맥의 ffmpeg로 (컨테이너에는 ffmpeg가 없다) */
+export async function render({ scenes, dir, name = 'video.mp4' }) {
+  const list = (Array.isArray(scenes) ? scenes : []).slice(0, 20).map((s) => ({
+    image: String(s?.image ?? ''),
+    audio: s?.audio ? String(s.audio) : null,
+    caption: clean(s?.caption, 120),
+    seconds: Number(s?.seconds) || null,
+  }))
+  if (!list.length || list.some((s) => !s.image)) throw new Error('장면마다 그림 파일이 있어야 해요')
+  safeOut(dir, name)
+  const r = await runPython('render.py', { dir: resolve(dir), scenes: list, name: String(name).replace(/[^\w.-]/g, '_') }, { timeoutMs: 8 * 60_000 })
+  if (!r.ok) throw new Error(`영상을 만들지 못했어요: ${r.error}`)
+  return { file: r.file, seconds: r.seconds, scenes: r.scenes, took: r.took }
+}
+
 // ── 컨테이너에서 쓰는 한 번짜리 열쇠 ──
 
 const keys = new Map()
@@ -134,13 +149,19 @@ export const revokeKey = (token) => keys.delete(String(token ?? ''))
 export function mediaGuide(token, containerDir) {
   const status = mediaStatus()
   if (!token || (!status.tts.ready && !status.image.ready)) return ''
-  const url = 'http://host.docker.internal:8787/api/media'
+  const url = `http://host.docker.internal:${process.env.OMH_BRIDGE_PORT ?? 8787}/api/media`
   return `
 [이 컴퓨터의 무료 도구 — 사용 한도를 쓰지 않는다]
+그림은 이 순서로 고른다 (위 그림 안내보다 이 규칙이 먼저다):
+  1) 시안·연습·장면 여러 장·영상용 그림 → 무조건 아래 무료 그림 도구
+  2) 무료 그림으로 요구(정확한 글자, 아주 복잡한 구성, 최종 표지 한 장)를 못 맞출 때만 image_gen(유료)을 한 장 쓴다
+  3) 어떤 도구를 왜 골랐는지 결과 메모에 한 줄 적는다
 ${status.image.ready ? `- 그림(로컬, 몇십 초): curl -s -X POST ${url}/draw -H 'content-type: application/json' -d '{"key":"${token}","prompt":"영어로 쓴 그림 설명","name":"scene1.png"}'
   · 연습·여러 장·시안은 이걸 쓴다. 최종 한 장을 더 좋게 뽑아야 할 때만 image_gen(유료)을 쓴다.` : ''}
 ${status.tts.ready ? `- 목소리(로컬, 빠름): curl -s -X POST ${url}/speak -H 'content-type: application/json' -d '{"key":"${token}","text":"읽을 한국어 문장","voice":"F1","name":"narration.wav"}'
   · 목소리는 F1~F5(여성) M1~M5(남성) 중에 고른다.` : ''}
+- 영상(로컬, 몇 초): curl -s -X POST ${url}/video -H 'content-type: application/json' -d '{"key":"${token}","name":"video.mp4","scenes":[{"image":"scene1.png","audio":"scene1.wav","caption":"자막 한 줄"}]}'
+  · 장면마다 그림 파일(필수)·목소리 파일(있으면 그 길이만큼 보여 줌, 없으면 "seconds")·자막을 준다. 파일은 모두 작업 폴더 안의 이름만 쓴다.
 - 만들어진 파일은 지금 작업 폴더(${containerDir})에 저장된다. 응답의 "file"이 파일 이름이다.
 - 이 열쇠는 이 작업에서만, 횟수 제한 안에서만 쓸 수 있다.
 `

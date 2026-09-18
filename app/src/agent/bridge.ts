@@ -559,5 +559,6 @@ export const bridge = {
   cancelBoard: (id: string) => call<BoardItem>('village/board/cancel', { body: { id } }),
   claimBoard: (id: string) => call<BoardItem>('village/board/claim', { body: { id } }),
   questImageUrl: (quest: string, name: string) => `/api/village/image?quest=${encodeURIComponent(quest)}&name=${encodeURIComponent(name)}`,
+  questMediaUrl: (quest: string, name: string) => `/api/village/media?quest=${encodeURIComponent(quest)}&name=${encodeURIComponent(name)}`,
   questFile: (quest: string, name: string) => call<{ text: string }>(`village/file?quest=${encodeURIComponent(quest)}&name=${encodeURIComponent(name)}`),
 }

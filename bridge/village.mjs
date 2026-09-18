@@ -183,7 +183,23 @@ export const QUEST_ROLES = {
     icon: '🎨',
     domain: 'art',
     file: 'art.md',
-    instruction: '앞 단계 결과물을 읽고, 그 내용을 대표하는 그림 1장을 만든다. 무엇을 어떤 의도로 그렸는지 짧게 적는다.',
+    instruction: '앞 단계 결과물을 읽고, 그 내용을 대표하는 그림을 만든다 (영상이 이어지면 장면별로 scene1.png, scene2.png… 3~5장). 무엇을 어떤 의도로 그렸는지 짧게 적는다.',
+  },
+  voice: {
+    label: '나레이터',
+    icon: '🎙️',
+    domain: 'writing',
+    file: 'narration.md',
+    media: true,
+    instruction: '앞 단계 글을 소리 내어 읽기 좋은 나레이션 대본으로 다듬어 장면별로 나누고(3~5장면, 장면당 1~2문장), 이 컴퓨터의 목소리 도구로 scene1.wav, scene2.wav… 를 만든다. 장면별 문장과 고른 목소리를 narration.md에 적는다.',
+  },
+  video: {
+    label: '영상감독',
+    icon: '🎬',
+    domain: 'art',
+    file: 'video.md',
+    media: true,
+    instruction: '앞 단계의 그림(scene*.png)과 목소리(scene*.wav)를 장면 순서대로 묶어, 이 컴퓨터의 영상 도구로 video.mp4 한 편을 만든다. 그림이 모자라면 로컬 그림 도구로 더 그리고, 자막은 나레이션 문장을 짧게 줄여 넣는다. 장면 구성과 연출 의도를 video.md에 적는다.',
   },
 }
 
@@ -290,7 +306,14 @@ export async function runQuest(job) {
     const res = await oneshot(step.profile, questPrompt(quest, step, index, previous, { imageEnabled, mediaKey }), {
       cwd: hostDir,
       toolCwd: `${CONTAINER_VILLAGE}/quests/${quest.id}`,
-      toolsets: [...LESSON_TOOLSETS[QUEST_ROLES[step.role].domain], ...(imageEnabled ? ['image_gen'] : [])],
+      toolsets: [
+        ...new Set([
+          ...LESSON_TOOLSETS[QUEST_ROLES[step.role].domain],
+          // 목소리·영상 역할은 로컬 도구를 curl로 불러야 해서 터미널이 필요하다 (격리된 컨테이너 안)
+          ...(QUEST_ROLES[step.role].media ? ['terminal'] : []),
+          ...(imageEnabled ? ['image_gen'] : []),
+        ]),
+      ],
       reasoning: isResearch ? depth.reasoning : 'medium',
       overrides: isResearch ? depth.overrides : [],
       timeoutMs: 20 * 60_000,

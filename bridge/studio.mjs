@@ -25,7 +25,9 @@ export const CATALOG = {
   'desk-research': { kind: 'desk', role: 'research', label: '조사 책상', icon: '🔎', about: '자료를 찾아 정리해요 (리서처)' },
   'desk-writing': { kind: 'desk', role: 'writing', label: '글쓰기 책상', icon: '✒️', about: '앞 단계 자료로 글을 써요 (작가)' },
   'desk-planning': { kind: 'desk', role: 'planning', label: '검토 책상', icon: '🗂️', about: '앞 단계를 검토하고 정리해요 (편집장)' },
-  'desk-art': { kind: 'desk', role: 'art', label: '그림 책상', icon: '🎨', about: '앞 단계 내용을 그림 한 장으로 그려요 (그림작가)' },
+  'desk-art': { kind: 'desk', role: 'art', label: '그림 책상', icon: '🎨', about: '앞 단계 내용을 그림으로 그려요 (그림작가, 로컬 그림 무료)' },
+  'desk-voice': { kind: 'desk', role: 'voice', label: '녹음 책상', icon: '🎙️', about: '대본을 목소리로 녹음해요 (나레이터, 로컬 목소리 무료)' },
+  'desk-video': { kind: 'desk', role: 'video', label: '편집 책상', icon: '🎬', about: '그림과 목소리를 이어 영상으로 만들어요 (영상감독, 로컬 영상 무료)' },
   basket: { kind: 'basket', label: '결과 바구니', icon: '🧺', about: '끝난 일이 여기로 와요' },
   mailbox: { kind: 'mailbox', label: '우편함', icon: '📮', about: '🕊️ 전령 받는곳으로 이어져요' },
   shelf: { kind: 'shelf', label: '책장', icon: '📚', about: '주민이 만든 스킬이 꽂혀요' },
@@ -116,7 +118,7 @@ export function studioInfo() {
   })
   const problems = []
   if (!line.length) problems.push('작업대가 하나도 없어요. 책상을 놓아 주세요.')
-  if (line.length > 4) problems.push('작업대는 4개까지만 이어서 일해요. 오른쪽 것부터 치워 주세요.')
+  if (line.length > 6) problems.push('작업대는 6개까지만 이어서 일해요. 오른쪽 것부터 치워 주세요.')
   if (line.some((s) => !s.profile)) problems.push('빈 책상이 있어요. 주민을 앉혀 주세요.')
   if (line.some((s) => s.profile && !s.ready)) problems.push('두뇌 로그인이 안 된 주민이 앉아 있어요.')
   const artStep = line.find((s) => s.role === 'art' && s.profile)
