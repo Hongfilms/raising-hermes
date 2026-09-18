@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { AGENT_PROFILE, BUTLER_PROFILE, HERMES_ROOT, CONTAINER_LESSONS, oneshot, profileDir, readText, run } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
 import { LESSON_TOOLSETS, DOMAINS, artGuideFor } from './curriculum.mjs'
+import { grantKey, mediaGuide, revokeKey } from './media.mjs'
 
 export const VILLAGE_DIR = process.env.OMH_VILLAGE_DIR ?? join(HERMES_ROOT, 'ohmyhermes-village')
 export const SHARED_DIR = join(VILLAGE_DIR, 'shared')
@@ -237,7 +238,7 @@ const FILE_BUDGET = `비용 예산 (꼭 지켜):
 - 결과물은 완성한 뒤 write_file 한 번으로 저장해. 저장 후 다시 읽거나 고쳐 쓰지 마.
 - 스킬 저장은 skill_manage 한 번으로 끝내.`
 
-function questPrompt(quest, step, index, previous, { imageEnabled = false } = {}) {
+function questPrompt(quest, step, index, previous, { imageEnabled = false, mediaKey = null } = {}) {
   const role = QUEST_ROLES[step.role]
   const domain = DOMAINS[role.domain]
   const depth = RESEARCH_DEPTHS[quest.depth] ?? RESEARCH_DEPTHS.quick
@@ -249,7 +250,7 @@ function questPrompt(quest, step, index, previous, { imageEnabled = false } = {}
 너의 역할: ${role.label}${isResearch ? ` · ${depth.label}` : ''} (${index + 1}/${quest.steps.length}단계)
 ${previous.length ? `앞 단계 결과물 (의뢰 폴더 안): ${previous.map((p) => `${p.file} — ${p.name}(${p.label})가 작성`).join(' / ')}` : '네가 첫 단계야.'}
 할 일: ${step.instruction || (isResearch ? depth.instruction : role.instruction)}
-${artGuideFor(role.domain, imageEnabled, '의뢰')}
+${artGuideFor(role.domain, imageEnabled, '의뢰')}${mediaGuide(mediaKey, folder)}
 의뢰 폴더: ${folder}
 ${isResearch ? depth.budget : FILE_BUDGET}
 
@@ -284,7 +285,9 @@ export async function runQuest(job) {
     const isArt = QUEST_ROLES[step.role].domain === 'art'
     const imageEnabled = isArt && residentInfo(step.profile).imageEnabled
     const imagesBefore = isArt ? new Set(imageFiles(step.profile)) : null
-    const res = await oneshot(step.profile, questPrompt(quest, step, index, previous, { imageEnabled }), {
+    // 이 단계 동안만 쓰는 열쇠 (로컬 그림·목소리 창구 — 결과는 의뢰 폴더에만 쓰인다)
+    const mediaKey = grantKey(hostDir, { ttlMs: 25 * 60_000, uses: 24 })
+    const res = await oneshot(step.profile, questPrompt(quest, step, index, previous, { imageEnabled, mediaKey }), {
       cwd: hostDir,
       toolCwd: `${CONTAINER_VILLAGE}/quests/${quest.id}`,
       toolsets: [...LESSON_TOOLSETS[QUEST_ROLES[step.role].domain], ...(imageEnabled ? ['image_gen'] : [])],
@@ -292,6 +295,7 @@ export async function runQuest(job) {
       overrides: isResearch ? depth.overrides : [],
       timeoutMs: 20 * 60_000,
     })
+    revokeKey(mediaKey)
     const after = await snapshot(step.profile)
     if (imagesBefore) collectImages(step.profile, imagesBefore, hostDir)
     const created = readdirSync(hostDir).filter((f) => !filesBefore.has(f))

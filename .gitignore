@@ -18,3 +18,6 @@ art-src/
 *.log
 .vscode/
 .idea/
+
+# 로컬 미디어 모델·가상환경 (수 GB, 받아서 쓰는 것)
+media/

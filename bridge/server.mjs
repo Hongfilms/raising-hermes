@@ -26,6 +26,7 @@ import { chatter, greet, worldState } from './world.mjs'
 import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview, wishAction } from './diary.mjs'
 import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRouting } from './chatroute.mjs'
 import { decideProposal, markProposalDone, proposalList, refreshProposals } from './proposals.mjs'
+import { draw, grantKey, mediaGuide, mediaStatus, revokeKey, speak, useKey } from './media.mjs'
 import { addToBasket, hangOnWall, lineToQuest, placeItem, removeFromBasket, removeItem, studioInfo, unhang } from './studio.mjs'
 import { AUTO_MIN_STAMINA, addDuty, courierInfo, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
@@ -134,6 +135,8 @@ function send(res, code, data) {
 
 function allowed(req) {
   const host = req.headers.host ?? ''
+  // 격리된 주민(도커 컨테이너)은 미디어 창구만 부를 수 있다 — 열쇠가 있어야 하고, 결과는 그 작업 폴더에만 쓴다
+  if (/^host\.docker\.internal(:\d+)?$/.test(host)) return /^\/api\/media\/(speak|draw)$/.test(String(req.url ?? '').split('?')[0])
   if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return false
   const origin = req.headers.origin
   return !origin || ALLOWED_ORIGINS.has(origin)
@@ -292,11 +295,15 @@ async function runLesson(job) {
     }
     const cacheImages = join(profileDir(profile), 'cache', 'images')
     const imagesBefore = new Set(existsSync(cacheImages) ? readdirSync(cacheImages) : [])
-    const res = await oneshot(profile, isExam
+    // 맡긴 일·그림 수업에는 이 컴퓨터의 무료 그림·목소리 창구를 빌려 준다 (시험은 실력을 재는 거라 빼 둔다)
+    const mediaKey = !isExam && (isWork || lesson.domain === 'art') ? (mkdirSync(cwd, { recursive: true }), grantKey(cwd, { ttlMs: 25 * 60_000, uses: 24 })) : null
+    const media = mediaKey ? mediaGuide(mediaKey, toolCwd) : ''
+    const res = await oneshot(profile, (isExam
         ? examPrompt(lesson, toolCwd, { imageEnabled })
         : isWork
         ? workPrompt(lesson, goal, toolCwd, { imageEnabled, hasReference: !!lesson.reference, guardianTitle: residentInfo(profile).meta.guardianTitle })
-        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled }), { cwd, toolCwd, toolsets, reasoning, model: job.settings.model, timeoutMs: 20 * 60_000 })
+        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled })) + media, { cwd, toolCwd, toolsets, reasoning, model: job.settings.model, timeoutMs: 20 * 60_000 })
+    if (mediaKey) revokeKey(mediaKey)
     // 그림 도구가 캐시에 저장한 그림을 수업 폴더 images/ 로 가져온다 (에이전트가 복사를 못 했어도 결과물로 보이게)
     if (imageEnabled && existsSync(cacheImages)) {
       const fresh = readdirSync(cacheImages).filter((f) => !imagesBefore.has(f) && IMAGE_EXT.has(extname(f).toLowerCase()))
@@ -779,6 +786,32 @@ const routes = {
       throw new HttpError(500, `받는곳을 살펴보지 못했어요: ${error.message}`)
     })
     return courierInfo()
+  },
+
+  /** 🎨🔊 로컬 미디어 — 이 컴퓨터의 그림·목소리 모델 (사용 한도를 쓰지 않는다) */
+  'GET /api/media': async () => mediaStatus(),
+
+  /** 주민(격리된 컨테이너)이 열쇠로 부르는 창구 — 결과는 그 작업 폴더에만 쓴다 */
+  'POST /api/media/speak': async ({ body }) => {
+    let key
+    try {
+      key = useKey(body.key)
+      const r = await speak({ text: body.text, voice: body.voice, dir: key.dir, name: String(body.name ?? 'voice.wav'), speed: body.speed, lang: body.lang })
+      return { ok: true, file: basename(r.file), seconds: r.seconds, took: r.took, voice: r.voice }
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  'POST /api/media/draw': async ({ body }) => {
+    let key
+    try {
+      key = useKey(body.key)
+      const r = await draw({ prompt: body.prompt, dir: key.dir, name: String(body.name ?? 'image.png'), steps: body.steps, size: body.size, seed: body.seed })
+      return { ok: true, file: basename(r.file), took: r.took, seed: r.seed }
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
   },
 
   /** 🏭 공방 — 작업대를 놓는 순서가 곧 작업 순서 (꾸미기는 공짜, 돌릴 때만 한도를 쓴다) */
