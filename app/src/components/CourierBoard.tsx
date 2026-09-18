@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { GameState } from '../game/types'
-import { bridge, type CourierInfo, type CourierRequest } from '../agent/bridge'
+import { bridge, type CourierInfo, type CourierRequest, type ProposalList } from '../agent/bridge'
 import { DOMAIN_ICON, DOMAIN_LABEL } from '../game/growth'
 import { Modal } from './ui'
 
@@ -20,6 +20,7 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
   const [note, setNote] = useState('')
   const [drop, setDrop] = useState('')
   const [duty, setDuty] = useState({ task: '', everyDays: 1 as 1 | 7, hour: 9 })
+  const [asks, setAsks] = useState<ProposalList>()
 
   const load = useCallback(async () => {
     try {
@@ -35,6 +36,10 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
       .village()
       .then((v) => setResidents(v.residents.map((r) => ({ profile: r.profile, name: r.meta?.name ?? r.profile }))))
       .catch(() => setResidents([]))
+  }, [])
+
+  useEffect(() => {
+    bridge.proposals().then(setAsks).catch(() => setAsks(undefined))
   }, [])
 
   useEffect(() => {
@@ -84,6 +89,21 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
       })
     })
 
+  const decideAsk = (id: string, action: 'approve' | 'decline') =>
+    void guard(id, async () => {
+      const r = await bridge.decideProposal(id, action)
+      setAsks(r)
+      setData(await bridge.courier())
+      setNote(r.started ? (r.started.skillName ? `🎓 ${r.started.skillName}을(를) 배웠어요.` : `시작했어요${r.started.title ? `: ${r.started.title}` : ''}.`) : '')
+    })
+
+  const lookForAsks = () =>
+    void guard('asks', async () => {
+      setNote('주민들에게 하고 싶은 일이 있는지 물어보는 중…')
+      setAsks(await bridge.refreshProposals())
+      setNote('')
+    })
+
   const addDuty = () =>
     void guard('duty', async () => {
       setNote('정기 업무를 정리하는 중…')
@@ -131,6 +151,42 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
         <p className="empty">전령을 부르는 중…</p>
       ) : (
         <>
+          <section className="book-section">
+            <h3>🙋 주민이 먼저 하고 싶어 하는 일 ({asks?.count ?? 0})</h3>
+            <p className="hint">
+              주민이 진짜 상태를 보고(아직 안 본 시험, 제일 약한 분야, 친구가 가진 스킬, 받는곳에서 기다리는 일) 먼저 물어봐요. 시작은 {game.guardianTitle}이(가) 승인할 때만
+              해요.
+            </p>
+            {asks?.pending.length ? (
+              <ul className="review-list">
+                {asks.pending.map((a) => (
+                  <li key={a.id}>
+                    <small className="review-kind">
+                      {a.kind === 'exam' ? '📊 실력 시험' : a.kind === 'learning' ? '🔁 스스로 연습' : a.kind === 'share' ? '🎓 친구에게 배우기' : '🕊️ 기다리는 일'} · {a.name} ·{' '}
+                      {a.why}
+                    </small>
+                    <p>“{a.text}”</p>
+                    <div className="review-actions">
+                      <button className="btn small" disabled={!!busy || running} onClick={() => decideAsk(a.id, 'approve')} title={running ? '다른 일이 진행 중이에요' : ''}>
+                        ✅ 그렇게 해
+                      </button>
+                      <button className="btn small ghost" disabled={!!busy} onClick={() => decideAsk(a.id, 'decline')}>
+                        나중에
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="empty">
+                지금은 부탁할 게 없대요.{' '}
+                <button className="btn small ghost" disabled={!!busy} onClick={lookForAsks}>
+                  {busy === 'asks' ? '물어보는 중…' : '🙋 물어보기'}
+                </button>
+              </p>
+            )}
+          </section>
+
           <section className="book-section work-form">
             <h3>✍️ 바로 던지기</h3>
             <p className="hint">폴더까지 갈 것도 없이 여기에 적어도 돼요. 폰에서도 똑같이 쓸 수 있어요.</p>

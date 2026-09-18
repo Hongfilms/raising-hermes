@@ -25,6 +25,7 @@ import { brainStatus, saveBrainSettings } from './localbrain.mjs'
 import { chatter, greet, worldState } from './world.mjs'
 import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview, wishAction } from './diary.mjs'
 import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRouting } from './chatroute.mjs'
+import { decideProposal, markProposalDone, proposalList, refreshProposals } from './proposals.mjs'
 import { AUTO_MIN_STAMINA, addDuty, courierInfo, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
@@ -538,6 +539,7 @@ setInterval(() => {
  * "알아서 하기"를 켠 경우에만, 체력이 넉넉하고 다른 일이 없을 때 스스로 시작한다.
  */
 let courierBusy = false
+let lastProposalCheck = 0
 setInterval(async () => {
   if (courierBusy) return
   courierBusy = true
@@ -566,6 +568,13 @@ setInterval(async () => {
       markRunning(taken.req.id, started.jobId)
       addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 정기 업무 "${taken.lesson.title}"을(를) 시작했어요.` }])
       return
+    }
+
+    // 🙋 주민이 먼저 제안할 거리가 생겼는지 (30분에 한 번, 규칙 + 로컬 두뇌라 토큰 0)
+    if (Date.now() - lastProposalCheck > 30 * 60_000) {
+      lastProposalCheck = Date.now()
+      const { added } = await refreshProposals().catch(() => ({ added: [] }))
+      for (const p of added) addNews([{ icon: '🙋', profile: p.profile, text: `${josa(p.name, '이', '가')} 보호자에게 뭔가 하고 싶다고 해요.` }])
     }
 
     if (!settings.autoRun) return
@@ -763,6 +772,59 @@ const routes = {
       throw new HttpError(500, `받는곳을 살펴보지 못했어요: ${error.message}`)
     })
     return courierInfo()
+  },
+
+  /** 🙋 주민이 먼저 제안한 일 — 무엇을 제안할지는 진짜 상태가 정하고, 실행은 보호자 승인으로만 */
+  'GET /api/proposals': async () => proposalList(),
+
+  'POST /api/proposals/refresh': async () => {
+    await refreshProposals().catch(() => null)
+    return proposalList()
+  },
+
+  'POST /api/proposals/decide': async ({ body }) => {
+    let p
+    try {
+      p = decideProposal(String(body.id ?? ''), String(body.action ?? ''))
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+    if (p.status !== 'approved') return { ...proposalList(), started: null }
+    try {
+      if (p.kind === 'exam') {
+        const lesson = examLesson(p.domain, null)
+        if (!lesson) throw new HttpError(400, '알 수 없는 시험 분야예요')
+        const started = startJob({ id: randomUUID(), type: 'lesson', profile: p.profile, lesson, goal: null, previousLessons: [], status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
+        addNews([{ icon: '🙋', profile: p.profile, text: `${josa(residentName(p.profile), '이', '가')} 스스로 청해서 ${lesson.title}을(를) 시작했어요.` }])
+        return { ...proposalList(), started: { kind: 'exam', jobId: started.jobId, title: lesson.title } }
+      }
+      if (p.kind === 'learning') {
+        const started = await startLearning(p.profile, p.domain)
+        if (started.skipped) throw new HttpError(409, started.skipped)
+        addNews([{ icon: '🙋', profile: p.profile, text: `${josa(residentName(p.profile), '이', '가')} 스스로 청해서 연습을 시작했어요.` }])
+        return { ...proposalList(), started: { kind: 'learning', jobId: started.jobId } }
+      }
+      if (p.kind === 'share') {
+        const r = await shareSkill(p.from, p.cycleId, p.profile)
+        markProposalDone(p.id, `${r.skillName}을(를) 배웠어요`)
+        addNews([{ icon: '🎓', profile: p.profile, text: `${josa(residentName(p.profile), '이', '가')} ${residentName(p.from)}에게 ${r.skillName}을(를) 배웠어요.` }])
+        return { ...proposalList(), started: { kind: 'share', skillName: r.skillName } }
+      }
+      if (p.kind === 'courier') {
+        const taken = takeRequest(p.requestId)
+        const started = startJob(
+          { id: randomUUID(), type: 'lesson', profile: taken.profile, lesson: taken.lesson, courierId: taken.req.id, status: 'running', phase: '준비 중', startedAt: Date.now() },
+          runLesson,
+        )
+        markRunning(taken.req.id, started.jobId)
+        addNews([{ icon: '🙋', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 먼저 나서서 "${taken.lesson.title}"을(를) 맡았어요.` }])
+        return { ...proposalList(), started: { kind: 'courier', jobId: started.jobId, title: taken.lesson.title } }
+      }
+      throw new HttpError(400, '알 수 없는 제안이에요')
+    } catch (error) {
+      if (error instanceof HttpError) throw error
+      throw new HttpError(400, error.message)
+    }
   },
 
   /** 폴더를 거치지 않고 화면·폰에서 바로 던지기 */

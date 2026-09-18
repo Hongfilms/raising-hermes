@@ -294,6 +294,30 @@ export interface DiaryInfo {
   pending: number
 }
 
+/** 🙋 주민이 먼저 제안한 일 */
+export interface Proposal {
+  id: string
+  at: number
+  profile: string
+  name: string
+  kind: 'exam' | 'learning' | 'share' | 'courier'
+  domain?: Domain
+  from?: string
+  skillName?: string
+  requestId?: string
+  title?: string
+  why: string
+  text: string
+  source: 'local' | 'template'
+  status: 'pending' | 'approved' | 'declined'
+  note?: string
+}
+export interface ProposalList {
+  pending: Proposal[]
+  recent: Proposal[]
+  count: number
+}
+
 /** 🕊️ 전령 — 받는곳에 떨어뜨린 일을 주민이 맡아 결과함으로 배달한다 */
 export interface CourierRequest {
   id: string
@@ -385,6 +409,10 @@ export const bridge = {
     }),
   courier: () => call<CourierInfo>('courier'),
   courierScan: () => call<CourierInfo>('courier/scan', { body: {} }),
+  proposals: () => call<ProposalList>('proposals'),
+  refreshProposals: () => call<ProposalList>('proposals/refresh', { body: {} }),
+  decideProposal: (id: string, action: 'approve' | 'decline') =>
+    call<ProposalList & { started: { kind: string; jobId?: string; title?: string; skillName?: string } | null }>('proposals/decide', { body: { id, action } }),
   courierDrop: (text: string) => call<CourierInfo>('courier/drop', { body: { text, from: window.location.port === '8788' ? 'phone' : 'screen' } }),
   courierApprove: (id: string, profile?: string) => call<CourierInfo & { jobId: string }>('courier/approve', { body: { id, profile } }),
   courierDecline: (id: string) => call<CourierInfo>('courier/decline', { body: { id } }),
