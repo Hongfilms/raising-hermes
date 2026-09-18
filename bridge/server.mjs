@@ -27,6 +27,7 @@ import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview
 import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRouting } from './chatroute.mjs'
 import { decideProposal, markProposalDone, proposalList, refreshProposals } from './proposals.mjs'
 import { draw, grantKey, mediaGuide, mediaStatus, render, revokeKey, speak, useKey } from './media.mjs'
+import { hobbyBusy, hobbyFile, hobbySettings, hobbyWorks, makeHobby, nextHobbyist, saveHobbySettings } from './hobby.mjs'
 import { addToBasket, hangOnWall, lineToQuest, placeItem, removeFromBasket, removeItem, studioInfo, unhang } from './studio.mjs'
 import { AUTO_MIN_STAMINA, addDuty, courierInfo, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
@@ -548,6 +549,14 @@ setInterval(() => {
   void villageTick('scheduled', hm).catch((error) => addNews([{ icon: '⚠️', text: `마을 시간 오류: ${error?.message ?? error}` }]))
 }, 20_000)
 
+/** 🌱 취미 창작 — 10분마다 오늘 차례인지 본다 (로컬이라 한도는 0, 진짜 일이 돌아가는 중이면 비켜 준다) */
+setInterval(() => {
+  if (hobbyBusy() || runningJob()) return
+  const profile = nextHobbyist()
+  if (!profile) return
+  void makeHobby(profile).catch((error) => console.error('취미 창작 실패:', error?.message ?? error))
+}, 10 * 60_000)
+
 /**
  * 🕊️ 전령 — 받는곳 폴더를 1분마다 살펴본다 (파일 읽기 + 로컬 두뇌라 한도를 쓰지 않는다).
  * "알아서 하기"를 켠 경우에만, 체력이 넉넉하고 다른 일이 없을 때 스스로 시작한다.
@@ -822,6 +831,40 @@ const routes = {
     } catch (error) {
       throw new HttpError(400, error.message)
     }
+  },
+
+  /** 🌱 취미 창작 — 주민이 매일 스스로 만드는 작은 작품 (로컬 두뇌·그림·목소리·영상, 한도 0) */
+  'GET /api/hobby': async () => ({
+    settings: hobbySettings(),
+    busy: hobbyBusy(),
+    media: mediaStatus(),
+    works: residentProfiles()
+      .flatMap((p) => hobbyWorks(p, 12))
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 30),
+  }),
+
+  'POST /api/hobby/settings': async ({ body }) => ({ settings: saveHobbySettings(body) }),
+
+  /** 지금 하나 만들어 보기 — 몇 분 걸려서 바로 돌려주고 뒤에서 만든다 */
+  'POST /api/hobby/run': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    if (hobbyBusy()) throw new HttpError(409, '다른 취미 작품을 만드는 중이에요')
+    void makeHobby(profile, { format: body.format }).catch((error) => addNews([{ icon: '🌱', profile, text: `${josa(residentName(profile), '이', '가')} 취미 작품을 끝내지 못했어요: ${error.message}` }]))
+    return { started: true }
+  },
+
+  'GET /api/hobby/file': async ({ url }) => {
+    const profile = residentFrom(url)
+    let full
+    try {
+      full = hobbyFile(profile, String(url.searchParams.get('folder') ?? ''), String(url.searchParams.get('name') ?? ''))
+    } catch (error) {
+      throw new HttpError(404, error.message)
+    }
+    const type = { '.png': 'image/png', '.jpg': 'image/jpeg', '.wav': 'audio/wav', '.mp4': 'video/mp4' }[extname(full).toLowerCase()]
+    if (!type) throw new HttpError(400, '열 수 없는 파일이에요')
+    return { __raw: { type, buffer: readFileSync(full) } }
   },
 
   /** 🏭 공방 — 작업대를 놓는 순서가 곧 작업 순서 (꾸미기는 공짜, 돌릴 때만 한도를 쓴다) */

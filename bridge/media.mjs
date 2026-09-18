@@ -104,6 +104,16 @@ export async function draw({ prompt, dir, name = 'image.png', steps = 9, size = 
   return { file: out, took: r.took, seed: r.seed }
 }
 
+/** 시화 카드 — 그림 위에 제목과 시(글)를 얹는다 */
+export async function card({ image, title, text, signature, dir, name = 'card.png' }) {
+  const out = safeOut(dir, name)
+  const src = safeOut(dir, image)
+  if (!existsSync(src)) throw new Error('카드에 쓸 그림이 없어요')
+  const r = await runPython('card.py', { image: src, title: clean(title, 40), text: clean(text, 600), signature: clean(signature, 30), out }, { timeoutMs: 60_000 })
+  if (!r.ok) throw new Error(`카드를 만들지 못했어요: ${r.error}`)
+  return { file: out }
+}
+
 /** 장면(그림 + 목소리 + 자막)을 이어 붙여 mp4 한 편 — 이 맥의 ffmpeg로 (컨테이너에는 ffmpeg가 없다) */
 export async function render({ scenes, dir, name = 'video.mp4' }) {
   const list = (Array.isArray(scenes) ? scenes : []).slice(0, 20).map((s) => ({

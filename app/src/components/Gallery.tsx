@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, galleryImageUrl, type GalleryItem } from '../agent/bridge'
+import { HobbyShelf } from './HobbyShelf'
 import { Modal } from './ui'
 
 const when = (ms: number) => new Date(ms).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -9,7 +10,7 @@ const when = (ms: number) => new Date(ms).toLocaleString('ko-KR', { month: 'long
 export function Gallery({ game, onClose }: { game: GameState; onClose: () => void }) {
   const profile = game.profile
   const [items, setItems] = useState<GalleryItem[]>()
-  const [tab, setTab] = useState<'featured' | 'all'>('all')
+  const [tab, setTab] = useState<'featured' | 'all' | 'hobby'>('all')
   const [open, setOpen] = useState<GalleryItem | null>(null)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -68,8 +69,15 @@ export function Gallery({ game, onClose }: { game: GameState; onClose: () => voi
           <button className={`tab ${tab === 'all' ? 'on' : ''}`} onClick={() => setTab('all')}>
             🖼️ 모든 그림 ({items?.length ?? 0})
           </button>
+          <button className={`tab ${tab === 'hobby' ? 'on' : ''}`} onClick={() => setTab('hobby')}>
+            🌱 취미 작품
+          </button>
         </div>
       </div>
+      {tab === 'hobby' ? (
+        <HobbyShelf profile={profile} name={game.name} />
+      ) : (
+        <>
       <p className="hint">
         수업 결과물이든 💬 대화하기에서 부탁한 그림이든 {game.name}이(가) 그린 그림은 여기에 자동으로 모여요. 마음에 드는 그림을 ⭐ 전시하면 가장 최근 작품이 방 벽에 걸려요.
       </p>
@@ -98,6 +106,9 @@ export function Gallery({ game, onClose }: { game: GameState; onClose: () => voi
             </button>
           ))}
         </div>
+      )}
+
+        </>
       )}
 
       {open && (

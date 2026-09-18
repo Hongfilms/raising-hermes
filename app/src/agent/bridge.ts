@@ -294,6 +294,27 @@ export interface DiaryInfo {
   pending: number
 }
 
+/** 🌱 취미 창작 — 주민이 매일 스스로 만드는 작은 작품 (로컬, 한도 0) */
+export interface HobbyWork {
+  folder: string
+  profile: string
+  name: string
+  title: string
+  format: 'clip' | 'picture' | 'poem'
+  mood: string
+  at: number
+  files: string[]
+  cover: string | null
+  text: string
+  took?: number
+}
+export interface HobbyInfo {
+  settings: { enabled: boolean; hour: number; perDay: number }
+  busy: boolean
+  media: { tts: { ready: boolean }; image: { ready: boolean } }
+  works: HobbyWork[]
+}
+
 /** 🏭 공방 — 작업대 배치가 곧 작업 순서 */
 export interface StudioItem {
   id: string
@@ -466,6 +487,11 @@ export const bridge = {
     }),
   courier: () => call<CourierInfo>('courier'),
   courierScan: () => call<CourierInfo>('courier/scan', { body: {} }),
+  hobby: () => call<HobbyInfo>('hobby'),
+  saveHobby: (settings: Partial<HobbyInfo['settings']>) => call<{ settings: HobbyInfo['settings'] }>('hobby/settings', { body: settings }),
+  runHobby: (profile: string, format?: HobbyWork['format']) => call<{ started: boolean }>('hobby/run', { body: { profile, format } }),
+  hobbyFileUrl: (profile: string, folder: string, name: string) =>
+    `/api/hobby/file?profile=${encodeURIComponent(profile)}&folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`,
   studio: () => call<StudioInfo>('studio'),
   studioPlace: (body: { id?: string; type?: string; x?: number; y?: number; profile?: string | null }) => call<StudioInfo>('studio/place', { body }),
   studioRemove: (id: string) => call<StudioInfo>('studio/remove', { body: { id } }),
