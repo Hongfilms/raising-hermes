@@ -591,3 +591,8 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .via-note { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: -0.2rem 0 0.2rem 0.3rem; font-size: 0.78rem; color: var(--ink-soft); }
 .via-toggle { display: flex; gap: 0.35rem; align-items: center; font-size: 0.82rem; color: var(--ink-soft); cursor: pointer; }
 .via-toggle input { cursor: pointer; }
+
+/* ── 🕊️ 전령 ── */
+.courier-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: 0.4rem; }
+.courier-pick { width: auto; min-width: 9rem; padding: 0.3rem 0.5rem; font-size: 0.85rem; }
+.review-list code { word-break: break-all; }

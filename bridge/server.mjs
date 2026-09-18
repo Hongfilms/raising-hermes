@@ -25,6 +25,7 @@ import { brainStatus, saveBrainSettings } from './localbrain.mjs'
 import { chatter, greet, worldState } from './world.mjs'
 import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview, wishAction } from './diary.mjs'
 import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRouting } from './chatroute.mjs'
+import { AUTO_MIN_STAMINA, courierInfo, courierSettings, declineRequest, deliver, ensureCourier, markRunning, scanInbox, takeRequest, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
@@ -357,6 +358,14 @@ async function runLesson(job) {
     if (job.result && quota) job.result.quota = quota
     spend('lesson', job.result?.usage?.totalTokens, `${residentName(profile)} · ${isExam ? '📊 ' : isWork ? '📮 ' : ''}${lesson.title}`, quota ? { quota } : {})
     persistJob(job)
+    // 🕊️ 전령으로 들어온 일이면 결과함에 배달하고 맥 알림을 띄운다
+    if (job.courierId) {
+      try {
+        deliver(job.courierId, job)
+      } catch (error) {
+        console.error('전령 배달 실패:', error?.message ?? error)
+      }
+    }
   }
 }
 
@@ -524,6 +533,39 @@ setInterval(() => {
   void villageTick('scheduled', hm).catch((error) => addNews([{ icon: '⚠️', text: `마을 시간 오류: ${error?.message ?? error}` }]))
 }, 20_000)
 
+/**
+ * 🕊️ 전령 — 받는곳 폴더를 1분마다 살펴본다 (파일 읽기 + 로컬 두뇌라 한도를 쓰지 않는다).
+ * "알아서 하기"를 켠 경우에만, 체력이 넉넉하고 다른 일이 없을 때 스스로 시작한다.
+ */
+let courierBusy = false
+setInterval(async () => {
+  if (courierBusy) return
+  courierBusy = true
+  try {
+    const { added, settings } = await scanInbox()
+    for (const req of added) {
+      addNews([{ icon: '🕊️', profile: req.profile ?? undefined, text: `전령이 새 일을 가져왔어요: "${req.title}"${req.profileName ? ` → ${req.profileName}` : ''}` }])
+    }
+    if (!settings.autoRun || runningJob()) return
+    const info = courierInfo()
+    const next = info.requests.find((r) => r.status === 'pending' && r.profile)
+    if (!next) return
+    const s = await accountStamina(next.profile, { fresh: false }).catch(() => null)
+    if (s?.available && s.stamina != null && s.stamina < AUTO_MIN_STAMINA) return
+    const taken = takeRequest(next.id)
+    const started = startJob(
+      { id: randomUUID(), type: 'lesson', profile: taken.profile, lesson: taken.lesson, courierId: taken.req.id, status: 'running', phase: '준비 중', startedAt: Date.now() },
+      runLesson,
+    )
+    markRunning(taken.req.id, started.jobId)
+    addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 전령 일 "${taken.lesson.title}"을(를) 알아서 맡았어요.` }])
+  } catch (error) {
+    console.error('전령 살펴보기 실패:', error?.message ?? error)
+  } finally {
+    courierBusy = false
+  }
+}, 60_000)
+
 const routes = {
   'GET /api/status': async () => status(),
 
@@ -685,6 +727,53 @@ const routes = {
   'POST /api/world/brain': async ({ body }) => {
     saveBrainSettings(body)
     return brainStatus()
+  },
+
+  /** 🕊️ 전령 — 받는곳 폴더에 떨어뜨린 일을 가장 잘하는 주민이 맡고, 결과함으로 배달한다 */
+  'GET /api/courier': async () => {
+    await scanInbox().catch(() => null)
+    return courierInfo()
+  },
+
+  'POST /api/courier/scan': async () => {
+    await scanInbox().catch((error) => {
+      throw new HttpError(500, `받는곳을 살펴보지 못했어요: ${error.message}`)
+    })
+    return courierInfo()
+  },
+
+  'POST /api/courier/approve': async ({ body }) => {
+    let taken
+    try {
+      taken = takeRequest(String(body.id ?? ''), { profile: body.profile && isResident(body.profile) ? String(body.profile) : undefined })
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+    const started = startJob(
+      { id: randomUUID(), type: 'lesson', profile: taken.profile, lesson: taken.lesson, courierId: taken.req.id, status: 'running', phase: '준비 중', startedAt: Date.now() },
+      runLesson,
+    )
+    markRunning(taken.req.id, started.jobId)
+    addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 전령으로 온 일 "${taken.lesson.title}"을(를) 맡았어요.` }])
+    return { ...started, ...courierInfo() }
+  },
+
+  'POST /api/courier/decline': async ({ body }) => {
+    try {
+      return declineRequest(String(body.id ?? ''))
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  'POST /api/courier/settings': async ({ body }) => {
+    courierSettings(body)
+    return courierInfo()
+  },
+
+  'POST /api/courier/reveal': async ({ body }) => {
+    ensureCourier()
+    return reveal(body?.which === 'outbox' ? OUTBOX_DIR : INBOX_DIR)
   },
 
   /** 💬 대화 라우팅 — 가벼운 수다를 이 컴퓨터의 두뇌가 받을지 */

@@ -294,6 +294,36 @@ export interface DiaryInfo {
   pending: number
 }
 
+/** 🕊️ 전령 — 받는곳에 떨어뜨린 일을 주민이 맡아 결과함으로 배달한다 */
+export interface CourierRequest {
+  id: string
+  at: number
+  file: string
+  size: number
+  domain: Domain
+  title: string
+  task: string
+  source: 'rule' | 'local'
+  profile: string | null
+  profileName: string | null
+  why: string
+  status: 'pending' | 'running' | 'done' | 'failed' | 'declined'
+  jobId?: string
+  startedAt?: number
+  finishedAt?: number
+  folder?: string
+  files?: string[]
+  reason?: string | null
+}
+export interface CourierInfo {
+  inbox: string
+  outbox: string
+  settings: { autoRun: boolean }
+  autoMinStamina: number
+  requests: CourierRequest[]
+  pending: number
+}
+
 /** 💬 대화 라우팅 — 가벼운 수다는 이 컴퓨터의 두뇌가 받는다 */
 export interface ChatRouting {
   enabled: boolean
@@ -337,6 +367,12 @@ export const bridge = {
     call<{ text: string; images?: string[]; via?: 'local' | 'hermes'; why?: string }>('chat', {
       body: { profile, message, history: options?.history, via: options?.via },
     }),
+  courier: () => call<CourierInfo>('courier'),
+  courierScan: () => call<CourierInfo>('courier/scan', { body: {} }),
+  courierApprove: (id: string, profile?: string) => call<CourierInfo & { jobId: string }>('courier/approve', { body: { id, profile } }),
+  courierDecline: (id: string) => call<CourierInfo>('courier/decline', { body: { id } }),
+  courierSettings: (autoRun: boolean) => call<CourierInfo>('courier/settings', { body: { autoRun } }),
+  courierReveal: (which: 'inbox' | 'outbox') => call<{ ok: boolean }>('courier/reveal', { body: { which } }),
   chatRouting: () => call<ChatRouting>('chat/routing'),
   saveChatRouting: (enabled: boolean) => call<ChatRouting>('chat/routing', { body: { enabled } }),
   butler: (messages: ChatMessage[], guardianTitle: string, agentName: string) =>
