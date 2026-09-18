@@ -24,6 +24,7 @@ import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
 import { brainStatus, saveBrainSettings } from './localbrain.mjs'
 import { chatter, greet, worldState } from './world.mjs'
 import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview, wishAction } from './diary.mjs'
+import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRouting } from './chatroute.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
@@ -577,19 +578,34 @@ const routes = {
   'POST /api/chat': async ({ url, body }) => {
     const profile = residentFrom(url, body)
     if (!body.message?.trim()) throw new HttpError(400, '메시지가 비어 있어요')
+
+    // 💬 가벼운 수다는 이 컴퓨터의 두뇌가 답한다 (한도 0). 도구가 필요한 말과 "진짜로 물어보기"는 그대로 Hermes로.
+    if (routingSettings().enabled && body.via !== 'hermes') {
+      const route = classify(body.message)
+      if (route.where === 'local') {
+        const text = await localReply(profile, body.message, Array.isArray(body.history) ? body.history : []).catch(() => null)
+        if (text) {
+          pushLocal(profile, body.message, text)
+          return { text, images: [], via: 'local', why: route.why, usage: { total_tokens: 0 } }
+        }
+      }
+    }
+
     const sessionFile = join(profileDir(profile), 'workspace', CHAT_SESSION_FILE)
     const resume = readText(sessionFile).trim() || undefined
     const imagesBefore = new Set(galleryItems(profile).map((i) => i.id))
     // 대화는 가벼운 도구만 켠다 (도구 설명서가 매 호출 비용의 대부분) — 파일을 만드는 큰 일은 📮 일 맡기기로
     const toolsets = [...CHAT_TOOLSETS, ...(residentInfo(profile).imageEnabled ? ['image_gen'] : [])]
-    let res = await oneshot(profile, body.message, { resume, toolsets, timeoutMs: 300_000 })
-    if (res.failed && resume) res = await oneshot(profile, body.message, { toolsets, timeoutMs: 300_000 }) // 세션이 사라졌으면 새로 시작
+    // 그사이 로컬 두뇌가 대신 답한 가벼운 대화가 있으면 한 번만 앞에 붙여 흐름을 잇는다
+    const message = `${flushPrefix(profile)}${body.message}`
+    let res = await oneshot(profile, message, { resume, toolsets, timeoutMs: 300_000 })
+    if (res.failed && resume) res = await oneshot(profile, message, { toolsets, timeoutMs: 300_000 }) // 세션이 사라졌으면 새로 시작
     spend('chat', res.usage?.total_tokens, residentName(profile))
     if (res.failed) throw new HttpError(502, friendlyError(res))
     if (res.usage?.session_id) writeFileSync(sessionFile, res.usage.session_id)
     // 대화 중에 그린 그림은 답과 함께 돌려준다 (작품실에도 자동으로 모인다)
     const images = galleryItems(profile).filter((i) => !imagesBefore.has(i.id)).map((i) => i.id).slice(0, 6)
-    return { text: res.text, images, usage: summarizeUsage(res.usage) }
+    return { text: res.text, images, via: 'hermes', usage: summarizeUsage(res.usage) }
   },
 
   'POST /api/butler': async ({ body }) => {
@@ -670,6 +686,10 @@ const routes = {
     saveBrainSettings(body)
     return brainStatus()
   },
+
+  /** 💬 대화 라우팅 — 가벼운 수다를 이 컴퓨터의 두뇌가 받을지 */
+  'GET /api/chat/routing': async () => ({ ...routingSettings(), brain: await brainStatus() }),
+  'POST /api/chat/routing': async ({ body }) => ({ ...saveRouting(body), brain: await brainStatus() }),
 
   /** 📔 하루 정리: 아침 계획·밤 성찰(로컬, 토큰 0) → 기억 후보 → 보호자 승인 → 진짜 기억 */
   'GET /api/diary': async ({ url }) => diaryInfo(residentFrom(url)),

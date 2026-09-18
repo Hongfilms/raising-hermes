@@ -586,3 +586,8 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
   .furniture { font-size: 2rem !important; }
   .room-hero svg, .room-hero img { width: 130px; height: auto; }
 }
+
+/* ── 💬 대화 라우팅 (이 컴퓨터 두뇌 / 진짜 에이전트) ── */
+.via-note { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin: -0.2rem 0 0.2rem 0.3rem; font-size: 0.78rem; color: var(--ink-soft); }
+.via-toggle { display: flex; gap: 0.35rem; align-items: center; font-size: 0.82rem; color: var(--ink-soft); cursor: pointer; }
+.via-toggle input { cursor: pointer; }

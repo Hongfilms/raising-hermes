@@ -294,6 +294,12 @@ export interface DiaryInfo {
   pending: number
 }
 
+/** 💬 대화 라우팅 — 가벼운 수다는 이 컴퓨터의 두뇌가 받는다 */
+export interface ChatRouting {
+  enabled: boolean
+  brain: BrainStatus
+}
+
 export interface HermesStatus {
   installed: boolean
   version?: string
@@ -327,7 +333,12 @@ export const bridge = {
   status: () => call<HermesStatus>('status'),
   setup: () => call<{ log: string[]; status: HermesStatus }>('setup', { method: 'POST', body: {} }),
   growth: (profile: string) => call<Snapshot>(`growth?${q(profile)}`),
-  chat: (profile: string, message: string) => call<{ text: string; images?: string[] }>('chat', { body: { profile, message } }),
+  chat: (profile: string, message: string, options?: { history?: { role: string; content: string }[]; via?: 'hermes' }) =>
+    call<{ text: string; images?: string[]; via?: 'local' | 'hermes'; why?: string }>('chat', {
+      body: { profile, message, history: options?.history, via: options?.via },
+    }),
+  chatRouting: () => call<ChatRouting>('chat/routing'),
+  saveChatRouting: (enabled: boolean) => call<ChatRouting>('chat/routing', { body: { enabled } }),
   butler: (messages: ChatMessage[], guardianTitle: string, agentName: string) =>
     call<{ text: string }>('butler', { body: { messages, guardianTitle, agentName } }),
   curriculum: (messages: ChatMessage[], guardianTitle: string, agentName: string, existing: Lesson[] = [], count = 6) =>

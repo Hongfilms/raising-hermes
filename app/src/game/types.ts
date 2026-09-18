@@ -23,6 +23,8 @@ export interface ChatMessage {
   content: string
   /** 이 답을 하며 그린 그림 (작품실 id) */
   images?: string[]
+  /** 누가 답했는지 — local = 이 컴퓨터의 두뇌(한도 0), hermes = 진짜 에이전트 */
+  via?: 'local' | 'hermes'
 }
 
 // ── 브릿지가 주는 실제 에이전트 상태 ──
