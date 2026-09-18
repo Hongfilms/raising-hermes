@@ -308,6 +308,8 @@ export interface CourierRequest {
   profileName: string | null
   why: string
   status: 'pending' | 'running' | 'done' | 'failed' | 'declined'
+  /** 어디서 들어왔는지 (폴더에 떨어뜨린 것이면 없음) */
+  from?: string
   jobId?: string
   startedAt?: number
   finishedAt?: number
@@ -315,9 +317,23 @@ export interface CourierRequest {
   files?: string[]
   reason?: string | null
 }
+export interface CourierDuty {
+  id: string
+  createdAt: number
+  task: string
+  title: string
+  domain: Domain
+  everyDays: 1 | 7
+  hour: number
+  profile: string | null
+  profileName: string | null
+  enabled: boolean
+  lastRunAt: number | null
+}
 export interface CourierInfo {
   inbox: string
   outbox: string
+  duties: CourierDuty[]
   settings: { autoRun: boolean }
   autoMinStamina: number
   requests: CourierRequest[]
@@ -369,9 +385,12 @@ export const bridge = {
     }),
   courier: () => call<CourierInfo>('courier'),
   courierScan: () => call<CourierInfo>('courier/scan', { body: {} }),
+  courierDrop: (text: string) => call<CourierInfo>('courier/drop', { body: { text, from: window.location.port === '8788' ? 'phone' : 'screen' } }),
   courierApprove: (id: string, profile?: string) => call<CourierInfo & { jobId: string }>('courier/approve', { body: { id, profile } }),
   courierDecline: (id: string) => call<CourierInfo>('courier/decline', { body: { id } }),
   courierSettings: (autoRun: boolean) => call<CourierInfo>('courier/settings', { body: { autoRun } }),
+  courierAddDuty: (task: string, everyDays: 1 | 7, hour: number) => call<CourierInfo>('courier/duty', { body: { task, everyDays, hour } }),
+  courierDuty: (id: string, change: { enabled?: boolean; remove?: boolean }) => call<CourierInfo>('courier/duty', { body: { id, ...change } }),
   courierReveal: (which: 'inbox' | 'outbox') => call<{ ok: boolean }>('courier/reveal', { body: { which } }),
   chatRouting: () => call<ChatRouting>('chat/routing'),
   saveChatRouting: (enabled: boolean) => call<ChatRouting>('chat/routing', { body: { enabled } }),

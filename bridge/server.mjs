@@ -25,7 +25,7 @@ import { brainStatus, saveBrainSettings } from './localbrain.mjs'
 import { chatter, greet, worldState } from './world.mjs'
 import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview, wishAction } from './diary.mjs'
 import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRouting } from './chatroute.mjs'
-import { AUTO_MIN_STAMINA, courierInfo, courierSettings, declineRequest, deliver, ensureCourier, markRunning, scanInbox, takeRequest, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
+import { AUTO_MIN_STAMINA, addDuty, courierInfo, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
@@ -546,12 +546,35 @@ setInterval(async () => {
     for (const req of added) {
       addNews([{ icon: '🕊️', profile: req.profile ?? undefined, text: `전령이 새 일을 가져왔어요: "${req.title}"${req.profileName ? ` → ${req.profileName}` : ''}` }])
     }
-    if (!settings.autoRun || runningJob()) return
+    if (runningJob()) return
+
+    // 정기 업무가 할 때가 됐으면 먼저 (보호자가 직접 정해 둔 일이라 승인 없이 시작한다)
+    const duty = dueDuty()
+    if (duty) {
+      // 승인 없이 한도를 쓰는 길이라, 체력을 "확인했고 넉넉할 때"만 움직인다 (모르면 쉰다)
+      const s = await accountStamina(duty.profile, { fresh: false }).catch(() => null)
+      const known = s?.available && s.stamina != null
+      if (!known || s.stamina < AUTO_MIN_STAMINA) {
+        addNews([{ icon: '🪫', profile: duty.profile, text: known ? `체력이 ${s.stamina}%라 정기 업무 "${duty.title}"은(는) 쉬어 가요.` : `체력을 확인하지 못해 정기 업무 "${duty.title}"은(는) 쉬어 가요.` }])
+        return
+      }
+      const taken = takeDuty(duty.id)
+      const started = startJob(
+        { id: randomUUID(), type: 'lesson', profile: taken.profile, lesson: taken.lesson, courierId: taken.req.id, status: 'running', phase: '준비 중', startedAt: Date.now() },
+        runLesson,
+      )
+      markRunning(taken.req.id, started.jobId)
+      addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 정기 업무 "${taken.lesson.title}"을(를) 시작했어요.` }])
+      return
+    }
+
+    if (!settings.autoRun) return
     const info = courierInfo()
     const next = info.requests.find((r) => r.status === 'pending' && r.profile)
     if (!next) return
+    // 마찬가지로, 체력을 확인하지 못하면 알아서 시작하지 않는다
     const s = await accountStamina(next.profile, { fresh: false }).catch(() => null)
-    if (s?.available && s.stamina != null && s.stamina < AUTO_MIN_STAMINA) return
+    if (!(s?.available && s.stamina != null) || s.stamina < AUTO_MIN_STAMINA) return
     const taken = takeRequest(next.id)
     const started = startJob(
       { id: randomUUID(), type: 'lesson', profile: taken.profile, lesson: taken.lesson, courierId: taken.req.id, status: 'running', phase: '준비 중', startedAt: Date.now() },
@@ -742,6 +765,15 @@ const routes = {
     return courierInfo()
   },
 
+  /** 폴더를 거치지 않고 화면·폰에서 바로 던지기 */
+  'POST /api/courier/drop': async ({ body }) => {
+    try {
+      return await dropNote(String(body.text ?? ''), { from: body.from === 'phone' ? '폰' : '화면' })
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
   'POST /api/courier/approve': async ({ body }) => {
     let taken
     try {
@@ -756,6 +788,21 @@ const routes = {
     markRunning(taken.req.id, started.jobId)
     addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 전령으로 온 일 "${taken.lesson.title}"을(를) 맡았어요.` }])
     return { ...started, ...courierInfo() }
+  },
+
+  /** 정기적으로 맡기는 일 — 정해 둔 시간이 되면 스스로 시작한다 (체력이 넉넉할 때만) */
+  'POST /api/courier/duty': async ({ body }) => {
+    try {
+      if (body.id) return updateDuty(String(body.id), { enabled: body.enabled, remove: body.remove === true })
+      return await addDuty({
+        task: String(body.task ?? ''),
+        everyDays: Number(body.everyDays) === 7 ? 7 : 1,
+        hour: Number(body.hour),
+        profile: body.profile && isResident(body.profile) ? String(body.profile) : undefined,
+      })
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
   },
 
   'POST /api/courier/decline': async ({ body }) => {

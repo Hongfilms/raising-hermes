@@ -26,6 +26,7 @@ const GUIDE = join(INBOX_DIR, '읽어주세요.txt')
 /** "알아서 하기"는 체력이 이만큼 남았을 때만 */
 export const AUTO_MIN_STAMINA = 40
 const MAX_REQUESTS = 60
+const MAX_DUTIES = 10
 const TEXT_TYPES = new Set(['.txt', '.md', '.markdown', '.csv', '.json', '.yaml', '.yml', '.log', '.html', '.py', '.js', '.ts', '.css'])
 
 const GUIDE_TEXT = `🕊️ 전령 — 여기에 일을 떨어뜨려 주세요
@@ -49,17 +50,18 @@ function readState() {
     const s = JSON.parse(readFileSync(STATE_FILE, 'utf8'))
     return {
       requests: Array.isArray(s.requests) ? s.requests : [],
+      duties: Array.isArray(s.duties) ? s.duties : [],
       settings: { autoRun: s.settings?.autoRun === true },
     }
   } catch {
-    return { requests: [], settings: { autoRun: false } }
+    return { requests: [], duties: [], settings: { autoRun: false } }
   }
 }
 
 function writeState(state) {
   ensureCourier()
   const tmp = `${STATE_FILE}.${process.pid}.tmp`
-  writeFileSync(tmp, JSON.stringify({ ...state, requests: state.requests.slice(0, MAX_REQUESTS) }, null, 2))
+  writeFileSync(tmp, JSON.stringify({ ...state, requests: state.requests.slice(0, MAX_REQUESTS), duties: state.duties.slice(0, MAX_DUTIES) }, null, 2))
   renameSync(tmp, STATE_FILE)
 }
 
@@ -190,12 +192,39 @@ export async function scanInbox() {
   return { added, requests: state.requests, settings: state.settings }
 }
 
+/**
+ * 화면(또는 폰)에서 바로 던진 일 — 받는곳에 메모 파일로 남기고 곧바로 정리한다.
+ * 폴더에 떨어뜨린 것과 똑같이 다뤄서, 기록이 한 곳에 모인다.
+ */
+export async function dropNote(text, { from = '화면' } = {}) {
+  const body = clean(text, 1500)
+  if (body.length < 2) throw new Error('무슨 일인지 한 줄이라도 적어 주세요')
+  ensureCourier()
+  const first = body.split(/[.\n]/)[0]
+  const base = safeName(first.length > 24 ? `${first.slice(0, 24)}…` : first) || '메모'
+  let name = `${base}.txt`
+  for (let i = 2; existsSync(join(INBOX_DIR, name)); i += 1) name = `${base}-${i}.txt`
+  writeFileSync(join(INBOX_DIR, name), `${body}\n`)
+  const { added } = await scanInbox()
+  const req = added.find((r) => r.file === name)
+  if (req) {
+    const state = readState()
+    const saved = state.requests.find((r) => r.id === req.id)
+    if (saved) {
+      saved.from = from
+      writeState(state)
+    }
+  }
+  return courierInfo()
+}
+
 export function courierInfo() {
   const state = readState()
   return {
     inbox: INBOX_DIR,
     outbox: OUTBOX_DIR,
     settings: state.settings,
+    duties: state.duties,
     autoMinStamina: AUTO_MIN_STAMINA,
     requests: state.requests.slice(0, 30),
     pending: state.requests.filter((r) => r.status === 'pending').length,
@@ -247,6 +276,102 @@ export function declineRequest(id) {
   req.decidedAt = Date.now()
   writeState(state)
   return courierInfo()
+}
+
+// ── 정기적으로 맡기는 일 (스스로 움직이는 부분) ──
+
+const dayKey = (at) => {
+  const d = new Date(at)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** 보호자가 "매일/매주 이 시간에 이 일을 해 줘"라고 정해 두는 것 */
+export async function addDuty({ task, everyDays, hour, profile }) {
+  const text = clean(task, 600)
+  if (text.length < 2) throw new Error('무슨 일인지 적어 주세요')
+  const state = readState()
+  if (state.duties.length >= MAX_DUTIES) throw new Error(`정기 업무는 ${MAX_DUTIES}개까지만 둘 수 있어요`)
+  const info = await understand(`${text}.txt`, text)
+  const who = profile ? { profile, name: residentName(profile) } : bestResident(info.domain)
+  const duty = {
+    id: `du-${Date.now().toString(36)}`,
+    createdAt: Date.now(),
+    task: text,
+    title: info.title,
+    domain: info.domain,
+    everyDays: everyDays === 7 ? 7 : 1,
+    hour: Math.min(23, Math.max(0, Number(hour) || 9)),
+    profile: who?.profile ?? null,
+    profileName: who?.name ?? null,
+    enabled: true,
+    lastRunAt: null,
+  }
+  state.duties.unshift(duty)
+  writeState(state)
+  return courierInfo()
+}
+
+export function updateDuty(id, { enabled, remove }) {
+  const state = readState()
+  const i = state.duties.findIndex((d) => d.id === id)
+  if (i < 0) throw new Error('그 정기 업무를 찾을 수 없어요')
+  if (remove) state.duties.splice(i, 1)
+  else if (typeof enabled === 'boolean') state.duties[i].enabled = enabled
+  writeState(state)
+  return courierInfo()
+}
+
+/** 지금 할 때가 된 정기 업무 하나 (시간이 지났고, 주기만큼 쉬었으면) */
+export function dueDuty(now = Date.now()) {
+  const hour = new Date(now).getHours()
+  return (
+    readState().duties.find((d) => {
+      if (!d.enabled || !d.profile || hour < d.hour) return false
+      if (!d.lastRunAt) return true
+      return now - d.lastRunAt >= d.everyDays * 86_400_000 - 3_600_000 && dayKey(d.lastRunAt) !== dayKey(now)
+    }) ?? null
+  )
+}
+
+/** 정기 업무를 전령 일로 만든다 (기록이 한곳에 모이게) */
+export function takeDuty(id) {
+  const state = readState()
+  const duty = state.duties.find((d) => d.id === id)
+  if (!duty) throw new Error('그 정기 업무를 찾을 수 없어요')
+  duty.lastRunAt = Date.now()
+  const req = {
+    id: `cr-${Date.now().toString(36)}-duty`,
+    at: Date.now(),
+    file: `(정기 업무) ${duty.title}`,
+    size: 0,
+    body: duty.task,
+    domain: duty.domain,
+    title: duty.title,
+    task: duty.task,
+    source: 'duty',
+    from: duty.everyDays === 7 ? '매주' : '매일',
+    profile: duty.profile,
+    profileName: duty.profileName,
+    why: '보호자가 정기로 맡긴 일이에요',
+    status: 'running',
+    startedAt: Date.now(),
+  }
+  state.requests.unshift(req)
+  writeState(state)
+  return {
+    req,
+    profile: duty.profile,
+    lesson: {
+      id: `work-${req.id}`,
+      title: duty.title,
+      domain: duty.domain,
+      difficulty: 2,
+      task: `${duty.task}\n\n[정기 업무] ${duty.everyDays === 7 ? '매주' : '매일'} ${duty.hour}시에 맡기는 일이에요.`,
+      skillName: `omh-guardian-${duty.domain}`,
+      why: '🕊️ 정기로 맡긴 진짜 일',
+      source: 'work',
+    },
+  }
 }
 
 // ── 결과 배달 ──
