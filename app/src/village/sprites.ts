@@ -41,6 +41,16 @@ export function loadSheet(onReady?: () => void) {
 }
 export const sheetReady = () => ready
 
+/** 다른 화면(공방)에서도 같은 타일을 쓸 수 있게 */
+export function drawFrom(ctx: CanvasRenderingContext2D, which: 'town' | 'chars', index: number, x: number, y: number, size = TILE) {
+  const img = which === 'town' ? sheet : chars
+  const ok = which === 'town' ? ready : charsReady
+  if (!img || !ok) return false
+  ctx.drawImage(img, (index % SHEET_COLS) * 16, Math.floor(index / SHEET_COLS) * 16, 16, 16, x, y, size, size)
+  return true
+}
+export const charTileOf = (look: Look) => look.tile ?? null
+
 /** 타일 한 장 (index = 0~131) */
 function tile(ctx: CanvasRenderingContext2D, index: number, x: number, y: number) {
   if (!sheet) return

@@ -26,6 +26,7 @@ import { chatter, greet, worldState } from './world.mjs'
 import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview, wishAction } from './diary.mjs'
 import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRouting } from './chatroute.mjs'
 import { decideProposal, markProposalDone, proposalList, refreshProposals } from './proposals.mjs'
+import { lineToQuest, placeItem, removeItem, studioInfo } from './studio.mjs'
 import { AUTO_MIN_STAMINA, addDuty, courierInfo, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
@@ -772,6 +773,43 @@ const routes = {
       throw new HttpError(500, `받는곳을 살펴보지 못했어요: ${error.message}`)
     })
     return courierInfo()
+  },
+
+  /** 🏭 공방 — 작업대를 놓는 순서가 곧 작업 순서 (꾸미기는 공짜, 돌릴 때만 한도를 쓴다) */
+  'GET /api/studio': async () => studioInfo(),
+
+  'POST /api/studio/place': async ({ body }) => {
+    try {
+      return placeItem({
+        id: body.id ? String(body.id) : undefined,
+        type: body.type ? String(body.type) : undefined,
+        x: body.x != null ? Number(body.x) : undefined,
+        y: body.y != null ? Number(body.y) : undefined,
+        profile: body.profile === undefined ? undefined : body.profile ? String(body.profile) : null,
+      })
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  'POST /api/studio/remove': async ({ body }) => {
+    try {
+      return removeItem(String(body.id ?? ''))
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  'POST /api/studio/run': async ({ body }) => {
+    let quest
+    try {
+      quest = buildQuest(lineToQuest(body))
+    } catch (error) {
+      throw error instanceof HttpError ? error : new HttpError(400, error.message)
+    }
+    const started = startQuestJob(quest)
+    addNews([{ icon: '🏭', questId: quest.id, text: `공방에서 "${quest.title}" 작업이 시작됐어요 (${quest.steps.length}단계).` }])
+    return { ...started, quest, ...studioInfo() }
   },
 
   /** 🙋 주민이 먼저 제안한 일 — 무엇을 제안할지는 진짜 상태가 정하고, 실행은 보호자 승인으로만 */

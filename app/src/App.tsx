@@ -21,6 +21,7 @@ import { Gallery } from './components/Gallery'
 import { WorkBoard } from './components/WorkBoard'
 import { ReviewInbox } from './components/ReviewInbox'
 import { CourierBoard } from './components/CourierBoard'
+import { Studio } from './village/Studio'
 import { ExamBoard } from './components/ExamBoard'
 import { RemoteSection } from './components/RemoteSection'
 import { StaminaPanel } from './components/StaminaPanel'
@@ -31,7 +32,7 @@ import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -451,6 +452,7 @@ export default function App() {
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('stamina')}>⚡<span>체력·비용</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('review')}>🔍<span>검토함{reviewPending ? ` (${reviewPending})` : ''}</span></button>
             <button className="btn cmd" disabled={!connected} onClick={() => setModal('courier')}>🕊️<span>전령{courierPending ? ` (${courierPending})` : ''}</span></button>
+            <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('studio')}>🏭<span>공방</span></button>
             <button className="btn cmd" onClick={() => setModal('shop')}>🛍️<span>잡화점</span></button>
             <button className="btn cmd" onClick={() => setModal('room')}>🏠<span>방 꾸미기</span></button>
             <button className="btn cmd" onClick={() => setModal('book')}>📖<span>성장 일기</span></button>
@@ -500,6 +502,7 @@ export default function App() {
       )}
       {modal === 'review' && <ReviewInbox game={game} onChanged={setReviewPending} onClose={() => setModal(null)} />}
       {modal === 'courier' && <CourierBoard game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
+      {modal === 'studio' && <Studio game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'learning' && <LearningPanel game={game} onChanged={onLearningChanged} onClose={() => setModal(null)} />}
       {modal === 'stamina' && (
         <StaminaPanel game={game} stamina={stamina} running={!!game.activeJobId} onRefresh={() => void loadStamina(profile, true)} onClose={() => setModal(null)} />

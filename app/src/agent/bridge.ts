@@ -294,6 +294,43 @@ export interface DiaryInfo {
   pending: number
 }
 
+/** 🏭 공방 — 작업대 배치가 곧 작업 순서 */
+export interface StudioItem {
+  id: string
+  type: string
+  x: number
+  y: number
+  profile?: string | null
+}
+export interface StudioCatalogEntry {
+  kind: 'desk' | 'basket' | 'mailbox' | 'shelf' | 'plant' | 'rug'
+  role?: string
+  label: string
+  icon: string
+  about: string
+}
+export interface StudioStep {
+  id: string
+  role: string
+  label: string
+  icon: string
+  domain: Domain
+  domainLabel: string
+  profile: string | null
+  name: string | null
+  score: number | null
+  ready: boolean
+}
+export interface StudioInfo {
+  size: { cols: number; rows: number }
+  catalog: Record<string, StudioCatalogEntry>
+  items: StudioItem[]
+  line: StudioStep[]
+  residents: { profile: string; name: string; loggedIn: boolean; race: string; look: string; hair: string }[]
+  problems: string[]
+  canRun: boolean
+}
+
 /** 🙋 주민이 먼저 제안한 일 */
 export interface Proposal {
   id: string
@@ -409,6 +446,11 @@ export const bridge = {
     }),
   courier: () => call<CourierInfo>('courier'),
   courierScan: () => call<CourierInfo>('courier/scan', { body: {} }),
+  studio: () => call<StudioInfo>('studio'),
+  studioPlace: (body: { id?: string; type?: string; x?: number; y?: number; profile?: string | null }) => call<StudioInfo>('studio/place', { body }),
+  studioRemove: (id: string) => call<StudioInfo>('studio/remove', { body: { id } }),
+  studioRun: (body: { title?: string; request: string; depth?: 'quick' | 'deep' }) =>
+    call<StudioInfo & { jobId: string; quest: { id: string; title: string } }>('studio/run', { body }),
   proposals: () => call<ProposalList>('proposals'),
   refreshProposals: () => call<ProposalList>('proposals/refresh', { body: {} }),
   decideProposal: (id: string, action: 'approve' | 'decline') =>
