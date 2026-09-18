@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { GameState } from '../game/types'
+import type { GameState, QuestJob } from '../game/types'
 import { bridge, type BasketEntry, type StudioInfo, type StudioItem } from '../agent/bridge'
 import { Markdown } from '../components/Markdown'
 import { Modal } from '../components/ui'
@@ -37,6 +37,7 @@ const when = (ms: number) => new Date(ms).toLocaleString('ko-KR', { month: 'nume
 const hash = (x: number, y: number) => (Math.imul(x, 374761393) + Math.imul(y, 668265263)) >>> 0
 
 interface Walker {
+  profile: string
   x: number
   y: number
   tx: number
@@ -58,10 +59,13 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [tiles, setTiles] = useState(sheetReady())
+  const [job, setJob] = useState<QuestJob | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const walkers = useRef(new Map<string, Walker>())
   const dataRef = useRef<StudioInfo | undefined>(undefined)
   dataRef.current = data
+  const jobRef = useRef<QuestJob | null>(null)
+  jobRef.current = job
 
   const load = useCallback(async () => {
     try {
@@ -77,6 +81,38 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
     void load()
     const timer = window.setInterval(() => void load(), 20_000)
     return () => window.clearInterval(timer)
+  }, [load])
+
+  // 지금 돌아가는 공방 작업을 따라간다 (단계마다 책상이 살아난다)
+  useEffect(() => {
+    let alive = true
+    let lastId = ''
+    const tick = async () => {
+      if (!alive) return
+      try {
+        const v = await bridge.village()
+        if (!v.running || v.running.type !== 'quest') {
+          if (jobRef.current?.status === 'running') void load() // 방금 끝났으면 바구니를 새로 읽는다
+          if (alive && !v.running) setJob((j) => (j?.status === 'running' ? { ...j, status: 'done' } : j))
+          return
+        }
+        const j = (await bridge.job(v.running.id)) as unknown as QuestJob
+        if (!alive) return
+        setJob(j)
+        if (j.status !== 'running' && lastId !== j.id) {
+          lastId = j.id
+          void load()
+        }
+      } catch {
+        // 브릿지가 잠깐 안 되면 다음 차례에 다시 본다
+      }
+    }
+    void tick()
+    const timer = window.setInterval(tick, 3000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
   }, [load])
 
   const apply = useCallback((d: StudioInfo) => {
@@ -107,7 +143,7 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
       const look = data.residents.find((r) => r.profile === profile)
       const tile = look ? residentLook(look.race, look.hair, look.look).tile ?? null : null
       const w = walkers.current.get(profile)
-      if (!w) walkers.current.set(profile, { x: doorX, y: doorY, tx: seat.x, ty: seat.y, tile, moving: true, flip: false })
+      if (!w) walkers.current.set(profile, { profile, x: doorX, y: doorY, tx: seat.x, ty: seat.y, tile, moving: true, flip: false })
       else Object.assign(w, { tx: seat.x, ty: seat.y, tile, moving: w.x !== seat.x || w.y !== seat.y })
     }
     for (const id of [...walkers.current.keys()]) if (!seats.has(id)) walkers.current.delete(id)
@@ -183,16 +219,36 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
       }
       ctx.setLineDash([])
 
-      // 물건
+      // 물건 (책상은 지금 돌아가는 단계에 따라 살아난다)
+      const j = jobRef.current
+      const deskStatus = new Map<string, 'waiting' | 'running' | 'done' | 'failed'>()
+      if (j?.steps) desks.forEach((deskItem, i) => deskStatus.set(deskItem.id, j.steps![i]?.status ?? 'waiting'))
       for (const item of d.items) {
         const art = ART[item.type]
         const ox = item.x * CELL
         const oy = item.y * CELL
+        const st = deskStatus.get(item.id)
+        if (st === 'running') {
+          const pulse = 0.35 + 0.25 * Math.sin(now / 250)
+          ctx.fillStyle = `rgba(255,214,102,${pulse.toFixed(2)})`
+          ctx.fillRect(ox - 3, oy - 3, CELL + 6, CELL + 6)
+        }
         ctx.fillStyle = 'rgba(0,0,0,0.25)'
         ctx.fillRect(ox + 5, oy + CELL - 6, CELL - 10, 4)
         if (!art || !drawFrom(ctx, art.sheet, art.tile, ox, oy, CELL)) {
           ctx.fillStyle = '#b98b52'
           ctx.fillRect(ox + 4, oy + 8, CELL - 8, CELL - 14)
+        }
+        // 끝난 단계는 결과물 종이가 책상에 놓인다
+        if (st === 'done') {
+          ctx.fillStyle = '#fdf6e3'
+          ctx.fillRect(ox + 8, oy + 6, 12, 14)
+          ctx.fillStyle = '#9a8c6a'
+          for (let i = 0; i < 3; i++) ctx.fillRect(ox + 10, oy + 9 + i * 4, 8, 1)
+        }
+        if (st === 'failed') {
+          ctx.fillStyle = 'rgba(208,68,92,0.45)'
+          ctx.fillRect(ox - 2, oy - 2, CELL + 4, CELL + 4)
         }
         if (selected?.id === item.id) {
           ctx.strokeStyle = '#ffd166'
@@ -232,7 +288,14 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
             drawFrom(ctx, 'chars', w.tile, ox, oy, CELL)
           }
         }
-        if (running && !w.moving) {
+        const busyNow = jobRef.current?.steps?.some((s) => s.status === 'running' && s.profile === w.profile)
+        if (busyNow && !w.moving) {
+          ctx.fillStyle = 'rgba(255,255,255,0.92)'
+          ctx.fillRect(ox + CELL - 14, oy - 8, 18, 12)
+          ctx.fillStyle = '#3b2d4f'
+          ctx.font = '10px sans-serif'
+          ctx.fillText('✎', ox + CELL - 10, oy + 1)
+        } else if (running && !w.moving) {
           ctx.fillStyle = 'rgba(255,255,255,0.9)'
           ctx.fillRect(ox + CELL - 12, oy - 6, 14, 10)
           ctx.fillStyle = '#3b2d4f'
@@ -325,9 +388,9 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
           <div className="studio-line">
             {data.line.length === 0 && <span className="empty">작업대가 없어요</span>}
             {data.line.map((s, i) => (
-              <span key={s.id} className={`studio-step ${s.ready ? 'ready' : ''}`}>
+              <span key={s.id} className={`studio-step ${s.ready ? 'ready' : ''} ${job?.steps?.[i]?.status === 'running' ? 'busy' : ''}`}>
                 {i > 0 && <b className="arrow">→</b>}
-                {s.icon} {s.label}
+                {job?.steps?.[i]?.status === 'done' ? '✅' : job?.steps?.[i]?.status === 'running' ? '⏳' : s.icon} {s.label}
                 <small>
                   {s.name ?? '빈자리'}
                   {s.score != null ? ` · ${s.domainLabel} ${s.score}점` : ''}
@@ -340,6 +403,14 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
               </span>
             )}
           </div>
+
+          {job?.status === 'running' && (
+            <p className="studio-running">
+              ⏳ <b>{job.quest.title}</b> · {job.phase}
+              {job.steps?.length ? ` · ${job.steps.filter((s) => s.status === 'done').length}/${job.steps.length}단계` : ''}
+            </p>
+          )}
+          {job?.status === 'failed' && <p className="hint warn">· 작업이 끝나지 못했어요: {job.steps?.find((s) => s.status === 'failed')?.reason ?? job.error}</p>}
 
           <canvas
             ref={canvasRef}
