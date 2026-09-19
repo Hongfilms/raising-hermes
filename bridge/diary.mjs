@@ -18,7 +18,7 @@ import { thinkJson } from './localbrain.mjs'
 import { readLearning } from './learning.mjs'
 import { appendMemory } from './review.mjs'
 import { readSave } from './saves.mjs'
-import { isResident, news, residentName, residentProfiles } from './village.mjs'
+import { isResident, josa, news, residentName, residentProfiles } from './village.mjs'
 import { NPCS, PLACES, worldEvents } from './world.mjs'
 
 /** 선생님(클라우드) 검토는 체력이 이만큼 남았을 때만 — 보호자 한도를 지킨다 */
@@ -131,7 +131,7 @@ export async function makePlan(profile, { hour }) {
   const date = todayKey()
   const state = readDiary(profile)
   const facts = { ...dayFacts(profile, date), ...scoreFacts(profile) }
-  const prompt = `너는 육성 게임 주민의 속마음을 적는 작가야. 아래 JSON 사실만 근거로, ${facts.name}이(가) 오늘 아침 세운 계획을 1~2문장으로 써.
+  const prompt = `너는 육성 게임 주민의 속마음을 적는 작가야. 아래 JSON 사실만 근거로, ${josa(facts.name, '이', '가')} 오늘 아침 세운 계획을 1~2문장으로 써.
 규칙:
 - 사실에 없는 사건·점수·이름은 절대 만들지 않는다.
 - 한국어, "나는"으로 시작하는 1인칭, 전체 80자 안팎.
@@ -144,7 +144,7 @@ JSON만 출력: {"plan":"...","focus":"오늘 집중할 것 한 단어"}`
   const plan = {
     at: Date.now(),
     hour,
-    text: text || `나는 오늘 ${facts.weakest ? `${facts.weakest.split(' ')[0]}을(를) 더 해보고 싶다.` : '맡겨진 일을 차근차근 해보려 한다.'}`,
+    text: text || `나는 오늘 ${facts.weakest ? `${josa(facts.weakest.split(' ')[0], '을', '를')} 더 해보고 싶다.` : '맡겨진 일을 차근차근 해보려 한다.'}`,
     focus: clean(out?.focus, 20) || null,
     source: text ? 'local' : 'template',
   }

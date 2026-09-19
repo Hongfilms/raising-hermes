@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { DOMAINS } from './curriculum.mjs'
 import { readLearning } from './learning.mjs'
 import { readSave } from './saves.mjs'
-import { QUEST_ROLES, VILLAGE_DIR, isResident, residentInfo, residentName, residentProfiles } from './village.mjs'
+import { isResident, josa, QUEST_ROLES, residentInfo, residentName, residentProfiles, VILLAGE_DIR } from './village.mjs'
 
 const FILE = join(VILLAGE_DIR, 'studio.json')
 /** 위 2줄은 벽(액자를 거는 곳), 그 아래가 바닥이다 */
@@ -122,7 +122,7 @@ export function studioInfo() {
   if (line.some((s) => !s.profile)) problems.push('빈 책상이 있어요. 주민을 앉혀 주세요.')
   if (line.some((s) => s.profile && !s.ready)) problems.push('두뇌 로그인이 안 된 주민이 앉아 있어요.')
   const artStep = line.find((s) => s.role === 'art' && s.profile)
-  if (artStep && !residentInfo(artStep.profile).imageEnabled) problems.push(`${artStep.name}은(는) AI 그림 도구가 꺼져 있어 코드(SVG)로 그려요. 원하면 🎨 그림 도구를 켜 주세요.`)
+  if (artStep && !residentInfo(artStep.profile).imageEnabled) problems.push(`${josa(artStep.name, '은', '는')} AI 그림 도구가 꺼져 있어 코드(SVG)로 그려요. 원하면 🎨 그림 도구를 켜 주세요.`)
   if (!items.some((i) => CATALOG[i.type]?.kind === 'basket')) problems.push('결과 바구니가 없어요 (결과를 어디에 둘지 정해 주세요).')
   // 그림 도구 안내는 막지 않는다 (SVG로도 그릴 수 있으니 알려만 준다)
   const blocking = problems.filter((p) => !p.includes('AI 그림 도구'))

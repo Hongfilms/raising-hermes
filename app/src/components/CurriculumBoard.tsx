@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { Fragment, useState } from 'react'
 import type { GameState, Lesson } from '../game/types'
 import { bridge } from '../agent/bridge'
@@ -105,7 +106,7 @@ export function CurriculumBoard({ game, running, onStart, onRetest, imageEnabled
         {!inLibrary && status === 'failed' && lesson.result?.reason && <p className="error">지난 실패: {lesson.result.reason}</p>}
         {prevMissing && (
           <p className="art-hint">
-            💡 앞 수업 「{prev!.title}」의 결과물을 재료로 쓰는 수업이에요. 앞 수업을 먼저 하면 더 좋아요. 그냥 시작해도 {game.name}이(가) 연습 재료를 스스로 준비해요.
+            💡 앞 수업 「{prev!.title}」의 결과물을 재료로 쓰는 수업이에요. 앞 수업을 먼저 하면 더 좋아요. 그냥 시작해도 {josa(game.name, '이', '가')} 연습 재료를 스스로 준비해요.
           </p>
         )}
         {!inLibrary && (
@@ -184,13 +185,13 @@ export function CurriculumBoard({ game, running, onStart, onRetest, imageEnabled
         </div>
         {running && <span className="pill live">📖 지금 수업 중</span>}
       </div>
-      <p className="hint">수업은 {game.name}이(가) 전용 프로필의 수업 폴더 안에서 실제로 수행하는 과제예요. 해내면서 스스로 스킬과 기억을 남기면 그만큼 자라요.</p>
+      <p className="hint">수업은 {josa(game.name, '이', '가')} 전용 프로필의 수업 폴더 안에서 실제로 수행하는 과제예요. 해내면서 스스로 스킬과 기억을 남기면 그만큼 자라요.</p>
       {error && <p className="error">{error}</p>}
 
       {tab === 'curriculum' ? (
         lessons.length === 0 ? (
           <div className="empty">
-            <p>아직 커리큘럼이 없어요. 집사와 상담해서 {game.name}이(가) 어떤 모습으로 자라면 좋을지 정해 보세요.</p>
+            <p>아직 커리큘럼이 없어요. 집사와 상담해서 {josa(game.name, '이', '가')} 어떤 모습으로 자라면 좋을지 정해 보세요.</p>
             <button className="btn primary" onClick={onButler}>
               🎩 집사와 상담하기
             </button>

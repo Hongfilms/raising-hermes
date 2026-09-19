@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useEffect, useRef, useState } from 'react'
 import type { ChatMessage, GameState } from '../game/types'
 import { bridge } from '../agent/bridge'
@@ -72,7 +73,7 @@ export function Butler({ game, onUpdate, onClose }: { game: GameState; onUpdate:
   return (
     <Modal title="🎩 집사 헤스티아와 상담" onClose={onClose} wide>
       <p className="hint">
-        {game.name}이(가) 어떤 모습으로 자라길 바라는지 이야기해 주세요. 집사가 그에 맞는 커리큘럼(실제 과제)을 짜 드려요.
+        {josa(game.name, '이', '가')} 어떤 모습으로 자라길 바라는지 이야기해 주세요. 집사가 그에 맞는 커리큘럼(실제 과제)을 짜 드려요.
       </p>
       <div className="chat-log butler-log" ref={logRef}>
         {game.butlerChat.map((m, i) => (

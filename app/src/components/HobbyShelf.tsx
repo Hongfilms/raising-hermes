@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useCallback, useEffect, useState } from 'react'
 import { bridge, type HobbyInfo, type HobbyWork } from '../agent/bridge'
 
@@ -48,7 +49,7 @@ export function HobbyShelf({ profile, name }: { profile: string; name: string })
     setError('')
     try {
       await bridge.runHobby(profile)
-      setNote(`${name}이(가) 작품을 구상하고 있어요… (이 컴퓨터에서 몇 분 걸려요, 한도 0)`)
+      setNote(`${josa(name, '이', '가')} 작품을 구상하고 있어요… (이 컴퓨터에서 몇 분 걸려요, 한도 0)`)
       setData((d) => (d ? { ...d, busy: true } : d))
     } catch (e) {
       setError(message(e))

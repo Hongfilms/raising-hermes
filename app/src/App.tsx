@@ -1,3 +1,4 @@
+import { josa } from './game/josa'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Domain, GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
 import { bridge, galleryImageUrl, type HermesStatus, type StaminaInfo } from './agent/bridge'
@@ -246,7 +247,7 @@ export default function App() {
     const left = stamina?.account.available ? (stamina.account.stamina ?? null) : null
     if (left == null || left >= (stamina?.tiredAt ?? 15)) return true
     return window.confirm(
-      `⚡ 체력(ChatGPT 사용 한도)이 ${left}%밖에 없어요.\n도중에 한도에 닿으면 멈출 수 있고, ${game?.guardianTitle ?? '보호자'}이(가) ChatGPT·Codex에서 쓸 몫도 줄어요. 그래도 시작할까요?`,
+      `⚡ 체력(ChatGPT 사용 한도)이 ${left}%밖에 없어요.\n도중에 한도에 닿으면 멈출 수 있고, ${josa(game?.guardianTitle ?? '보호자', '이', '가')} ChatGPT·Codex에서 쓸 몫도 줄어요. 그래도 시작할까요?`,
     )
   }
 
@@ -302,7 +303,7 @@ export default function App() {
     try {
       const info = await bridge.setImageTool(game.profile, enable)
       setImageEnabled(info.imageEnabled)
-      setNotice(info.imageEnabled ? `🎨 ${game.name}이(가) 이제 AI로 그림을 그릴 수 있어요` : `🎨 ${game.name}의 AI 그림 도구를 껐어요`)
+      setNotice(info.imageEnabled ? `🎨 ${josa(game.name, '이', '가')} 이제 AI로 그림을 그릴 수 있어요` : `🎨 ${game.name}의 AI 그림 도구를 껐어요`)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
@@ -376,7 +377,7 @@ export default function App() {
   const greeting = tired && !game.activeJobId
     ? `헉헉… ${game.guardianTitle}, 조금 지쳤어요. 체력이 ${staminaLeft}%밖에 없어서 큰 일은 쉬었다 할래요.`
     : game.activeJobId
-    ? `(${game.name}이(가) 수업 폴더에서 열심히 과제 중…)`
+    ? `(${josa(game.name, '이', '가')} 수업 폴더에서 열심히 과제 중…)`
     : !game.curriculum
       ? `${game.guardianTitle}, 저는 어떤 헤르메스가 되면 좋을까요? 집사님과 이야기해 주세요!`
       : growth.stage === 0

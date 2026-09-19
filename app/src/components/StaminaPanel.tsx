@@ -1,3 +1,4 @@
+import { josa, particle } from '../game/josa'
 import { useCallback, useEffect, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, type CostInfo, type StaminaInfo } from '../agent/bridge'
@@ -60,12 +61,12 @@ export function StaminaPanel({ game, stamina, running, onRefresh, onClose }: Pro
   }, [tab, costs, loadCosts])
 
   const archive = async (name: string) => {
-    if (!window.confirm(`"${name}" 스킬을 보관함으로 치울까요?\n${game.name}이(가) 더 이상 이 스킬을 쓰지 않아요. 🔍 검토함에서 되돌릴 수 있어요.`)) return
+    if (!window.confirm(`"${name}" 스킬을 보관함으로 치울까요?\n${josa(game.name, '이', '가')} 더 이상 이 스킬을 쓰지 않아요. 🔍 검토함에서 되돌릴 수 있어요.`)) return
     setBusy(true)
     setNotice('')
     try {
       await bridge.reviewAction(game.profile, 'archive', name)
-      setNotice(`📦 "${name}"을(를) 보관함으로 치웠어요`)
+      setNotice(`📦 "${name}"${particle(name, '을', '를')} 보관함으로 치웠어요`)
       await loadCosts()
     } catch (e) {
       setError(message(e))
@@ -75,14 +76,14 @@ export function StaminaPanel({ game, stamina, running, onRefresh, onClose }: Pro
   }
 
   const merge = async (keep: string, drop: string) => {
-    if (!window.confirm(`"${drop}"의 내용을 "${keep}"에 합칠까요?\n${game.name}이(가) 두 스킬을 읽고 하나로 합쳐요 (약 1~2만 토큰). 합친 뒤 "${drop}"은(는) 보관함으로 가요.`)) return
+    if (!window.confirm(`"${drop}"의 내용을 "${keep}"에 합칠까요?\n${josa(game.name, '이', '가')} 두 스킬을 읽고 하나로 합쳐요 (약 1~2만 토큰). 합친 뒤 "${drop}"${particle(drop, '은', '는')} 보관함으로 가요.`)) return
     setBusy(true)
     setNotice('')
     setError('')
     try {
       const r = await bridge.mergeSkills(game.profile, keep, drop)
       setCosts(r.cleanup)
-      if (r.ok) setNotice(`🧹 "${drop}"을(를) "${keep}"에 합쳤어요 · 🔋 ${formatTokens(r.tokens)}`)
+      if (r.ok) setNotice(`🧹 "${drop}"${particle(drop, '을', '를')} "${keep}"에 합쳤어요 · 🔋 ${formatTokens(r.tokens)}`)
       else setError(r.error ?? '합치지 못했어요')
     } catch (e) {
       setError(message(e))
@@ -120,7 +121,7 @@ export function StaminaPanel({ game, stamina, running, onRefresh, onClose }: Pro
           ) : (
             <section className="book-section">
               <p>
-                주민들은 {game.guardianTitle}의 ChatGPT {account.plan ?? ''} 요금제를 함께 써요. 여기 체력은 {game.guardianTitle}이(가) ChatGPT·Codex에서 쓰는 몫과 같은 주머니예요.
+                주민들은 {game.guardianTitle}의 ChatGPT {account.plan ?? ''} 요금제를 함께 써요. 여기 체력은 {josa(game.guardianTitle, '이', '가')} ChatGPT·Codex에서 쓰는 몫과 같은 주머니예요.
               </p>
               <div className="stamina-windows">
                 {account.windows?.map((w) => (
@@ -208,7 +209,7 @@ export function StaminaPanel({ game, stamina, running, onRefresh, onClose }: Pro
           </section>
 
           <section className="book-section">
-            <h3>🧹 {game.name}이(가) 만든 스킬 ({costs.skills.length})</h3>
+            <h3>🧹 {josa(game.name, '이', '가')} 만든 스킬 ({costs.skills.length})</h3>
             <p className="hint">
               스킬 목록은 아직 {kb(costs.weight.skillsIndex)}로 가벼워요. 스킬이 수십 개로 늘면 무거워지고 비슷한 스킬끼리 헷갈리니, 안 쓰는 스킬은 치우고 겹치는 스킬은 합쳐 주세요. 치운
               스킬은 🔍 검토함에서 되돌릴 수 있어요.

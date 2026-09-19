@@ -16,7 +16,7 @@ import { DOMAINS } from './curriculum.mjs'
 import { thinkJson } from './localbrain.mjs'
 import { readLearning } from './learning.mjs'
 import { readSave } from './saves.mjs'
-import { VILLAGE_DIR, residentInfo, residentName, residentProfiles } from './village.mjs'
+import { josa, residentInfo, residentName, residentProfiles, VILLAGE_DIR } from './village.mjs'
 
 export const COURIER_DIR = join(VILLAGE_DIR, 'courier')
 export const INBOX_DIR = join(COURIER_DIR, '받는곳')
@@ -444,6 +444,6 @@ export function deliver(id, job) {
   req.files = copied
   req.reason = ok ? null : (job.result?.reason ?? null)
   writeState(state)
-  notify(ok ? `🕊️ ${req.profileName}이(가) 일을 끝냈어요` : `🕊️ ${req.profileName}이(가) 일을 못 끝냈어요`, `${req.title} · 결과함에 넣어 뒀어요`)
+  notify(ok ? `🕊️ ${josa(req.profileName, '이', '가')} 일을 끝냈어요` : `🕊️ ${josa(req.profileName, '이', '가')} 일을 못 끝냈어요`, `${req.title} · 결과함에 넣어 뒀어요`)
   return req
 }

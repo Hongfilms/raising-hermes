@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import type { ReactNode } from 'react'
 import type { HermesStatus } from '../agent/bridge'
 import { Modal } from './ui'
@@ -41,7 +42,7 @@ export function SettingsPanel({
         <section className="book-section">
           <h3>🎨 AI 그림 도구</h3>
           <p>
-            {residentName}이(가) AI로 그림을 그릴 수 있게 해요. ChatGPT 로그인으로 그리고(키 불필요), 그림 한 장마다 사용량이 들어요. 이 주민에게만 적용돼요. 꺼져 있어도 그림 수업은 코드(SVG)로 할 수 있어요.
+            {josa(residentName, '이', '가')} AI로 그림을 그릴 수 있게 해요. ChatGPT 로그인으로 그리고(키 불필요), 그림 한 장마다 사용량이 들어요. 이 주민에게만 적용돼요. 꺼져 있어도 그림 수업은 코드(SVG)로 할 수 있어요.
           </p>
           <button className={`btn ${imageEnabled ? '' : 'primary'}`} onClick={() => onToggleImage(!imageEnabled)}>
             {imageEnabled ? '그림 도구 끄기' : '그림 도구 켜기'}

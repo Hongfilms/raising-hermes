@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useState } from 'react'
 import type { Domain, GameState, Lesson } from '../game/types'
 import { DOMAIN_ICON, DOMAIN_LABEL, DOMAINS } from '../game/growth'
@@ -57,7 +58,7 @@ export function WorkBoard({ game, running, imageEnabled, onStart, onReview, onEn
       difficulty,
       task: text,
       skillName: `omh-guardian-${picked}`,
-      why: `${game.guardianTitle}이(가) 맡긴 진짜 일`,
+      why: `${josa(game.guardianTitle, '이', '가')} 맡긴 진짜 일`,
       source: 'work',
       ...(reference.trim() ? { reference: reference.trim() } : {}),
     })

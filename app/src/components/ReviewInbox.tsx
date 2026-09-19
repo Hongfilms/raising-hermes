@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, type ReviewData } from '../agent/bridge'
@@ -79,7 +80,7 @@ export function ReviewInbox({ game, onChanged, onClose }: { game: GameState; onC
   return (
     <Modal title={`🔍 ${game.name}의 검토함`} onClose={onClose} wide>
       <p className="hint">
-        {game.name}이(가) 스스로 남긴 기억과 스킬이에요. 틀린 기억은 고치거나 지우고, 이상한 스킬은 보관함으로 치워 주세요. 웹에서 읽은 글이 기억에 섞여 드는 걸 막는
+        {josa(game.name, '이', '가')} 스스로 남긴 기억과 스킬이에요. 틀린 기억은 고치거나 지우고, 이상한 스킬은 보관함으로 치워 주세요. 웹에서 읽은 글이 기억에 섞여 드는 걸 막는
         안전장치이기도 해요. 치운 것은 아래에서 되돌릴 수 있어요.
       </p>
       <div className="shop-head">
@@ -186,7 +187,7 @@ export function ReviewInbox({ game, onChanged, onClose }: { game: GameState; onC
                           className="btn small ghost"
                           disabled={busy}
                           onClick={() =>
-                            void act('archive', s.id, undefined, `"${s.name}" 스킬을 보관함으로 치울까요?\n${game.name}이(가) 이 스킬을 더 이상 쓰지 않아요. 언제든 되돌릴 수 있어요.`)
+                            void act('archive', s.id, undefined, `"${s.name}" 스킬을 보관함으로 치울까요?\n${josa(game.name, '이', '가')} 이 스킬을 더 이상 쓰지 않아요. 언제든 되돌릴 수 있어요.`)
                           }
                         >
                           📦 치우기

@@ -35,24 +35,7 @@ import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemot
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import { readSave, writeSave } from './saves.mjs'
 import { BACKUP_DIR, createBackup, listBackups, restoreBackup } from './backup.mjs'
-import {
-  QUEST_ROLES,
-  RESEARCH_DEPTHS,
-  addNews,
-  createResident,
-  josa,
-  isResident,
-  news,
-  readQuestFile,
-  residentInfo,
-  residentName,
-  residentProfiles,
-  runQuest,
-  saveMeta,
-  setImageTool,
-  VILLAGE_DIR,
-  questDir,
-} from './village.mjs'
+import { addNews, createResident, isResident, josa, news, particle, QUEST_ROLES, questDir, readQuestFile, RESEARCH_DEPTHS, residentInfo, residentName, residentProfiles, runQuest, saveMeta, setImageTool, VILLAGE_DIR } from './village.mjs'
 import {
   STEP_ESTIMATE,
   cancelBoardItem,
@@ -353,7 +336,7 @@ async function runLesson(job) {
         {
           icon: '📚',
           profile,
-          text: `${josa(residentName(profile), '이', '가')} ${isExam ? `실력 시험 "${lesson.title}"에서 ${grade?.score ?? '?'}점을 받았어요` : isWork ? `맡긴 일 "${lesson.title}"을(를) 끝냈어요` : `수업 "${lesson.title}" 통과했어요${grade?.score != null ? ` (집사 채점 ${grade.score}점)` : ''}`}${learned.newSkills.length ? ` · 새 스킬 ${learned.newSkills.length}개` : ''}.`,
+          text: `${josa(residentName(profile), '이', '가')} ${isExam ? `실력 시험 "${lesson.title}"에서 ${grade?.score ?? '?'}점을 받았어요` : isWork ? `맡긴 일 "${lesson.title}"${particle(lesson.title, '을', '를')} 끝냈어요` : `수업 "${lesson.title}" 통과했어요${grade?.score != null ? ` (집사 채점 ${grade.score}점)` : ''}`}${learned.newSkills.length ? ` · 새 스킬 ${learned.newSkills.length}개` : ''}.`,
         },
       ])
     }
@@ -580,7 +563,7 @@ setInterval(async () => {
       const s = await accountStamina(duty.profile, { fresh: false }).catch(() => null)
       const known = s?.available && s.stamina != null
       if (!known || s.stamina < AUTO_MIN_STAMINA) {
-        addNews([{ icon: '🪫', profile: duty.profile, text: known ? `체력이 ${s.stamina}%라 정기 업무 "${duty.title}"은(는) 쉬어 가요.` : `체력을 확인하지 못해 정기 업무 "${duty.title}"은(는) 쉬어 가요.` }])
+        addNews([{ icon: '🪫', profile: duty.profile, text: known ? `체력이 ${s.stamina}%라 정기 업무 "${duty.title}"${particle(duty.title, '은', '는')} 쉬어 가요.` : `체력을 확인하지 못해 정기 업무 "${duty.title}"${particle(duty.title, '은', '는')} 쉬어 가요.` }])
         return
       }
       const taken = takeDuty(duty.id)
@@ -589,7 +572,7 @@ setInterval(async () => {
         runLesson,
       )
       markRunning(taken.req.id, started.jobId)
-      addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 정기 업무 "${taken.lesson.title}"을(를) 시작했어요.` }])
+      addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 정기 업무 "${taken.lesson.title}"${particle(taken.lesson.title, '을', '를')} 시작했어요.` }])
       return
     }
 
@@ -613,7 +596,7 @@ setInterval(async () => {
       runLesson,
     )
     markRunning(taken.req.id, started.jobId)
-    addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 전령 일 "${taken.lesson.title}"을(를) 알아서 맡았어요.` }])
+    addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 전령 일 "${taken.lesson.title}"${particle(taken.lesson.title, '을', '를')} 알아서 맡았어요.` }])
   } catch (error) {
     console.error('전령 살펴보기 실패:', error?.message ?? error)
   } finally {
@@ -965,7 +948,7 @@ const routes = {
         const lesson = examLesson(p.domain, null)
         if (!lesson) throw new HttpError(400, '알 수 없는 시험 분야예요')
         const started = startJob({ id: randomUUID(), type: 'lesson', profile: p.profile, lesson, goal: null, previousLessons: [], status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
-        addNews([{ icon: '🙋', profile: p.profile, text: `${josa(residentName(p.profile), '이', '가')} 스스로 청해서 ${lesson.title}을(를) 시작했어요.` }])
+        addNews([{ icon: '🙋', profile: p.profile, text: `${josa(residentName(p.profile), '이', '가')} 스스로 청해서 ${josa(lesson.title, '을', '를')} 시작했어요.` }])
         return { ...proposalList(), started: { kind: 'exam', jobId: started.jobId, title: lesson.title } }
       }
       if (p.kind === 'learning') {
@@ -976,8 +959,8 @@ const routes = {
       }
       if (p.kind === 'share') {
         const r = await shareSkill(p.from, p.cycleId, p.profile)
-        markProposalDone(p.id, `${r.skillName}을(를) 배웠어요`)
-        addNews([{ icon: '🎓', profile: p.profile, text: `${josa(residentName(p.profile), '이', '가')} ${residentName(p.from)}에게 ${r.skillName}을(를) 배웠어요.` }])
+        markProposalDone(p.id, `${josa(r.skillName, '을', '를')} 배웠어요`)
+        addNews([{ icon: '🎓', profile: p.profile, text: `${josa(residentName(p.profile), '이', '가')} ${residentName(p.from)}에게 ${josa(r.skillName, '을', '를')} 배웠어요.` }])
         return { ...proposalList(), started: { kind: 'share', skillName: r.skillName } }
       }
       if (p.kind === 'courier') {
@@ -987,7 +970,7 @@ const routes = {
           runLesson,
         )
         markRunning(taken.req.id, started.jobId)
-        addNews([{ icon: '🙋', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 먼저 나서서 "${taken.lesson.title}"을(를) 맡았어요.` }])
+        addNews([{ icon: '🙋', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 먼저 나서서 "${taken.lesson.title}"${particle(taken.lesson.title, '을', '를')} 맡았어요.` }])
         return { ...proposalList(), started: { kind: 'courier', jobId: started.jobId, title: taken.lesson.title } }
       }
       throw new HttpError(400, '알 수 없는 제안이에요')
@@ -1020,7 +1003,7 @@ const routes = {
       runLesson,
     )
     markRunning(taken.req.id, started.jobId)
-    addNews([{ icon: '📣', profile: s.profile, text: `${josa(s.name, '이', '가')} 부름을 받고 "${taken.lesson.title}"을(를) 시작했어요.` }])
+    addNews([{ icon: '📣', profile: s.profile, text: `${josa(s.name, '이', '가')} 부름을 받고 "${taken.lesson.title}"${particle(taken.lesson.title, '을', '를')} 시작했어요.` }])
     return { started: true, jobId: started.jobId, request: req, name: s.name }
   },
 
@@ -1045,7 +1028,7 @@ const routes = {
       runLesson,
     )
     markRunning(taken.req.id, started.jobId)
-    addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 전령으로 온 일 "${taken.lesson.title}"을(를) 맡았어요.` }])
+    addNews([{ icon: '🕊️', profile: taken.profile, text: `${josa(residentName(taken.profile), '이', '가')} 전령으로 온 일 "${taken.lesson.title}"${particle(taken.lesson.title, '을', '를')} 맡았어요.` }])
     return { ...started, ...courierInfo() }
   },
 
@@ -1119,7 +1102,7 @@ const routes = {
     if (wish.status !== 'approved') return { ...diaryInfo(profile), taught: null }
     try {
       const r = await shareSkill(wish.from, wish.cycleId, profile)
-      addNews([{ icon: '🎓', profile, text: `${josa(residentName(profile), '이', '가')} ${residentName(wish.from)}에게 ${r.skillName}을(를) 배웠어요.` }])
+      addNews([{ icon: '🎓', profile, text: `${josa(residentName(profile), '이', '가')} ${residentName(wish.from)}에게 ${josa(r.skillName, '을', '를')} 배웠어요.` }])
       return { ...diaryInfo(profile), taught: r }
     } catch (error) {
       throw new HttpError(400, error.message)
@@ -1168,7 +1151,7 @@ const routes = {
     const profile = residentFrom(url, body)
     try {
       const r = await shareSkill(profile, String(body.cycleId ?? ''), String(body.to ?? ''))
-      addNews([{ icon: '🎓', profile: r.to, text: `${josa(residentName(profile), '이', '가')} 발전이 확인된 스킬 "${r.skillName}"을(를) ${r.toName}에게 가르쳤어요.` }])
+      addNews([{ icon: '🎓', profile: r.to, text: `${josa(residentName(profile), '이', '가')} 발전이 확인된 스킬 "${r.skillName}"${particle(r.skillName, '을', '를')} ${r.toName}에게 가르쳤어요.` }])
       return r
     } catch (error) {
       throw new HttpError(400, error.message)
@@ -1190,7 +1173,7 @@ const routes = {
     try {
       const out = await mergeSkills(profile, String(body.keep ?? ''), String(body.drop ?? ''))
       spend('skills', out.tokens, `${residentName(profile)} · 스킬 합치기`)
-      if (out.ok) addNews([{ icon: '🧹', profile, text: `${josa(residentName(profile), '이', '가')} 비슷한 스킬 "${body.drop}"을(를) "${body.keep}"에 합쳤어요.` }])
+      if (out.ok) addNews([{ icon: '🧹', profile, text: `${josa(residentName(profile), '이', '가')} 비슷한 스킬 "${body.drop}"${particle(body.drop, '을', '를')} "${body.keep}"에 합쳤어요.` }])
       return { ...out, cleanup: await skillCleanup(profile) }
     } catch (error) {
       throw new HttpError(400, error.message)

@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useEffect, useState } from 'react'
 import type { Domain, GameState, Lesson } from '../game/types'
 import { bridge, type ExamInfo } from '../agent/bridge'
@@ -59,7 +60,7 @@ export function ExamBoard({ game, running, onStart, onClose }: Props) {
   return (
     <Modal title="📊 실력 시험" onClose={onClose} wide>
       <p className="hint">
-        분야마다 문제가 정해진 시험이에요. 수업은 주제가 매번 달라 비교가 어렵지만, 시험은 같은 문제·같은 기준으로 집사가 채점해서 {game.name}이(가) 정말 늘었는지 곡선으로
+        분야마다 문제가 정해진 시험이에요. 수업은 주제가 매번 달라 비교가 어렵지만, 시험은 같은 문제·같은 기준으로 집사가 채점해서 {josa(game.name, '이', '가')} 정말 늘었는지 곡선으로
         보여줘요. 시험 중에는 기억을 남기지 않고 스킬도 고치지 않아요. 한 번에 수업 한 번 정도의 사용량이 들어요.
       </p>
       {error && <p className="error">{error}</p>}

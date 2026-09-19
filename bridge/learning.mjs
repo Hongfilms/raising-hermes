@@ -20,7 +20,7 @@ import { gradeLesson } from './grading.mjs'
 import { learnedSkills, reviewAction } from './review.mjs'
 import { readSave } from './saves.mjs'
 import { VILLAGE_RESERVE, accountStamina, staminaDelta } from './stamina.mjs'
-import { isResident, residentInfo, residentName, residentProfiles } from './village.mjs'
+import { isResident, josa, particle, residentInfo, residentName, residentProfiles } from './village.mjs'
 
 /** 한 번의 순환(연습+채점+돌아보기+검증 시험)에 드는 대략의 토큰 */
 export const LEARNING_ESTIMATE = 180_000
@@ -217,7 +217,7 @@ function parseJson(text) {
 async function designPractice({ name, domain, evidence, previous, skills }) {
   const exam = EXAMS[domain]
   const prompt = `[오마이헤르메스 자율 학습 설계 — 집사]
-주민 "${name}"이(가) ${DOMAINS[domain].label} 분야에서 스스로 연습하려고 해. 아래 근거로 가장 먼저 고칠 약점 하나를 고르고, 그 약점만 겨냥한 연습 과제를 하나 만들어.
+주민 "${name}"${particle(name, '이', '가')} ${DOMAINS[domain].label} 분야에서 스스로 연습하려고 해. 아래 근거로 가장 먼저 고칠 약점 하나를 고르고, 그 약점만 겨냥한 연습 과제를 하나 만들어.
 
 [최근 근거 — 채점관·보호자가 짚은 점]
 ${evidence.length ? evidence.map((e) => `- (${e.source}) ${e.text}`).join('\n') : '- 짚힌 점이 아직 적어. 이 분야에서 흔히 부족한 기본기 하나를 골라.'}
@@ -265,7 +265,7 @@ ${LESSON_TOOLSETS[domain]?.includes('web') ? LESSON_WEB_BUDGET : ''}
 
 마무리 (반드시 모두 수행):
 1) 먼저 skill_view로 ${skillName} 스킬이 있으면 읽고, 그 절차를 따라 과제를 해.
-2) 끝나면 약점 "${weakness}"이(가) 다시 생기지 않게 하는 구체적인 절차·점검 항목을 skill_manage로 ${skillName} 스킬(category ${d.category})에 반영해. 이미 있으면 patch, 없으면 새로 만들어. 다른 스킬은 고치지 마. 설명과 본문은 한국어로.
+2) 끝나면 약점 "${weakness}"${particle(weakness, '이', '가')} 다시 생기지 않게 하는 구체적인 절차·점검 항목을 skill_manage로 ${skillName} 스킬(category ${d.category})에 반영해. 이미 있으면 patch, 없으면 새로 만들어. 다른 스킬은 고치지 마. 설명과 본문은 한국어로.
 3) 만든 결과물 파일 이름을 알려주고, 마지막 줄에 RESULT: 성공 또는 RESULT: 실패 - 이유 를 출력해.`
 }
 
@@ -277,7 +277,7 @@ function reflectPrompt({ skillName, score, improvements, weakCriteria }) {
 
 할 일 (반드시 모두):
 1) skill_view로 ${skillName} 스킬을 읽어.
-2) 위 고칠 점이 다음에는 생기지 않도록 skill_manage patch로 ${skillName}을(를) 한 번에 고쳐. 막연한 다짐이 아니라 따라 할 수 있는 점검 항목으로 써. 다른 스킬은 고치지 마.
+2) 위 고칠 점이 다음에는 생기지 않도록 skill_manage patch로 ${josa(skillName, '을', '를')} 한 번에 고쳐. 막연한 다짐이 아니라 따라 할 수 있는 점검 항목으로 써. 다른 스킬은 고치지 마.
 3) 마지막 줄에 RESULT: 반영 완료 를 출력해.
 
 비용 예산: 파일 검색 금지, skill_view 한 번, skill_manage 한 번.`
@@ -422,7 +422,7 @@ export async function runLearningCycle(job, { spend, addNews, josa }) {
         cycle.reverted = await revertSkills(profile, before, backupDir)
         cycle.outcome = 'reverted'
         cycle.reason = `검증 시험이 ${cycle.baseline.score}점 → ${v.score}점으로 떨어져서 바꾼 스킬을 되돌렸어요`
-        addNews([{ icon: '↩️', profile, text: `${josa(name, '이', '가')} "${plan.weakness}"을(를) 연습했지만 ${target.label} 시험이 ${cycle.baseline.score}→${v.score}점이라 스킬을 되돌렸어요.` }])
+        addNews([{ icon: '↩️', profile, text: `${josa(name, '이', '가')} "${plan.weakness}"${particle(plan.weakness, '을', '를')} 연습했지만 ${target.label} 시험이 ${cycle.baseline.score}→${v.score}점이라 스킬을 되돌렸어요.` }])
       } else {
         cycle.verify.counted = true
         cycle.outcome = 'kept'
@@ -430,7 +430,7 @@ export async function runLearningCycle(job, { spend, addNews, josa }) {
           {
             icon: '📈',
             profile,
-            text: `${josa(name, '이', '가')} 스스로 "${plan.weakness}"을(를) 연습했어요. ${target.label} 시험 ${cycle.baseline.score}→${v.score}점 (${cycle.delta >= 0 ? '+' : ''}${cycle.delta}) · 스킬 ${plan.skillName} 남김.`,
+            text: `${josa(name, '이', '가')} 스스로 "${plan.weakness}"${particle(plan.weakness, '을', '를')} 연습했어요. ${target.label} 시험 ${cycle.baseline.score}→${v.score}점 (${cycle.delta >= 0 ? '+' : ''}${cycle.delta}) · 스킬 ${plan.skillName} 남김.`,
           },
         ])
       }

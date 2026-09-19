@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Domain, GameState } from '../game/types'
 import { bridge, type LearningCycle, type LearningInfo } from '../agent/bridge'
@@ -75,7 +76,7 @@ export function LearningPanel({ game, onChanged, onClose }: Props) {
     setNotice('')
     try {
       await bridge.runLearning(profile, domain)
-      setNotice(`🔁 ${game.name}이(가) 스스로 연습을 시작했어요`)
+      setNotice(`🔁 ${josa(game.name, '이', '가')} 스스로 연습을 시작했어요`)
       await load()
     } catch (e) {
       setError(message(e))
@@ -114,7 +115,7 @@ export function LearningPanel({ game, onChanged, onClose }: Props) {
   return (
     <Modal title={`🔁 ${game.name}의 자율 학습`} onClose={onClose} wide>
       <p className="hint">
-        {game.name}이(가) 스스로 약점을 찾고 → 그 약점만 연습하고 → 채점을 돌아보며 스킬을 고친 뒤 → 같은 실력 시험으로 정말 나아졌는지 확인해요. 시험이{' '}
+        {josa(game.name, '이', '가')} 스스로 약점을 찾고 → 그 약점만 연습하고 → 채점을 돌아보며 스킬을 고친 뒤 → 같은 실력 시험으로 정말 나아졌는지 확인해요. 시험이{' '}
         {info.estimate.revertMargin}점 넘게 떨어지면 바꾼 스킬을 되돌려서, <strong>확인된 발전만</strong> 남아요. 연습 문제는 시험 문제와 겹치지 않게 만들고, 바뀐 스킬은 🔍 검토함에도
         올라와요.
       </p>

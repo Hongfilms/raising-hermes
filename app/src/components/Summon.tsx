@@ -1,3 +1,4 @@
+import { josa, particle } from '../game/josa'
 import { useEffect, useRef, useState } from 'react'
 import { bridge } from '../agent/bridge'
 import { Modal } from './ui'
@@ -36,8 +37,8 @@ export function Summon({ onClose }: { onClose: () => void }) {
       const r = await bridge.summon(text.trim())
       setDone(
         r.started
-          ? `📣 ${r.name}이(가) "${r.request.title}"을(를) 시작했어요. 끝나면 🕊️ 결과함에 넣고 알림으로 알려 드려요.`
-          : `📣 ${r.name}이(가) 부름을 받았어요. 지금 다른 일이 돌아가고 있어서, 끝나면 이어서 시작해요.`,
+          ? `📣 ${josa(r.name, '이', '가')} "${r.request.title}"${particle(r.request.title, '을', '를')} 시작했어요. 끝나면 🕊️ 결과함에 넣고 알림으로 알려 드려요.`
+          : `📣 ${josa(r.name, '이', '가')} 부름을 받았어요. 지금 다른 일이 돌아가고 있어서, 끝나면 이어서 시작해요.`,
       )
       setText('')
     } catch (e) {

@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, type WorldActor, type WorldInfo } from '../agent/bridge'
@@ -211,7 +212,7 @@ export function VillageMap({ game, onGoHome, onOpen }: Props) {
     const choices: Choice[] =
       a.kind === 'resident'
         ? [
-            { label: `💬 ${a.name}와(과) 진짜 대화`, action: 'talk', profile: a.id },
+            { label: `💬 ${josa(a.name, '과', '와')} 진짜 대화`, action: 'talk', profile: a.id },
             { label: '📮 일 맡기기', action: 'work', profile: a.id },
             { label: '📊 실력 시험', action: 'exam', profile: a.id },
           ]
@@ -236,13 +237,13 @@ export function VillageMap({ game, onGoHome, onOpen }: Props) {
     if (!b) return
     if (b.house != null) {
       if (b.house === myHouse()) {
-        setDialog({ title: '🏠 우리 집', text: `${game.name}이(가) 기다리는 집이에요.`, choices: [], home: true })
+        setDialog({ title: '🏠 우리 집', text: `${josa(game.name, '이', '가')} 기다리는 집이에요.`, choices: [], home: true })
         return
       }
       const owner = worldRef.current?.residents.find((r) => r.house === b.house)
       setDialog(
         owner
-          ? { title: `🏠 ${owner.name}의 집`, text: `${owner.name}은(는) 지금 ${owner.label}이에요.`, choices: [{ label: `💬 ${owner.name}와(과) 대화`, action: 'talk', profile: owner.id }] }
+          ? { title: `🏠 ${owner.name}의 집`, text: `${josa(owner.name, '은', '는')} 지금 ${owner.label}이에요.`, choices: [{ label: `💬 ${josa(owner.name, '과', '와')} 대화`, action: 'talk', profile: owner.id }] }
           : { title: '🏠 빈 집', text: '아직 아무도 살지 않아요. 마을 게시판에서 새 주민을 맞이할 수 있어요.', choices: [{ label: '🏘️ 마을 게시판', action: 'village' }] },
       )
       return

@@ -1,3 +1,4 @@
+import { josa, particle } from '../game/josa'
 import { useCallback, useEffect, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, type CourierInfo, type CourierRequest, type ProposalList } from '../agent/bridge'
@@ -71,7 +72,7 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
     void guard(r.id, async () => {
       const res = await bridge.courierApprove(r.id, profile)
       setData(res)
-      setNote(`${r.profileName ?? ''}이(가) "${r.title}"을(를) 시작했어요. 끝나면 결과함과 알림으로 알려 드려요.`)
+      setNote(`${josa(r.profileName ?? '', '이', '가')} "${r.title}"${particle(r.title, '을', '를')} 시작했어요. 끝나면 결과함과 알림으로 알려 드려요.`)
     })
 
   const send = () =>
@@ -94,7 +95,7 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
       const r = await bridge.decideProposal(id, action)
       setAsks(r)
       setData(await bridge.courier())
-      setNote(r.started ? (r.started.skillName ? `🎓 ${r.started.skillName}을(를) 배웠어요.` : `시작했어요${r.started.title ? `: ${r.started.title}` : ''}.`) : '')
+      setNote(r.started ? (r.started.skillName ? `🎓 ${josa(r.started.skillName, '을', '를')} 배웠어요.` : `시작했어요${r.started.title ? `: ${r.started.title}` : ''}.`) : '')
     })
 
   const lookForAsks = () =>
@@ -154,7 +155,7 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
           <section className="book-section">
             <h3>🙋 주민이 먼저 하고 싶어 하는 일 ({asks?.count ?? 0})</h3>
             <p className="hint">
-              주민이 진짜 상태를 보고(아직 안 본 시험, 제일 약한 분야, 친구가 가진 스킬, 받는곳에서 기다리는 일) 먼저 물어봐요. 시작은 {game.guardianTitle}이(가) 승인할 때만
+              주민이 진짜 상태를 보고(아직 안 본 시험, 제일 약한 분야, 친구가 가진 스킬, 받는곳에서 기다리는 일) 먼저 물어봐요. 시작은 {josa(game.guardianTitle, '이', '가')} 승인할 때만
               해요.
             </p>
             {asks?.pending.length ? (

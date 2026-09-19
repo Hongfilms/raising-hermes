@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GameState, QuestJob } from '../game/types'
 import { bridge, type BasketEntry, type StudioInfo, type StudioItem } from '../agent/bridge'
@@ -443,7 +444,7 @@ export function Studio({ game, running, onClose }: { game: GameState; running: b
                 🧺 결과 바구니 ({data.basket.length})
               </button>
             </div>
-            {picked && <p className="hint">👉 방 안 빈 자리를 누르면 {cat[picked].label}을(를) 놓아요.</p>}
+            {picked && <p className="hint">👉 방 안 빈 자리를 누르면 {josa(cat[picked].label, '을', '를')} 놓아요.</p>}
 
             {selected && (
               <div className="studio-selected">

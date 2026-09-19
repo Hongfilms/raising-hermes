@@ -1,3 +1,4 @@
+import { particle } from '../game/josa'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   BoardItem,
@@ -191,7 +192,7 @@ export function Village({ activeProfile, onSwitch, onNewResident, onQuestFinishe
     setError('')
     try {
       const item = await bridge.postBoard(title.trim(), request.trim(), steps, depth)
-      setNotice(`📌 "${item.title}"을(를) 게시판에 붙였어요. 다음 마을 시간에 주민들이 맡아요.`)
+      setNotice(`📌 "${item.title}"${particle(item.title, '을', '를')} 게시판에 붙였어요. 다음 마을 시간에 주민들이 맡아요.`)
       setTitle('')
       setRequest('')
       await load()

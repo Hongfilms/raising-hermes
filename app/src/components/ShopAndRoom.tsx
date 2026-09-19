@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useState } from 'react'
 import type { GameState } from '../game/types'
 import { FURNITURE, SPOT_LABEL, WALLPAPERS, furnitureById } from '../game/data/furniture'
@@ -81,7 +82,7 @@ export function RoomEditor({ game, onUpdate, onClose }: { game: GameState; onUpd
                   <strong>{f.name}</strong>
                   <small>
                     {SPOT_LABEL[f.spot]} · {f.desc}
-                    {occupant ? ` · 지금은 ${occupant.name}이(가) 놓여 있음` : ''}
+                    {occupant ? ` · 지금은 ${josa(occupant.name, '이', '가')} 놓여 있음` : ''}
                   </small>
                 </span>
                 <button className="btn small" onClick={() => onUpdate((g) => placeFurniture(g, f.id))}>

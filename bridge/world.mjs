@@ -13,7 +13,7 @@ import { thinkJson } from './localbrain.mjs'
 import { readLearning } from './learning.mjs'
 import { readSave } from './saves.mjs'
 import { TIRED_AT } from './stamina.mjs'
-import { VILLAGE_DIR, news, residentInfo, residentName, residentProfiles } from './village.mjs'
+import { josa, news, residentInfo, residentName, residentProfiles, VILLAGE_DIR } from './village.mjs'
 
 const EVENTS_FILE = join(VILLAGE_DIR, 'world-events.json')
 
@@ -92,7 +92,7 @@ export function worldState({ running, stamina }) {
       ...(busy ?? routine(profile, hour, tired)),
     }
   })
-  const npcs = NPCS.map((n) => ({ id: n.id, kind: 'npc', name: n.name, role: n.role, place: n.place, activity: 'work', label: `${PLACES[n.place].name}을(를) 지키는 중`, busy: false }))
+  const npcs = NPCS.map((n) => ({ id: n.id, kind: 'npc', name: n.name, role: n.role, place: n.place, activity: 'work', label: `${josa(PLACES[n.place].name, '을', '를')} 지키는 중`, busy: false }))
   return { at: Date.now(), hour, period: periodOf(hour), tired, stamina: stamina?.available ? stamina.stamina ?? null : null, residents, npcs, events: worldEvents(12) }
 }
 
@@ -121,7 +121,7 @@ function factsOf(actor) {
   }
   const taughtBy = residentProfiles()
     .filter((p) => p !== actor.id)
-    .flatMap((p) => readLearning(p).cycles.filter((c) => (c.sharedTo ?? []).includes(actor.id)).map((c) => `${residentName(p)}에게 ${c.skillName}을(를) 배움`))
+    .flatMap((p) => readLearning(p).cycles.filter((c) => (c.sharedTo ?? []).includes(actor.id)).map((c) => `${residentName(p)}에게 ${josa(c.skillName, '을', '를')} 배움`))
   return {
     name: actor.name,
     who: `${RACE[actor.race] ?? actor.race} 주민, ${actor.role}`,
@@ -171,7 +171,7 @@ export async function chatter(aId, bId, state) {
 
   const place = PLACES[a.place]?.name ?? '마을'
   const facts = { place, time: PERIOD_NAME[state.period], a: factsOf(a), b: factsOf(b), village_news: news(2).map((n) => n.text) }
-  const prompt = `너는 픽셀 마을 게임의 대사 작가야. 아래 JSON 사실만 근거로, ${a.name}와(과) ${b.name}가 ${place}에서 마주쳤을 때 주고받는 짧은 대화를 2~3줄 만들어.
+  const prompt = `너는 픽셀 마을 게임의 대사 작가야. 아래 JSON 사실만 근거로, ${josa(a.name, '과', '와')} ${b.name}가 ${place}에서 마주쳤을 때 주고받는 짧은 대화를 2~3줄 만들어.
 규칙:
 - 사실에 없는 사건·점수·이름은 절대 만들지 않는다.
 - 각 줄은 한국어 40자 안팎. 각자 성격·말투를 지킨다.
@@ -206,7 +206,7 @@ export async function greet(targetId, state, guardianTitle = '보호자') {
   if (!t) throw new Error('말을 걸 주민을 찾을 수 없어요')
   const who = clean(guardianTitle, 20) || '보호자'
   const facts = { place: PLACES[t.place]?.name, time: PERIOD_NAME[state.period], speaker: factsOf(t), listener: `${who} (마을 주민들을 키우는 보호자)`, village_news: news(2).map((n) => n.text) }
-  const prompt = `너는 픽셀 마을 게임의 대사 작가야. 아래 JSON 사실만 근거로, ${t.name}이(가) ${facts.place}에서 ${who}를 만나 건네는 말을 1~2문장 만들어.
+  const prompt = `너는 픽셀 마을 게임의 대사 작가야. 아래 JSON 사실만 근거로, ${josa(t.name, '이', '가')} ${facts.place}에서 ${who}를 만나 건네는 말을 1~2문장 만들어.
 규칙: 사실에 없는 사건·점수·이름은 만들지 않는다 / 한국어 60자 안팎 / 성격·말투를 지킨다 / 지금 하는 일이나 최근 일을 자연스럽게 섞는다.
 사실:
 ${JSON.stringify(facts)}

@@ -14,7 +14,7 @@ import { thinkJson } from './localbrain.mjs'
 import { readLearning } from './learning.mjs'
 import { readSave } from './saves.mjs'
 import { courierInfo } from './courier.mjs'
-import { VILLAGE_DIR, residentInfo, residentName, residentProfiles } from './village.mjs'
+import { josa, residentInfo, residentName, residentProfiles, VILLAGE_DIR } from './village.mjs'
 
 const FILE = join(VILLAGE_DIR, 'proposals.json')
 const MAX = 30
@@ -79,7 +79,7 @@ function seedsFor(profile) {
     if (other === profile) continue
     for (const c of readLearning(other).cycles) {
       if (c.outcome !== 'kept' || !c.skillName || (c.sharedTo ?? []).includes(profile)) continue
-      out.push({ kind: 'share', from: other, cycleId: c.id, skillName: c.skillName, why: `${residentName(other)}이(가) 연습으로 발전을 확인한 스킬이에요`, priority: 1 })
+      out.push({ kind: 'share', from: other, cycleId: c.id, skillName: c.skillName, why: `${josa(residentName(other), '이', '가')} 연습으로 발전을 확인한 스킬이에요`, priority: 1 })
       break
     }
   }

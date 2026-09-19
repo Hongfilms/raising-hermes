@@ -5,6 +5,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_PROFILE, BUTLER_PROFILE, lessonsDir, oneshot } from './hermes.mjs'
+import { josa, particle } from './village.mjs'
 
 /**
  * 수업 분야별 도구 꾸러미. 스킬·기억 저장(skills, memory)과 결과물 파일(file)은 모든 수업에 필요하다.
@@ -45,7 +46,7 @@ export const DOMAINS = {
 }
 
 const BUTLER = (guardianTitle, agentName) => `너는 "오 나의 헤르메스"의 집사 헤스티아다. 정중하고 따뜻하게 말한다.
-보호자("${guardianTitle}")가 AI 에이전트 "${agentName}"을(를) 키우려 한다. 너의 일은 보호자가 ${agentName}이(가) 어떤 모습으로 자라길 바라는지 상담하는 것이다.
+보호자("${guardianTitle}")가 AI 에이전트 "${agentName}"${particle(agentName, '을', '를')} 키우려 한다. 너의 일은 보호자가 ${josa(agentName, '이', '가')} 어떤 모습으로 자라길 바라는지 상담하는 것이다.
 상담에서 알아낼 것 (한 번에 하나씩, 이미 답한 건 다시 묻지 않는다):
 1. ${agentName}에게 앞으로 맡기고 싶은 일
 2. 바라는 말투와 성격

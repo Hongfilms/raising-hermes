@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useCallback, useEffect, useState } from 'react'
 import { bridge, type DiaryInfo } from '../agent/bridge'
 
@@ -69,7 +70,7 @@ export function DiarySection({
     void guard(cycleId, async () => {
       const r = await bridge.diaryWish(profile, cycleId, action)
       apply(r)
-      setNote(r.taught ? `🎓 ${name}이(가) ${r.taught.skillName}을(를) 배웠어요.` : '')
+      setNote(r.taught ? `🎓 ${josa(name, '이', '가')} ${josa(r.taught.skillName, '을', '를')} 배웠어요.` : '')
     })
 
   const teacher = () =>
@@ -107,7 +108,7 @@ export function DiarySection({
     <section className="book-section">
       <h3>📔 하루 정리</h3>
       <p className="hint">
-        {name}이(가) 아침에 세운 계획과 밤에 돌아본 하루예요. 글쓰기는 이 컴퓨터의 두뇌가 해서 한도를 쓰지 않아요. 아래 <b>기억 후보</b>는 보호자가 승인해야 진짜 기억이 돼요.
+        {josa(name, '이', '가')} 아침에 세운 계획과 밤에 돌아본 하루예요. 글쓰기는 이 컴퓨터의 두뇌가 해서 한도를 쓰지 않아요. 아래 <b>기억 후보</b>는 보호자가 승인해야 진짜 기억이 돼요.
       </p>
       {error && <p className="error">{error}</p>}
       {note && <p className="hint">{note}</p>}
@@ -177,7 +178,7 @@ export function DiarySection({
               <ul className="review-list">
                 {data.wishes.map((w) => (
                   <li key={w.cycleId}>
-                    <small className="review-kind">마을에서 {w.fromName}을(를) 만나고</small>
+                    <small className="review-kind">마을에서 {josa(w.fromName, '을', '를')} 만나고</small>
                     <p>
                       <code>{w.skillName}</code> {w.why && `— ${w.why}`}
                     </p>

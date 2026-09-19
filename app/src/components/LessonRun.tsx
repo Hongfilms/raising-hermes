@@ -1,3 +1,4 @@
+import { josa } from '../game/josa'
 import { useEffect, useState } from 'react'
 import type { Grade, GameState, GuardianReview, Learned, LessonJob, Snapshot } from '../game/types'
 import { bridge } from '../agent/bridge'
@@ -168,7 +169,7 @@ export function LessonRun({ game, jobId, onFinish, onHide }: Props) {
           <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={stageOfGame(game)} mood="normal" size={150} className="idle" />
           <div>
             <p className="big-line">
-              {game.name}이(가) {isExam ? '시험을 보고' : isWork ? '맡긴 일을 하고' : '과제를 하고'} 있어요 <span className="dots" />
+              {josa(game.name, '이', '가')} {isExam ? '시험을 보고' : isWork ? '맡긴 일을 하고' : '과제를 하고'} 있어요 <span className="dots" />
             </p>
             <p className="phase">
               {job.phase} · {formatDuration(job.elapsedMs)}
@@ -226,14 +227,14 @@ export function LessonRun({ game, jobId, onFinish, onHide }: Props) {
                     placeholder={verdict === 'good' ? '예: 출처를 문장마다 달아 준 게 좋았어. 다음에도 그렇게 해줘.' : '예: 너무 길어. 핵심만 3줄로 정리해줘.'}
                   />
                   <button className="btn" disabled={training} onClick={() => void teach()}>
-                    {training ? `${game.name}이(가) 스킬을 고치는 중…` : '🧑‍🏫 이 피드백으로 가르치기 (약 2~3만 토큰)'}
+                    {training ? `${josa(game.name, '이', '가')} 스킬을 고치는 중…` : '🧑‍🏫 이 피드백으로 가르치기 (약 2~3만 토큰)'}
                   </button>
                 </>
               )}
               {trained && (
                 <div className="pop">
                   <p className={trained.ok ? 'ok-line' : 'error'}>
-                    {trained.ok ? `✅ ${game.name}이(가) 피드백을 반영했어요` : `반영하지 못했어요${trained.error ? `: ${trained.error}` : ''}`} · 🔋 {formatTokens(trained.tokens)}
+                    {trained.ok ? `✅ ${josa(game.name, '이', '가')} 피드백을 반영했어요` : `반영하지 못했어요${trained.error ? `: ${trained.error}` : ''}`} · 🔋 {formatTokens(trained.tokens)}
                   </p>
                   <LearnedList learned={trained.learned} empty="스킬이나 기억에 달라진 점이 없어요." />
                 </div>

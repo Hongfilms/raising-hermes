@@ -97,6 +97,8 @@ export function josa(word, withFinal, withoutFinal) {
   const hasFinal = code >= 0 && code <= 11171 ? code % 28 !== 0 : /[013678lmnr]$/i.test(last)
   return `${word}${hasFinal ? withFinal : withoutFinal}`
 }
+/** 조사만 — `"${제목}"${particle(제목, '을', '를')}` 처럼 따옴표 뒤에 붙일 때 */
+export const particle = (word, withFinal, withoutFinal) => josa(String(word ?? ''), withFinal, withoutFinal).slice(String(word ?? '').length)
 
 // ── 마을 소식 ──
 export const news = (limit = 60) => readJson(NEWS_FILE, []).slice(0, limit)
