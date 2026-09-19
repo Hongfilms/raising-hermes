@@ -1,12 +1,13 @@
 import { Modal } from './ui'
 
-type Id = 'lessons' | 'exam' | 'learning' | 'butler' | 'talk' | 'work' | 'summon' | 'courier' | 'studio' | 'village' | 'gallery' | 'book' | 'review' | 'stamina' | 'shop' | 'room' | 'settings'
+type Id = 'schedule' | 'lessons' | 'exam' | 'learning' | 'butler' | 'talk' | 'work' | 'summon' | 'courier' | 'studio' | 'village' | 'gallery' | 'book' | 'review' | 'stamina' | 'shop' | 'room' | 'settings'
 
 /** 방에 가구가 없거나 무엇이 어디 있는지 헷갈릴 때 — 모든 기능을 무리 지어 한눈에 */
 const GROUPS: { title: string; items: { id: Id; label: string; where: string; needsBrain?: boolean }[] }[] = [
   {
     title: '키우기',
     items: [
+      { id: 'schedule', label: '이번 주 일과', where: '달력' },
       { id: 'lessons', label: '수업', where: '책상', needsBrain: true },
       { id: 'exam', label: '실력 시험', where: '칠판', needsBrain: true },
       { id: 'learning', label: '스스로 연습', where: '칠판', needsBrain: true },

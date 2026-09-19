@@ -25,6 +25,7 @@ import { CourierBoard } from './components/CourierBoard'
 import { Studio } from './village/Studio'
 import { Summon } from './components/Summon'
 import { AllMenu } from './components/AllMenu'
+import { ScheduleBoard } from './components/ScheduleBoard'
 import { ExamBoard } from './components/ExamBoard'
 import { RemoteSection } from './components/RemoteSection'
 import { StaminaPanel } from './components/StaminaPanel'
@@ -35,7 +36,7 @@ import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -50,6 +51,17 @@ export default function App() {
   const [reviewPending, setReviewPending] = useState(0)
   const [courierPending, setCourierPending] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [today, setToday] = useState<{ label: string; icon: string; enabled: boolean } | null>(null)
+  const loadToday = useCallback(async () => {
+    try {
+      const s = await bridge.schedule(activeProfile())
+      const a = s.activities[s.today.activity]
+      setToday({ label: a.label, icon: a.icon, enabled: s.enabled })
+    } catch {
+      setToday(null)
+    }
+  }, [])
+  const todayPlan = today?.enabled ? `${today.icon} ${today.label}` : null
   const [outside, setOutside] = useState(false)
   const [fading, setFading] = useState(false)
   const [stamina, setStamina] = useState<StaminaInfo>()
@@ -142,7 +154,19 @@ export default function App() {
     if (!connected || screen !== 'main') return
     void checkLogin(profile)
     void refresh(profile)
-  }, [connected, screen, profile, checkLogin, refresh])
+    void loadToday()
+  }, [connected, screen, profile, checkLogin, refresh, loadToday])
+
+  // 일과표가 바꾼 게임 기록(수업 확인 기다림 등)을 1분마다 받아온다 — 창을 켜 둔 채여도 보이게
+  useEffect(() => {
+    if (!connected || screen !== 'main') return
+    const timer = window.setInterval(() => {
+      void syncGame(activeProfile())
+        .then((g) => g && setGame(g))
+        .catch(() => undefined)
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [connected, screen])
 
   // 방 벽에 걸 작품: 가장 최근에 전시한 그림 (창을 닫을 때마다 다시 읽는다)
   useEffect(() => {
@@ -384,7 +408,9 @@ export default function App() {
       ? `${game.guardianTitle}, 저는 어떤 헤르메스가 되면 좋을까요? 집사님과 이야기해 주세요!`
       : growth.stage === 0
         ? `우우~ ${game.guardianTitle}! 헤르헤르! (수업 듣고 싶어요)`
-        : `${game.guardianTitle}! 오늘은 어떤 걸 배워 볼까요?`
+        : today?.enabled
+          ? `${game.guardianTitle}! 오늘은 ${today.icon} ${today.label} 날이에요.`
+          : `${game.guardianTitle}! 오늘은 어떤 걸 배워 볼까요?`
 
   return (
     <div className="app">
@@ -459,6 +485,10 @@ export default function App() {
             </div>
           </div>
           <nav className="dock" aria-label="방 밖의 메뉴">
+            <button className="dock-btn primary" disabled={!connected} onClick={() => setModal('schedule')}>
+              <b>이번 주 일과</b>
+              <small>{todayPlan ? `오늘 · ${todayPlan}` : '요일마다 할 일'}</small>
+            </button>
             <button className="dock-btn" onClick={() => setModal('shop')}>
               <b>꾸미기</b>
               <small>상점 · 가구 · 벽지</small>
@@ -466,10 +496,6 @@ export default function App() {
             <button className="dock-btn" disabled={!connected || loginNeeded} onClick={() => setModal('studio')}>
               <b>공방</b>
               <small>여럿이 이어서 일하기</small>
-            </button>
-            <button className="dock-btn" disabled={!connected} onClick={() => setModal('village')}>
-              <b>마을 게시판</b>
-              <small>주민 · 의뢰 · 소식</small>
             </button>
             <button className="dock-btn ghost" onClick={() => setMenuOpen(true)}>
               <b>모든 메뉴</b>
@@ -522,6 +548,7 @@ export default function App() {
       {modal === 'courier' && <CourierBoard game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'studio' && <Studio game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'summon' && <Summon onClose={() => setModal(null)} />}
+      {modal === 'schedule' && <ScheduleBoard game={game} onClose={() => { setModal(null); void loadToday() }} />}
       {menuOpen && (
         <AllMenu
           connected={connected}

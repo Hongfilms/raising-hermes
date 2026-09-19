@@ -294,6 +294,30 @@ export interface DiaryInfo {
   pending: number
 }
 
+/** 📅 일과표 */
+export type Activity = 'lesson' | 'practice' | 'exam' | 'work' | 'hobby' | 'village' | 'rest'
+export type DayId = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat'
+export interface ScheduleLog {
+  date: string
+  day: DayId
+  at: number
+  activity: Activity
+  status: 'started' | 'done' | 'rested' | 'skipped' | 'failed'
+  note?: string
+  jobId?: string
+}
+export interface ScheduleInfo {
+  enabled: boolean
+  hour: number
+  week: Record<DayId, Activity>
+  log: ScheduleLog[]
+  today: { day: DayId; date: string; activity: Activity; done: ScheduleLog | null }
+  estimate: { tokens: number; per: Partial<Record<Activity, number>>; counts: Partial<Record<Activity, number>>; usualWeek: number | null; share: number | null; basedOnDays: number }
+  activities: Record<Activity, { label: string; icon: string; cloud: boolean }>
+  days: DayId[]
+  dayLabel: Record<DayId, string>
+}
+
 /** 🌱 취미 창작 — 주민이 매일 스스로 만드는 작은 작품 (로컬, 한도 0) */
 export interface HobbyWork {
   folder: string
@@ -491,6 +515,9 @@ export const bridge = {
     call<{ started?: boolean; queued?: boolean; jobId?: string; name: string; request: CourierRequest }>('summon', {
       body: { text, from: window.location.port === '8788' ? 'phone' : 'screen' },
     }),
+  schedule: (profile: string) => call<ScheduleInfo>(`schedule?${q(profile)}`),
+  saveSchedule: (profile: string, change: { enabled?: boolean; hour?: number; week?: Partial<Record<DayId, Activity>> }) =>
+    call<ScheduleInfo>('schedule', { body: { profile, ...change } }),
   hobby: () => call<HobbyInfo>('hobby'),
   saveHobby: (settings: Partial<HobbyInfo['settings']>) => call<{ settings: HobbyInfo['settings'] }>('hobby/settings', { body: settings }),
   runHobby: (profile: string, format?: HobbyWork['format']) => call<{ started: boolean }>('hobby/run', { body: { profile, format } }),

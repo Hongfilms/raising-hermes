@@ -687,3 +687,47 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .heart-row { display: flex; gap: 1rem; margin: 0.6rem 0 0.2rem; font-size: 0.92rem; }
 .heart-row b { font-family: 'Jua', sans-serif; font-weight: 400; }
 .room .furn.open { z-index: 30; }
+
+/* ── 📅 이번 주 일과 ── */
+.dock { grid-template-columns: 1.3fr 1fr 1fr 1fr; }
+.dock-btn.primary { background: linear-gradient(var(--gold-hi), var(--gold)); color: #3a2608; }
+.dock-btn.primary small { color: #5a3d12; }
+.sched-head { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; justify-content: space-between; }
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.4rem; margin: 0.7rem 0; }
+.day { position: relative; }
+.day-card { width: 100%; display: grid; justify-items: center; gap: 0.15rem; padding: 0.55rem 0.2rem; border-radius: 12px; border: 2px solid var(--parchment-2); background: #fff; cursor: pointer; min-width: 0; }
+.day-card:hover { border-color: var(--gold); }
+.day.today .day-card { border-color: var(--gold-dark); box-shadow: 0 0 0 3px var(--gold-hi); background: #fffaf0; }
+.day.free .day-card { background: #f5fbf2; }
+.day.today.free .day-card { background: #f5fbf2; }
+.day-card small { color: var(--ink-soft); font-size: 0.75rem; }
+.day-icon { font-size: 1.6rem; line-height: 1.2; }
+.day-card b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.day-status { font-style: normal; font-size: 0.7rem; padding: 0 0.35rem; border-radius: 999px; background: var(--parchment-2); }
+.day-status.done { background: #d9f3e8; }
+.day-status.started { background: #fff1c2; }
+.day-status.rested, .day-status.skipped { background: #eee; }
+.day-status.failed { background: #fbd9df; }
+.day-menu { position: absolute; top: 100%; left: 50%; transform: translate(-50%, 6px); z-index: 30; display: grid; gap: 0.1rem; min-width: 10rem; background: #fffaf0; border: 2px solid var(--gold); border-radius: 12px; padding: 0.35rem; box-shadow: 0 8px 18px rgba(20, 10, 30, 0.3); }
+.day-menu button { display: flex; justify-content: space-between; gap: 0.6rem; text-align: left; border: 0; background: none; padding: 0.4rem 0.55rem; border-radius: 8px; font-size: 0.9rem; cursor: pointer; }
+.day-menu button:hover, .day-menu button.on { background: var(--parchment-2); }
+.day-menu small { color: var(--ink-soft); font-size: 0.72rem; }
+.sched-cost { display: grid; gap: 0.2rem; background: #fffaf0; border: 2px dashed var(--parchment-2); border-radius: 12px; padding: 0.6rem 0.8rem; }
+.sched-cost b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 1.05rem; }
+.sched-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+.sched-log li { display: grid; grid-template-columns: 6.5rem 1fr; gap: 0.1rem 0.6rem; background: #fff; border-radius: 10px; padding: 0.4rem 0.6rem; font-size: 0.9rem; }
+.sched-log small { grid-column: 2; color: var(--ink-soft); }
+.log-day { color: var(--ink-soft); font-size: 0.82rem; }
+@media (max-width: 640px) {
+  .week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dock { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.sched-head .via-toggle { white-space: nowrap; }
+.day-card.picking { border-color: var(--rose); box-shadow: 0 0 0 3px #fbd9df; }
+.day-picker { display: grid; gap: 0.4rem; margin-bottom: 0.7rem; background: #fffaf0; border: 2px solid var(--gold); border-radius: 12px; padding: 0.6rem 0.7rem; }
+.day-picker b { font-family: 'Jua', sans-serif; font-weight: 400; }
+.day-picker > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.35rem; }
+.day-picker button { display: grid; justify-items: center; gap: 0.1rem; padding: 0.45rem 0.3rem; border-radius: 10px; border: 2px solid var(--parchment-2); background: #fff; cursor: pointer; white-space: nowrap; font-size: 0.88rem; }
+.day-picker button span { font-size: 1.3rem; }
+.day-picker button small { color: var(--ink-soft); font-size: 0.7rem; }
+.day-picker button.on, .day-picker button:hover { border-color: var(--gold-dark); background: #fff6da; }

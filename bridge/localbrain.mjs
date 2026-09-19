@@ -14,6 +14,8 @@ const OLLAMA = process.env.OMH_OLLAMA_URL ?? 'http://127.0.0.1:11434'
 const FILE = join(VILLAGE_DIR, 'local-brain.json')
 export const DEFAULT_LOCAL_MODEL = 'qwen3.5:9b'
 const MAX_WAITING = 2
+/** 한자(중국어) — 주민의 한국어 말에는 나오지 않아야 한다 */
+const HAN = /[\u3400-\u9fff\uf900-\ufaff]/
 
 let tags = { at: 0, models: null }
 let chain = Promise.resolve()
@@ -73,23 +75,31 @@ export async function thinkJson(prompt, { timeoutMs = 30_000, maxTokens = 220, t
     }
     const started = Date.now()
     stats.calls++
-    try {
+    const ask = async (text, temp) => {
       const r = await fetch(`${OLLAMA}/api/generate`, {
         method: 'POST',
         signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({
           model: status.model,
-          prompt,
+          prompt: text,
           format: 'json',
           stream: false,
           think: false,
           keep_alive: '2m',
-          options: { temperature, num_ctx: 4096, num_predict: maxTokens },
+          options: { temperature: temp, num_ctx: 4096, num_predict: maxTokens },
         }),
       })
-      const j = await r.json()
+      return JSON.parse((await r.json()).response)
+    }
+    try {
+      let parsed = await ask(prompt, temperature)
+      // 작은 모델이 가끔 한국어 문장에 중국어를 섞는다 ("시험을没见过하므로") → 한 번 더, 그래도 섞이면 버린다
+      if (HAN.test(JSON.stringify(parsed))) {
+        stats.retried = (stats.retried ?? 0) + 1
+        parsed = await ask(`${prompt}\n\n(중요: 모든 문장을 한국어로만 쓴다. 한자·중국어·일본어를 한 글자도 쓰지 않는다.)`, Math.max(0.3, temperature - 0.3))
+        if (HAN.test(JSON.stringify(parsed))) throw new Error('한국어가 아닌 글자가 섞였어요')
+      }
       stats.lastMs = Date.now() - started
-      const parsed = JSON.parse(j.response)
       stats.ok++
       return parsed
     } catch (error) {

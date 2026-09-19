@@ -28,6 +28,7 @@ import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRout
 import { decideProposal, markProposalDone, proposalList, refreshProposals } from './proposals.mjs'
 import { draw, grantKey, mediaGuide, mediaStatus, render, revokeKey, speak, useKey } from './media.mjs'
 import { hobbyBusy, hobbyFile, hobbySettings, hobbyWorks, makeHobby, nextHobbyist, saveHobbySettings } from './hobby.mjs'
+import { ACTIVITIES, GIVE_UP_HOUR, doneToday, logToday, nextLesson, readSchedule, restingToday, scheduleInfo, todayDay, updateSchedule as updateWeek } from './schedule.mjs'
 import { addToBasket, hangOnWall, lineToQuest, placeItem, removeFromBasket, removeItem, studioInfo, unhang } from './studio.mjs'
 import { AUTO_MIN_STAMINA, addDuty, courierInfo, parseSummon, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
@@ -540,6 +541,136 @@ setInterval(() => {
   void makeHobby(profile).catch((error) => console.error('취미 창작 실패:', error?.message ?? error))
 }, 10 * 60_000)
 
+// ── 📅 일과표: 5분마다 오늘 할 일을 본다 ──
+
+/** 게임 기록에 "수업 결과 확인 기다림"을 남긴다 (보호자가 👍/👎로 확인해야 결과가 저장된다) */
+function markActiveJob(profile, jobId, change = (g) => g) {
+  for (let i = 0; i < 3; i++) {
+    const save = readSave(profile)
+    if (!save.game) return false
+    const r = writeSave(profile, save.rev, { ...change(save.game), activeJobId: jobId })
+    if (!r.conflict) return true
+  }
+  return false
+}
+
+/** 📊 볼 시험 — 아직 안 본 분야부터, 다 봤으면 가장 약한 분야 */
+function examDomainFor(profile) {
+  const game = readSave(profile).game
+  const best = {}
+  for (const e of game?.exams ?? []) {
+    const s = e.result?.grade?.score
+    if (s != null && !e.model) best[e.domain] = Math.max(best[e.domain] ?? 0, s)
+  }
+  const untested = Object.keys(EXAMS).find((d) => best[d] == null)
+  if (untested) return untested
+  return Object.entries(best).sort((a, b) => a[1] - b[1])[0]?.[0] ?? Object.keys(EXAMS)[0]
+}
+
+async function runScheduledCloud(profile, activity) {
+  const name = residentName(profile)
+  const pending = readSave(profile).game?.activeJobId
+  if ((activity === 'lesson' || activity === 'exam') && pending) {
+    logToday(profile, { activity, status: 'skipped', note: '지난 수업 결과를 먼저 확인해 주세요 (결과 창에서 👍/👎)' })
+    return
+  }
+  if (activity === 'lesson') {
+    const n = nextLesson(profile)
+    if (!n) return logToday(profile, { activity, status: 'skipped', note: '남은 수업이 없어요 — 집사와 새 수업을 짜 보세요' })
+    const started = startJob({ id: randomUUID(), type: 'lesson', profile, lesson: n.lesson, goal: n.goal, previousLessons: n.previous, status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
+    markActiveJob(profile, started.jobId)
+    logToday(profile, { activity, status: 'started', jobId: started.jobId, note: n.lesson.title })
+    addNews([{ icon: '📅', profile, text: `${josa(name, '이', '가')} 일과대로 수업 「${n.lesson.title}」${particle(n.lesson.title, '을', '를')} 시작했어요.` }])
+  } else if (activity === 'exam') {
+    const lesson = examLesson(examDomainFor(profile), null)
+    const started = startJob({ id: randomUUID(), type: 'lesson', profile, lesson, goal: null, previousLessons: [], status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
+    // 화면의 addExam과 같게: 시험 기록에 넣고 결과 확인을 기다린다
+    markActiveJob(profile, started.jobId, (g) =>
+      g.exams?.some((e) => e.id === lesson.id) ? g : { ...g, exams: [{ ...lesson, source: 'exam', status: 'todo', attempts: 0 }, ...(g.exams ?? [])].slice(0, 100) },
+    )
+    logToday(profile, { activity, status: 'started', jobId: started.jobId, note: lesson.title })
+    addNews([{ icon: '📅', profile, text: `${josa(name, '이', '가')} 일과대로 ${lesson.title}${particle(lesson.title, '을', '를')} 보러 갔어요.` }])
+  } else if (activity === 'practice') {
+    const started = await startLearning(profile)
+    if (started.skipped) return logToday(profile, { activity, status: 'rested', note: started.skipped })
+    logToday(profile, { activity, status: 'started', jobId: started.jobId })
+    addNews([{ icon: '📅', profile, text: `${josa(name, '이', '가')} 일과대로 스스로 연습하러 갔어요.` }])
+  } else if (activity === 'work') {
+    const req = courierInfo().requests.find((r) => r.status === 'pending' && r.profile === profile)
+    if (!req) return logToday(profile, { activity, status: 'done', note: '밀린 일이 없어서 푹 쉬었어요' })
+    const taken = takeRequest(req.id)
+    const started = startJob(
+      { id: randomUUID(), type: 'lesson', profile, lesson: taken.lesson, courierId: taken.req.id, status: 'running', phase: '준비 중', startedAt: Date.now() },
+      runLesson,
+    )
+    markRunning(taken.req.id, started.jobId)
+    logToday(profile, { activity, status: 'started', jobId: started.jobId, note: taken.lesson.title })
+    addNews([{ icon: '📅', profile, text: `${josa(name, '이', '가')} 일과대로 밀린 일 「${taken.lesson.title}」${particle(taken.lesson.title, '을', '를')} 맡았어요.` }])
+  }
+}
+
+async function runScheduledLocal(profile, activity) {
+  const name = residentName(profile)
+  if (activity === 'rest') {
+    logToday(profile, { activity, status: 'done', note: '푹 쉬었어요' })
+    addNews([{ icon: '😴', profile, text: `${josa(name, '은', '는')} 오늘 쉬는 날이에요. 자동으로 도는 일도 오늘은 쉬어요.` }])
+  } else if (activity === 'hobby') {
+    if (hobbyBusy()) return // 다른 주민이 만드는 중 — 다음 차례에
+    logToday(profile, { activity, status: 'started' })
+    try {
+      const w = await makeHobby(profile)
+      logToday(profile, { activity, status: 'done', note: `「${w.title}」` })
+    } catch (error) {
+      logToday(profile, { activity, status: 'failed', note: error.message })
+    }
+  } else if (activity === 'village') {
+    const r = await runDaily({ profile, kind: 'plan' }).catch(() => null)
+    logToday(profile, { activity, status: 'done', note: r?.result?.text ? `오늘 계획: ${r.result.text}` : '마을을 한 바퀴 돌았어요' })
+  }
+}
+
+let scheduleBusy = false
+async function scheduleTick() {
+  if (scheduleBusy) return
+  scheduleBusy = true
+  try {
+    const hour = new Date().getHours()
+    for (const profile of residentProfiles()) {
+      const s = readSchedule(profile)
+      if (!s.enabled || hour < s.hour || doneToday(profile)) continue
+      const activity = s.week[todayDay()]
+      if (hour >= GIVE_UP_HOUR) {
+        logToday(profile, { activity, status: 'skipped', note: '오늘은 할 틈이 없었어요' })
+        continue
+      }
+      if (!ACTIVITIES[activity].cloud) {
+        await runScheduledLocal(profile, activity)
+        continue
+      }
+      if (runningJob()) continue // 다른 일이 끝나면 이어서
+      if (!residentInfo(profile).loggedIn) {
+        logToday(profile, { activity, status: 'skipped', note: '두뇌 로그인이 안 돼 있어요' })
+        continue
+      }
+      // 승인 없이 한도를 쓰는 길 — 체력을 확인했고 넉넉할 때만 (모르면 쉰다)
+      const st = await accountStamina(profile, { fresh: true }).catch(() => null)
+      const known = st?.available && st.stamina != null
+      if (!known || st.stamina < AUTO_MIN_STAMINA) {
+        logToday(profile, { activity, status: 'rested', note: known ? `체력이 ${st.stamina}%라 오늘은 쉬었어요` : '체력을 확인하지 못해 오늘은 쉬었어요' })
+        continue
+      }
+      await runScheduledCloud(profile, activity)
+      break // 한도를 쓰는 일은 한 번에 하나
+    }
+  } catch (error) {
+    console.error('일과표 실행 실패:', error?.message ?? error)
+  } finally {
+    scheduleBusy = false
+  }
+}
+// 시험할 때만 OMH_SCHEDULE_TICK_MS로 짧게 (평소 5분)
+setInterval(() => void scheduleTick(), Number(process.env.OMH_SCHEDULE_TICK_MS) || 5 * 60_000)
+
 /**
  * 🕊️ 전령 — 받는곳 폴더를 1분마다 살펴본다 (파일 읽기 + 로컬 두뇌라 한도를 쓰지 않는다).
  * "알아서 하기"를 켠 경우에만, 체력이 넉넉하고 다른 일이 없을 때 스스로 시작한다.
@@ -558,7 +689,9 @@ setInterval(async () => {
 
     // 정기 업무가 할 때가 됐으면 먼저 (보호자가 직접 정해 둔 일이라 승인 없이 시작한다)
     const duty = dueDuty()
-    if (duty) {
+    if (duty && restingToday(duty.profile)) {
+      // 😴 일과표에서 쉬는 날 — 정기 업무도 오늘은 쉰다 (내일 다시 때가 된다)
+    } else if (duty) {
       // 승인 없이 한도를 쓰는 길이라, 체력을 "확인했고 넉넉할 때"만 움직인다 (모르면 쉰다)
       const s = await accountStamina(duty.profile, { fresh: false }).catch(() => null)
       const known = s?.available && s.stamina != null
@@ -585,7 +718,7 @@ setInterval(async () => {
 
     if (!settings.autoRun) return
     const info = courierInfo()
-    const next = info.requests.find((r) => r.status === 'pending' && r.profile)
+    const next = info.requests.find((r) => r.status === 'pending' && r.profile && !restingToday(r.profile))
     if (!next) return
     // 마찬가지로, 체력을 확인하지 못하면 알아서 시작하지 않는다
     const s = await accountStamina(next.profile, { fresh: false }).catch(() => null)
@@ -817,6 +950,10 @@ const routes = {
       throw new HttpError(400, error.message)
     }
   },
+
+  /** 📅 일과표 — 한 주를 짜면 주민이 요일마다 알아서 지낸다 */
+  'GET /api/schedule': async ({ url }) => scheduleInfo(residentFrom(url)),
+  'POST /api/schedule': async ({ url, body }) => updateWeek(residentFrom(url, body), body),
 
   /** 🌱 취미 창작 — 주민이 매일 스스로 만드는 작은 작품 (로컬 두뇌·그림·목소리·영상, 한도 0) */
   'GET /api/hobby': async () => ({
