@@ -9,9 +9,10 @@ def main():
     req = json.load(sys.stdin)
     t0 = time.time()
     exe = os.path.join(os.path.dirname(sys.executable), "mflux-generate-z-image-turbo")
-    size = int(req.get("size", 1024))
+    width = int(req.get("width") or req.get("size", 1024))
+    height = int(req.get("height") or req.get("size", 1024))
     seed = int(req.get("seed", 0))
-    cmd = [exe, "--model", MODEL, "--prompt", req["prompt"], "--width", str(size), "--height", str(size),
+    cmd = [exe, "--model", MODEL, "--prompt", req["prompt"], "--width", str(width), "--height", str(height),
            "--steps", str(int(req.get("steps", 9))), "--seed", str(seed), "--output", req["out"]]
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
     if p.returncode != 0 or not os.path.exists(req["out"]):

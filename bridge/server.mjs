@@ -26,7 +26,7 @@ import { chatter, greet, worldState } from './world.mjs'
 import { TEACHER_MIN_STAMINA, diaryInfo, proposalAction, runDaily, teacherReview, wishAction } from './diary.mjs'
 import { classify, flushPrefix, localReply, pushLocal, routingSettings, saveRouting } from './chatroute.mjs'
 import { decideProposal, markProposalDone, proposalList, refreshProposals } from './proposals.mjs'
-import { draw, grantKey, mediaGuide, mediaStatus, render, revokeKey, speak, useKey } from './media.mjs'
+import { draw, grantKey, mediaGuide, mediaStatus, render, revokeKey, sheet, speak, useKey } from './media.mjs'
 import { hobbyBusy, hobbyFile, hobbySettings, hobbyWorks, makeHobby, nextHobbyist, saveHobbySettings } from './hobby.mjs'
 import { ACTIVITIES, GIVE_UP_HOUR, doneToday, logToday, nextLesson, readSchedule, restingToday, scheduleInfo, todayDay, updateSchedule as updateWeek } from './schedule.mjs'
 import { addToBasket, hangOnWall, lineToQuest, placeItem, removeFromBasket, removeItem, studioInfo, unhang } from './studio.mjs'
@@ -121,7 +121,7 @@ function send(res, code, data) {
 function allowed(req) {
   const host = req.headers.host ?? ''
   // 격리된 주민(도커 컨테이너)은 미디어 창구만 부를 수 있다 — 열쇠가 있어야 하고, 결과는 그 작업 폴더에만 쓴다
-  if (/^host\.docker\.internal(:\d+)?$/.test(host)) return /^\/api\/media\/(speak|draw|video)$/.test(String(req.url ?? '').split('?')[0])
+  if (/^host\.docker\.internal(:\d+)?$/.test(host)) return /^\/api\/media\/(speak|draw|video|sheet)$/.test(String(req.url ?? '').split('?')[0])
   if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) return false
   const origin = req.headers.origin
   return !origin || ALLOWED_ORIGINS.has(origin)
@@ -937,8 +937,19 @@ const routes = {
     let key
     try {
       key = useKey(body.key)
-      const r = await draw({ prompt: body.prompt, dir: key.dir, name: String(body.name ?? 'image.png'), steps: body.steps, size: body.size, seed: body.seed })
-      return { ok: true, file: basename(r.file), took: r.took, seed: r.seed }
+      const r = await draw({ prompt: body.prompt, dir: key.dir, name: String(body.name ?? 'image.png'), steps: body.steps, size: body.size, shape: body.shape, seed: body.seed })
+      return { ok: true, file: basename(r.file), took: r.took, seed: r.seed, size: `${r.width}x${r.height}`, prompt: r.prompt, ...(r.notes.length ? { notes: r.notes } : {}) }
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  /** 🎬 컷 그림들을 스토리보드 한 장으로 묶기 (로컬 Pillow, 몇 초) */
+  'POST /api/media/sheet': async ({ body }) => {
+    try {
+      const key = useKey(body.key)
+      const r = await sheet({ shots: body.shots, title: body.title, columns: body.columns, dir: key.dir, name: String(body.name ?? 'storyboard.png') })
+      return { ok: true, file: basename(r.file), shots: r.shots, took: r.took }
     } catch (error) {
       throw new HttpError(400, error.message)
     }

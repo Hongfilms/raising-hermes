@@ -633,6 +633,21 @@ terminal:
 - 시험: 가짜 hermes(`OMH_HERMES_BIN`)와 가짜 마을로 변경·거절(이상한 모델, default 프로필)·소식 문장을 확인. 진짜 주민 설정은 건드리지 않았다.
 - 다음: 사춘기 끝 "두뇌 맞춰 보기" 이벤트(두뇌 비교 시험 → 성년 때 집사가 추천 → 승인하면 이 버튼과 같은 길로 바꾸기).
 
+## 7-27. 🖼️ Z-Image가 엉터리로 그리던 원인과 고침 (2026-09-19)
+
+필름의 "SVG 스토리보드로 연출하기" 수업에서 Z-Image가 사진 한 장 위에 3×3 흰 칸만 그은 그림 + 가짜 한자 간판을 그렸다. 필름이 보낸 문장(`state.db`에서 확인):
+"A vertical 9:16 cinematic **storyboard** reference image … in a dim apartment entryway … **walking through** a neighborhood **toward a noodle shop and a dusk crosswalk** … **no readable text, no logos, no watermark** … **clear sequential visual flow**"
+
+| 원인 | 설명 | 고침 |
+|---|---|---|
+| 여러 장면을 한 장에 | 현관·골목·식당·횡단보도 + "storyboard/sequential" → 모델은 여러 컷을 못 그리고 "스토리보드 = 칸"만 흉내 냄 | 컷마다 한 장씩 그리고 `POST /api/media/sheet`(새, Pillow)로 번호·제목·설명과 함께 한 장에 묶는다. 이런 낱말은 브릿지가 지우고 `notes`로 알려 준다 |
+| 부정문 | Turbo는 부정문을 따르지 않고 "text·logo"를 떠올려 간판 글자를 그림 (학습 데이터상 한자) | 브릿지가 "no/without …" 구절을 지우고 알려 준다. 안내: 보여야 할 것을 적기(plain blank signboard) |
+| 늘 정사각형 | `draw.py`가 width=height=size로만 그려서 9:16 요청이 잘린 구도로 나옴 (우리 버그) | `shape`: square·portrait(576×1024)·landscape(1024×576)·tall·wide. 설명에 "9:16·vertical"이 있으면 알아서 세로 |
+| 시간 초과 중복 | 주민의 curl 제한 120초 < 그림 1~2분 → 끊긴 줄 알고 같은 그림을 한 번 더 | 안내 명령에 `-m 300` |
+
+- 주민 안내문(`mediaGuide`)에 그림 설명 쓰는 순서(샷·카메라 → 인물·행동 → 장소 → 빛 → 색 → 스타일)와 "같은 인물 묘사 한 줄을 모든 컷에" 규칙을 넣었다. 취미 창작 지시문의 "no text 넣기"도 뺐다.
+- 시험(로컬, 무료): 컷 하나씩 쓴 문장 2장 → 시트로 묶기 정상. 필름의 원래 문장 그대로 새 경로로 → 576×1024 한 장면, 칸 없음.
+
 ## 8. 비용 절감
 
 호출마다 고정으로 보내는 프롬프트 (`hermes -p ohmyhermes prompt-size`): 시스템 프롬프트 14.9KB + 도구 설명서 40.1KB(25개 도구). 수업은 AI를 여러 번 부르므로 이 고정분이 대부분을 차지한다.

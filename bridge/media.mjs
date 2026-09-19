@@ -87,21 +87,74 @@ export async function speak({ text, voice = 'F1', dir, name = 'voice.wav', speed
   return { file: out, seconds: r.seconds, took: r.took, voice }
 }
 
-export async function draw({ prompt, dir, name = 'image.png', steps = 9, size = 1024, seed }) {
+/** 그림 비율 — Z-Image는 16의 배수 크기로 그린다 */
+const SHAPES = {
+  square: [1024, 1024],
+  portrait: [576, 1024], // 9:16 (세로 영상·폰 화면)
+  landscape: [1024, 576], // 16:9 (가로 영상)
+  tall: [768, 1024], // 3:4
+  wide: [1024, 768], // 4:3
+}
+const SHAPE_ALIAS = { '1:1': 'square', '9:16': 'portrait', '16:9': 'landscape', '3:4': 'tall', '4:3': 'wide', vertical: 'portrait', horizontal: 'landscape' }
+
+/**
+ * Z-Image가 잘못 알아듣는 표현을 걸러 낸다 (2026-09-19 스토리보드 수업에서 확인):
+ * - "no text, no logos" 같은 부정문: 이 모델(Turbo)은 부정문을 따르지 않고, 오히려 "글자·간판"을 떠올려 가짜 한자 간판을 그린다
+ * - "storyboard / panels / sequential" : 여러 컷을 한 장에 못 그리고, 사진 한 장 위에 칸만 그어 버린다
+ */
+export function tidyPrompt(prompt) {
+  const notes = []
+  let p = String(prompt ?? '')
+  const before = p
+  p = p.replace(/(^|[,.;]\s*)(no|without|avoid|not any)\s+[^,.;]*/gi, '$1').replace(/\s*,\s*(,\s*)+/g, ', ')
+  if (p !== before) notes.push('"no ○○" 같은 부정문은 지웠어요 — 이 모델은 부정문을 따르지 않고 오히려 그걸 그려요. 보이면 안 되는 건 적지 말고, 대신 보여야 할 것을 적어 주세요(예: plain blank signboard).')
+  const multi = /\b(storyboard|story board|panels?|comic strip|collage|split[- ]screen|sequential|sequence of|grid of|multiple scenes|triptych)\b/gi
+  if (multi.test(p)) {
+    p = p.replace(multi, '').replace(/\s{2,}/g, ' ')
+    notes.push('한 장에는 한 장면만 그릴 수 있어요. 여러 컷은 컷마다 따로 그린 뒤 /api/media/sheet로 한 장에 묶어 주세요.')
+  }
+  if (/[가-힣]/.test(p)) notes.push('그림 설명은 영어로 적어야 더 정확해요.')
+  p = p.replace(/^[\s,.;]+|[\s,.;]+$/g, '').replace(/\s+,/g, ',')
+  return { prompt: p, notes }
+}
+
+export async function draw({ prompt, dir, name = 'image.png', steps = 9, size = 1024, shape, seed }) {
   if (!existsSync(IMAGE_MODEL)) throw new Error('그림 모델이 아직 없어요')
-  const body = clean(prompt, MAX_PROMPT)
+  const { prompt: body, notes } = tidyPrompt(clean(prompt, MAX_PROMPT))
   if (!body) throw new Error('무엇을 그릴지 적어 주세요')
   const out = safeOut(dir, name)
+  // 비율을 따로 안 줬어도 설명에 "9:16·세로"가 있으면 그 비율로 (예전엔 늘 정사각형이라 세로 시안이 잘렸다)
+  const guessed = /9:16|\bvertical\b|\bportrait (format|orientation)\b/i.test(body) ? 'portrait' : /16:9|\bwidescreen\b|\bhorizontal\b/i.test(body) ? 'landscape' : null
+  const key = SHAPE_ALIAS[shape] ?? shape ?? guessed
+  const sq = [768, 1024, 1280].includes(Number(size)) ? Number(size) : 1024
+  const [width, height] = SHAPES[key] ?? [sq, sq]
   const r = await runPython('draw.py', {
     prompt: body,
     steps: Math.min(16, Math.max(4, Number(steps) || 9)),
-    size: [768, 1024, 1280].includes(Number(size)) ? Number(size) : 1024,
+    width,
+    height,
     seed: Number.isInteger(seed) ? seed : Math.floor(Math.random() * 2 ** 31),
     model_dir: IMAGE_MODEL,
     out,
   })
   if (!r.ok) throw new Error(`그림을 그리지 못했어요: ${r.error}`)
-  return { file: out, took: r.took, seed: r.seed }
+  return { file: out, took: r.took, seed: r.seed, width, height, prompt: body, notes }
+}
+
+/** 🎬 스토리보드 시트 — 컷마다 따로 그린 그림을 번호·제목·설명과 함께 한 장으로 묶는다 */
+export async function sheet({ shots, title, dir, name = 'storyboard.png', columns }) {
+  const list = (Array.isArray(shots) ? shots : []).slice(0, 24).map((s, i) => {
+    const image = String(s?.image ?? '')
+    const src = safeOut(dir, image)
+    if (!image || !existsSync(src)) throw new Error(`${i + 1}번 컷의 그림 파일이 없어요: ${image || '(비어 있음)'}`)
+    return { image: src, label: clean(s?.label, 40), caption: clean(s?.caption, 160) }
+  })
+  if (!list.length) throw new Error('묶을 컷이 없어요')
+  const out = safeOut(dir, name)
+  const cols = Math.min(4, Math.max(1, Number(columns) || (list.length <= 4 ? list.length : 3)))
+  const r = await runPython('sheet.py', { shots: list, title: clean(title, 60), columns: cols, out }, { timeoutMs: 2 * 60_000 })
+  if (!r.ok) throw new Error(`시트를 만들지 못했어요: ${r.error}`)
+  return { file: out, shots: list.length, took: r.took }
 }
 
 /** 시화 카드 — 그림 위에 제목과 시(글)를 얹는다 */
@@ -166,8 +219,16 @@ export function mediaGuide(token, containerDir) {
   1) 시안·연습·장면 여러 장·영상용 그림 → 무조건 아래 무료 그림 도구
   2) 무료 그림으로 요구(정확한 글자, 아주 복잡한 구성, 최종 표지 한 장)를 못 맞출 때만 image_gen(유료)을 한 장 쓴다
   3) 어떤 도구를 왜 골랐는지 결과 메모에 한 줄 적는다
-${status.image.ready ? `- 그림(로컬, 몇십 초): curl -s -X POST ${url}/draw -H 'content-type: application/json' -d '{"key":"${token}","prompt":"영어로 쓴 그림 설명","name":"scene1.png"}'
-  · 연습·여러 장·시안은 이걸 쓴다. 최종 한 장을 더 좋게 뽑아야 할 때만 image_gen(유료)을 쓴다.` : ''}
+${status.image.ready ? `- 그림(로컬, 한 장 1~2분): curl -s -m 300 -X POST ${url}/draw -H 'content-type: application/json' -d '{"key":"${token}","prompt":"영어로 쓴 그림 설명","shape":"portrait","name":"shot01.png"}'
+  · shape: square(1:1) · portrait(9:16 세로) · landscape(16:9 가로) · tall(3:4) · wide(4:3). 명령 제한 시간은 넉넉히(300초) — 짧으면 끊긴 줄 알고 같은 그림을 또 그리게 된다.
+  · 그림 설명 잘 쓰는 법 (이 모델은 문장을 글자 그대로 그린다):
+    1) 한 장에는 한 순간·한 장소만. "storyboard, panels, sequence"처럼 여러 컷을 한 장에 담으려 하면 사진 한 장 위에 칸만 그어진다.
+    2) 순서: 샷 크기·카메라(예: low-angle close-up, 35mm) → 누가·무엇을 하는지 → 어디서 → 빛·시간 → 색·질감 → 스타일(film still 등).
+    3) "no text, no logos" 같은 부정문은 쓰지 않는다 — 오히려 가짜 간판 글자를 그린다. 대신 보여야 할 것을 적는다(plain blank signboard, empty wall).
+    4) 여러 컷이 같은 사람으로 보이게 하려면 인물 묘사 한 줄(나이·머리·옷·신발)을 모든 컷에 똑같이 붙인다.
+  · 응답의 "notes"가 있으면 읽고 다음 그림부터 고친다.
+- 스토리보드 시트(로컬, 몇 초): 컷마다 따로 그린 뒤 한 장으로 묶는다 — curl -s -X POST ${url}/sheet -H 'content-type: application/json' -d '{"key":"${token}","title":"작품 제목","name":"storyboard.png","shots":[{"image":"shot01.png","label":"멈춤","caption":"85mm 로우 앵글 클로즈업 · 발끝은 문밖으로"}]}'
+  · 연습·여러 장·시안은 이 무료 그림을 쓴다. 최종 한 장을 더 좋게 뽑아야 할 때만 image_gen(유료)을 쓴다.` : ''}
 ${status.tts.ready ? `- 목소리(로컬, 빠름): curl -s -X POST ${url}/speak -H 'content-type: application/json' -d '{"key":"${token}","text":"읽을 한국어 문장","voice":"F1","name":"narration.wav"}'
   · 목소리는 F1~F5(여성) M1~M5(남성) 중에 고른다.` : ''}
 - 영상(로컬, 몇 초): curl -s -X POST ${url}/video -H 'content-type: application/json' -d '{"key":"${token}","name":"video.mp4","scenes":[{"image":"scene1.png","audio":"scene1.wav","caption":"자막 한 줄"}]}'
