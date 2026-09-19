@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { GameState, Lesson } from '../game/types'
 import { bridge } from '../agent/bridge'
 import { LESSON_LIBRARY } from '../game/data/lessonLibrary'
@@ -31,6 +31,21 @@ export function CurriculumBoard({ game, running, onStart, onRetest, imageEnabled
   const [error, setError] = useState('')
   const [viewing, setViewing] = useState<Lesson | null>(null)
   const [comparing, setComparing] = useState<Lesson | null>(null)
+  // 📎 보호자가 수업에 붙인 자료 (수업마다) — 시작할 때 수업 폴더의 reference.md로 들어간다
+  const [refs, setRefs] = useState<Record<string, string>>({})
+
+  const attachFiles = async (lessonId: string, files: FileList | null) => {
+    if (!files?.length) return
+    const parts: string[] = []
+    for (const f of [...files].slice(0, 5)) {
+      if (f.size > 200_000) {
+        parts.push(`# ${f.name}\n(파일이 너무 커서 앞부분만 넣었어요)\n${(await f.text()).slice(0, 8000)}`)
+        continue
+      }
+      parts.push(`# ${f.name}\n${await f.text()}`)
+    }
+    setRefs((r) => ({ ...r, [lessonId]: [r[lessonId], ...parts].filter(Boolean).join('\n\n').slice(0, 20_000) }))
+  }
   const lessons = game.curriculum?.lessons ?? []
   const order = { failed: 0, todo: 1, done: 2 }
   const sorted = [...lessons].sort((a, b) => order[a.status ?? 'todo'] - order[b.status ?? 'todo'])
@@ -51,6 +66,12 @@ export function CurriculumBoard({ game, running, onStart, onRetest, imageEnabled
 
   const LessonCard = ({ lesson, inLibrary }: { lesson: Lesson; inLibrary?: boolean }) => {
     const status = lesson.status ?? 'todo'
+    // 앞 수업 결과물을 재료로 쓰는 수업인데 앞 수업을 아직 안 했으면 미리 알려 준다
+    const idx = lessons.findIndex((l) => l.id === lesson.id)
+    const prev = idx > 0 ? lessons[idx - 1] : null
+    const needsMaterial = /자료|보고서|폴더|초안|목록|결과물|원문/.test(lesson.task)
+    const prevMissing = !inLibrary && status !== 'done' && needsMaterial && prev && prev.status !== 'done'
+    const ref = refs[lesson.id] ?? ''
     return (
       <article className={`lesson ${inLibrary ? '' : status}`}>
         <header className="lesson-head">
@@ -82,6 +103,36 @@ export function CurriculumBoard({ game, running, onStart, onRetest, imageEnabled
           <p className="hint">익힐 스킬 이름: <code>{lesson.skillName}</code></p>
         </details>
         {!inLibrary && status === 'failed' && lesson.result?.reason && <p className="error">지난 실패: {lesson.result.reason}</p>}
+        {prevMissing && (
+          <p className="art-hint">
+            💡 앞 수업 「{prev!.title}」의 결과물을 재료로 쓰는 수업이에요. 앞 수업을 먼저 하면 더 좋아요. 그냥 시작해도 {game.name}이(가) 연습 재료를 스스로 준비해요.
+          </p>
+        )}
+        {!inLibrary && (
+          <details className="lesson-attach" open={!!ref}>
+            <summary>📎 자료 붙이기 (선택){ref ? ` · ${ref.length.toLocaleString()}자 붙임` : ''}</summary>
+            <p className="hint">쓰게 하고 싶은 글이 있으면 붙여 넣거나 파일을 고르세요 (txt·md·csv, 5개까지). 폴더를 만질 필요 없어요.</p>
+            <textarea
+              rows={4}
+              maxLength={20_000}
+              value={ref}
+              onChange={(e) => setRefs((r) => ({ ...r, [lesson.id]: e.target.value }))}
+              placeholder="예: 참고할 기사 본문, 메모, 표 등을 그대로 붙여 넣기"
+              aria-label="수업에 쓸 자료"
+            />
+            <div className="review-actions">
+              <label className="btn small ghost">
+                📂 파일 고르기
+                <input type="file" multiple accept=".txt,.md,.csv,.json,.tsv,text/*" hidden onChange={(e) => void attachFiles(lesson.id, e.target.files)} />
+              </label>
+              {ref && (
+                <button className="btn small ghost" onClick={() => setRefs((r) => ({ ...r, [lesson.id]: '' }))}>
+                  비우기
+                </button>
+              )}
+            </div>
+          </details>
+        )}
         <footer className="lesson-foot">
           {inLibrary ? (
             <button
@@ -110,7 +161,7 @@ export function CurriculumBoard({ game, running, onStart, onRetest, imageEnabled
                   🔁 재시험
                 </button>
               )}
-              <button className="btn small primary" disabled={running} onClick={() => onStart(lesson)}>
+              <button className="btn small primary" disabled={running} onClick={() => onStart(ref.trim() ? { ...lesson, reference: ref.trim() } : lesson)}>
                 {status === 'done' ? '한 번 더 (스킬 다듬기)' : status === 'failed' ? '다시 도전' : '수업 시작'}
               </button>
             </>
@@ -153,7 +204,7 @@ export function CurriculumBoard({ game, running, onStart, onRetest, imageEnabled
             )}
             <div className="lesson-grid">
               {sorted.map((l) => (
-                <LessonCard key={l.id} lesson={l} />
+                <Fragment key={l.id}>{LessonCard({ lesson: l })}</Fragment>
               ))}
             </div>
             <footer className="modal-foot">
@@ -169,7 +220,7 @@ export function CurriculumBoard({ game, running, onStart, onRetest, imageEnabled
       ) : (
         <div className="lesson-grid">
           {LESSON_LIBRARY.map((l) => (
-            <LessonCard key={l.skillName} lesson={{ ...l, id: `lib-${l.skillName}` }} inLibrary />
+            <Fragment key={l.skillName}>{LessonCard({ lesson: { ...l, id: `lib-${l.skillName}` }, inLibrary: true })}</Fragment>
           ))}
         </div>
       )}

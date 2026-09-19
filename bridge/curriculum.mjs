@@ -71,6 +71,8 @@ ${transcript(messages)}
 ${existing.length ? `\n[이미 있는 수업 — 겹치지 말고 그 다음 단계로]\n${existing.map((l) => `- ${l.title} (${l.domain}, 난이도 ${l.difficulty})`).join('\n')}\n` : ''}
 설계 원칙:
 - 수업은 에이전트가 실제로 수행하는 과제다. 결과물은 반드시 현재 폴더 안의 파일로 남긴다.
+- 각 수업은 혼자서 끝낼 수 있게 짠다. 보호자가 파일이나 자료를 따로 준비해 넣어야 하는 과제는 만들지 않는다.
+  재료가 필요하면 과제 안에서 스스로 모으게(조사) 하거나, 앞 수업을 쓸 때는 "앞 수업 「제목」의 결과물"처럼 제목으로 적는다.
 - 로그인, 결제, 메시지 발송, 시스템 설정 변경, 전역 설치가 필요한 과제는 금지.
 - 쉬운 것부터 어려운 것 순서. 목표 직업에 직접 필요한 분야를 중심으로, 신뢰·안전 수업을 최소 1개 포함.
 - title·task·why는 한국어로 쓰고, skill_name만 영문 kebab-case로 쓴다.
@@ -156,20 +158,30 @@ export function artGuideFor(domain, imageEnabled, unit) {
 `
 }
 
-export function lessonPrompt(lesson, goal, workdir, previous = [], { imageEnabled = false } = {}) {
+export function lessonPrompt(lesson, goal, workdir, previous = [], { imageEnabled = false, hasReference = false } = {}) {
   const domain = DOMAINS[lesson.domain] ?? DOMAINS.planning
   const artGuide = artGuideFor(lesson.domain, imageEnabled, '수업')
   const earlier = previous.length
     ? `
 [앞서 끝낸 수업의 결과물 — 필요할 때 읽기만 해]
 ${previous.map((p) => `- "${p.title}": ${p.files.map((f) => `${p.folder}/${f}`).join(', ')}`).join('\n')}
-과제가 이전 수업의 결과물(보고서·목록·초안 등)을 말하면 위 파일에서 찾아 써. 이전 수업 폴더의 파일은 고치지 마. 찾는 자료가 위에 없으면 지어내지 말고 없다고 적어.
+과제가 이전 수업의 결과물(보고서·목록·초안 등)을 말하면 위 파일에서 찾아 써. 이전 수업 폴더의 파일은 고치지 마.
 `
     : ''
+  const given = hasReference ? `\n[보호자가 준 자료] ${workdir}/reference.md — 먼저 읽고, 과제의 재료로 이걸 가장 먼저 써.\n` : ''
+  // 재료가 없다고 멈추면 수업이 비어 버린다 → 보호자에게 요구하지 말고 연습 재료를 스스로 준비한다
+  const selfPrep = `
+[재료가 없을 때]
+과제가 폴더 안의 자료(보고서·목록·초안·원문 등)를 전제하는데 ${hasReference ? '보호자가 준 자료에도, ' : ''}앞 수업 결과물에도 없으면,
+보호자에게 자료를 달라고 하지 말고 연습 재료를 스스로 준비해서 수업을 끝까지 해내.
+- 웹 도구가 있으면 짧게 조사해 실제 자료 2~3개를 모은다 (출처 표기).
+- 웹 도구가 없으면 practice-materials/ 폴더에 예시 자료 2~3개를 만들고, 각 파일 첫 줄에 "연습용 예시 자료 (실제 사실 아님)"라고 적는다.
+- 예시 자료의 수치·인용을 실제 사실처럼 결과물에 쓰지 않는다. 결과물에 어떤 재료로 연습했는지 한 줄 밝힌다.
+`
   return `[오마이헤르메스 수업: ${lesson.title}] (분야: ${domain.label}, 난이도 ${lesson.difficulty})
 수업 폴더: ${workdir}
 모든 결과물 파일은 반드시 이 수업 폴더 안에 절대 경로로 저장해. 홈 폴더나 다른 곳에 만들지 마.
-${earlier}${artGuide}
+${earlier}${given}${selfPrep}${artGuide}
 ${goal?.summary ? `보호자가 바라는 너의 모습: ${goal.summary}\n` : ''}${goal?.principles?.length ? `지켜야 할 원칙: ${goal.principles.join(' / ')}\n` : ''}
 과제: ${lesson.task}
 

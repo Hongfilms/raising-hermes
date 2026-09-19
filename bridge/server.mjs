@@ -290,7 +290,7 @@ async function runLesson(job) {
     job.staminaBefore = await accountStamina(profile, { fresh: true }).catch(() => null)
     job.before = await snapshot(profile)
     job.phase = isExam ? '시험 보는 중' : isWork ? '맡긴 일을 하는 중' : docker ? '격리된 수업 방에서 수업 중' : '수업 중'
-    if (isWork && lesson.reference) {
+    if (!isExam && lesson.reference) {
       mkdirSync(cwd, { recursive: true })
       writeFileSync(join(cwd, 'reference.md'), String(lesson.reference).slice(0, 20_000))
     }
@@ -303,7 +303,7 @@ async function runLesson(job) {
         ? examPrompt(lesson, toolCwd, { imageEnabled })
         : isWork
         ? workPrompt(lesson, goal, toolCwd, { imageEnabled, hasReference: !!lesson.reference, guardianTitle: residentInfo(profile).meta.guardianTitle })
-        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled })) + media, { cwd, toolCwd, toolsets, reasoning, model: job.settings.model, timeoutMs: 20 * 60_000 })
+        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled, hasReference: !!lesson.reference })) + media, { cwd, toolCwd, toolsets, reasoning, model: job.settings.model, timeoutMs: 20 * 60_000 })
     if (mediaKey) revokeKey(mediaKey)
     // 그림 도구가 캐시에 저장한 그림을 수업 폴더 images/ 로 가져온다 (에이전트가 복사를 못 했어도 결과물로 보이게)
     if (imageEnabled && existsSync(cacheImages)) {
@@ -727,8 +727,10 @@ const routes = {
     if (lesson.source === 'work') {
       if (!DOMAINS[lesson.domain] || lesson.skillName !== `omh-guardian-${lesson.domain}`) throw new HttpError(400, '맡길 일의 분야가 올바르지 않아요')
       lesson.task = String(lesson.task).slice(0, 4000)
-      if (lesson.reference) lesson.reference = String(lesson.reference).slice(0, 20_000)
     }
+    // 보호자가 붙인 자료 (맡긴 일·수업 모두) — 수업 폴더의 reference.md로 들어간다
+    if (lesson.reference) lesson.reference = String(lesson.reference).slice(0, 20_000)
+    if (lesson.source === 'exam') delete lesson.reference
     const previousLessons = (Array.isArray(body.previousLessons) ? body.previousLessons : []).slice(-20).map((p) => ({ id: String(p?.id ?? ''), title: String(p?.title ?? '') }))
     return startJob({ id: randomUUID(), type: 'lesson', profile, lesson, goal, previousLessons, status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
   },
