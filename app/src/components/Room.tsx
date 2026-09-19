@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { GameState, Stage } from '../game/types'
 import { wallpaperById } from '../game/data/furniture'
-import { ROOM_ITEMS, STARTER_ITEMS, type RoomAction, type RoomItem } from '../game/data/roomItems'
+import { ROOM_ITEMS, roomItem, type RoomAction, type RoomItem } from '../game/data/roomItems'
+import { itemPos, placedItems, storedItems } from '../game/room'
 import { art } from '../assets/art'
 import { HermesSprite } from './HermesSprite'
+import { josa } from '../game/josa'
 
 type Mood = 'happy' | 'normal' | 'tired' | 'upset'
 
@@ -23,6 +25,15 @@ interface Props {
   onTalk?: () => void
   /** 가구 위에 띄울 알림 수 (책장 = 확인할 것, 우편함 = 기다리는 일) */
   badges?: Partial<Record<string, number>>
+  /** ✏️ 꾸미기 중 — 가구를 끌어서 옮기고, 보관하고, 꺼내 놓는다 */
+  editing?: boolean
+  onMove?: (id: string, x: number, y: number) => void
+  onStore?: (id: string) => void
+  onPlace?: (id: string) => void
+  onResetLayout?: () => void
+  onEditDone?: () => void
+  /** 수업이 끝났을 때 떠오르는 "+N" 같은 알림 */
+  floaters?: { key: string; text: string; tone: 'stat' | 'gold' | 'stage' }[]
 }
 
 /**
@@ -30,13 +41,38 @@ interface Props {
  * 책상 = 수업, 칠판 = 시험·연습, 책장 = 기록, 우편함 = 일 시키기, 안락의자 = 집사, 이젤 = 작품, 시계 = 체력, 옷장 = 설정,
  * 창문 = 마을로, 주민 = 대화.
  */
-export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {} }: Props) {
+export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onStore, onPlace, onResetLayout, onEditDone, floaters = [] }: Props) {
   const wp = wallpaperById(game.wallpaper)
   const bg = art(`room/${wp.id}.png`)
   const [menu, setMenu] = useState<string | null>(null)
-  const owned = new Set(game.roomItems ?? STARTER_ITEMS)
-  // 뒤에 있는 것부터 그린다 (벽 → 바닥 안쪽 → 바닥 앞쪽)
-  const items = ROOM_ITEMS.filter((i) => owned.has(i.id) && art(i.art)).sort((a, b) => (a.wall ? -1 : b.wall ? 1 : a.y - b.y))
+  const roomRef = useRef<HTMLDivElement>(null)
+  const [drag, setDrag] = useState<{ id: string; px: number; py: number; sx: number; sy: number; x: number; y: number } | null>(null)
+  const placed = new Set(placedItems(game))
+  const posOf = (id: string) => (drag?.id === id ? { x: drag.x, y: drag.y } : itemPos(game, id))
+  // 뒤에 있는 것부터 그린다 (벽 → 바닥에 까는 것 → 바닥 안쪽 → 바닥 앞쪽)
+  const layer = (i: RoomItem) => (i.wall ? 0 : i.flat ? 1 : 2)
+  const items = ROOM_ITEMS.filter((i) => placed.has(i.id) && art(i.art)).sort((a, b) => layer(a) - layer(b) || (layer(a) === 2 ? posOf(a.id).y - posOf(b.id).y : 0))
+  const stored = storedItems(game)
+    .map((id) => roomItem(id))
+    .filter((i): i is RoomItem => !!i && !!art(i.art))
+
+  const startDrag = (e: React.PointerEvent, item: RoomItem) => {
+    if (!editing) return
+    e.preventDefault()
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    const p = itemPos(game, item.id)
+    setDrag({ id: item.id, px: e.clientX, py: e.clientY, sx: p.x, sy: p.y, x: p.x, y: p.y })
+  }
+  const moveDrag = (e: React.PointerEvent) => {
+    if (!drag || !roomRef.current) return
+    const r = roomRef.current.getBoundingClientRect()
+    setDrag({ ...drag, x: drag.sx + ((e.clientX - drag.px) / r.width) * 100, y: drag.sy + ((e.clientY - drag.py) / r.height) * 100 })
+  }
+  const endDrag = () => {
+    if (!drag) return
+    onMove?.(drag.id, drag.x, drag.y)
+    setDrag(null)
+  }
 
   const pick = (item: RoomItem) => {
     if (!item.actions.length) return
@@ -49,7 +85,15 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
   }
 
   return (
-    <div className="room" style={{ ['--wall' as string]: wp.wall, ['--floor' as string]: wp.floor }} onClick={(e) => e.target === e.currentTarget && setMenu(null)}>
+    <div
+      ref={roomRef}
+      className={`room ${editing ? 'editing' : ''}`}
+      style={{ ['--wall' as string]: wp.wall, ['--floor' as string]: wp.floor }}
+      onClick={(e) => e.target === e.currentTarget && setMenu(null)}
+      onPointerMove={moveDrag}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+    >
       {bg ? <img className="room-bg" src={bg} alt="" /> : <div className="room-window" aria-hidden />}
 
       {onGoOutside && (
@@ -59,11 +103,29 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
       )}
 
       {items.map((item) => {
-        const style = item.wall
-          ? { left: `${item.x}%`, top: `${item.y}%`, width: `${item.w}%` }
-          : { left: `${item.x}%`, bottom: `${100 - item.y}%`, width: `${item.w}%` }
+        const p = posOf(item.id)
+        const style = item.wall ? { left: `${p.x}%`, top: `${p.y}%`, width: `${item.w}%` } : { left: `${p.x}%`, bottom: `${100 - p.y}%`, width: `${item.w}%` }
         const interactive = item.actions.length > 0
         const badge = badges[item.id]
+        if (editing) {
+          // 꾸미기 중에는 transform을 쓰지 않는다 — 가구마다 쌓임 맥락이 생기면 뒤 가구의 ✕·이름표가 앞 가구에 묻힌다
+          const at = { ...style, left: `${p.x - item.w / 2}%` }
+          return (
+            <div key={item.id} className={`furn ${item.wall ? 'wall' : ''} edit ${drag?.id === item.id ? 'dragging' : ''}`} style={at} onPointerDown={(e) => startDrag(e, item)}>
+              <img src={art(item.art)} alt="" draggable={false} />
+              <span className="furn-label show">{item.name}</span>
+              <button
+                className="furn-store"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => onStore?.(item.id)}
+                aria-label={`${item.name} 보관하기`}
+                title={interactive ? `보관하면 ${josa(item.actions.map((a) => a.label).join('·'), '은', '는')} "모든 메뉴"에서 열어요` : '보관하기'}
+              >
+                ✕
+              </button>
+            </div>
+          )
+        }
         return (
           <div key={item.id} className={`furn ${item.wall ? 'wall' : ''} ${interactive ? 'live' : 'deco'} ${menu === item.id ? 'open' : ''}`} style={style}>
             {interactive ? (
@@ -104,7 +166,35 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
         </button>
       )}
 
-      <button className={`room-hero ${bounce ? 'hop' : ''}`} onClick={onTalk} aria-label={`${game.name}에게 말 걸기`}>
+      {floaters.map((f) => (
+        <span key={f.key} className={`floater ${f.tone}`}>
+          {f.text}
+        </span>
+      ))}
+
+      {editing && (
+        <div className="edit-bar">
+          <span>가구를 끌어서 옮겨요 · ✕ 는 보관</span>
+          <button className="btn small ghost" onClick={onResetLayout}>
+            처음 자리로
+          </button>
+          <button className="btn small primary" onClick={onEditDone}>
+            다 했어요
+          </button>
+        </div>
+      )}
+      {editing && !!stored.length && (
+        <div className="edit-tray">
+          {stored.map((i) => (
+            <button key={i.id} onClick={() => onPlace?.(i.id)} title={`${i.name} 꺼내 놓기`}>
+              <img src={art(i.art)} alt="" />
+              <small>{i.name}</small>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <button className={`room-hero ${bounce ? 'hop' : ''} ${editing ? 'faded' : ''}`} onClick={editing ? undefined : onTalk} aria-label={`${game.name}에게 말 걸기`}>
         <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={stage} mood={mood} size={200} className="idle" />
         <span className="furn-label">말 걸기</span>
       </button>

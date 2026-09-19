@@ -731,3 +731,41 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .day-picker button span { font-size: 1.3rem; }
 .day-picker button small { color: var(--ink-soft); font-size: 0.7rem; }
 .day-picker button.on, .day-picker button:hover { border-color: var(--gold-dark); background: #fff6da; }
+
+/* ── ✏️ 방 꾸미기 (끌어서 옮기기) ── */
+.room.editing { outline: 3px dashed var(--gold-hi); outline-offset: -3px; }
+.room .furn.edit { cursor: grab; touch-action: none; z-index: auto; transform: none; }
+.room .furn.edit img { filter: drop-shadow(0 0 0 transparent) drop-shadow(0 6px 5px rgba(40, 24, 10, 0.3)); outline: 2px dashed rgba(255, 236, 170, 0.9); outline-offset: 2px; }
+.room .furn.edit.dragging { cursor: grabbing; z-index: 40; opacity: 0.9; }
+.furn-label.show { opacity: 1; font-size: 0.72rem; }
+.furn-store { position: absolute; top: -8px; right: -4px; width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid #fff; background: var(--rose); color: #fff; font-size: 0.75rem; line-height: 1; cursor: pointer; z-index: 5; padding: 0; }
+.room-hero.faded { opacity: 0.35; pointer-events: none; }
+.edit-bar { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; gap: 0.4rem; align-items: center; background: rgba(40, 28, 20, 0.85); color: #fff3dc; padding: 0.35rem 0.5rem 0.35rem 0.8rem; border-radius: 999px; font-size: 0.85rem; white-space: nowrap; }
+.edit-bar .btn.ghost { color: #fff3dc; border-color: rgba(255, 243, 220, 0.55); background: transparent; }
+.edit-tray { position: absolute; left: 8px; bottom: 52px; max-width: calc(100% - 16px); z-index: 50; display: flex; gap: 0.3rem; overflow-x: auto; background: rgba(255, 250, 240, 0.88); border: 2px solid var(--gold); border-radius: 12px; padding: 0.35rem; }
+.edit-tray button { flex: 0 0 auto; display: grid; justify-items: center; gap: 0.1rem; width: 3.8rem; border: 0; background: #fff; border-radius: 8px; padding: 0.25rem; cursor: pointer; }
+.edit-tray img { height: 2rem; width: auto; max-width: 100%; object-fit: contain; }
+.edit-tray small { font-size: 0.68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* ── 수업 끝 "+N" 떠오르기 ── */
+.floater { position: absolute; left: 50%; bottom: 55%; transform: translateX(-50%); z-index: 60; font-family: 'Jua', sans-serif; font-size: 1.3rem; padding: 0.2rem 0.8rem; border-radius: 999px; white-space: nowrap; pointer-events: none; animation: float-up 2.6s ease-out forwards; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25); }
+.floater.stat { background: #fff; color: #2f6e4f; border: 2px solid #7fd1a8; }
+.floater.gold { background: linear-gradient(var(--gold-hi), var(--gold)); color: #3a2608; }
+.floater.stage { background: var(--night); color: var(--gold-hi); font-size: 1.6rem; border: 3px solid var(--gold); }
+.floater:nth-of-type(2) { animation-delay: 0.35s; margin-left: -6rem; }
+.floater:nth-of-type(3) { animation-delay: 0.7s; margin-left: 6rem; }
+.floater:nth-of-type(4) { animation-delay: 1.05s; }
+@keyframes float-up { 0% { opacity: 0; transform: translate(-50%, 20px) scale(0.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.05); } 80% { opacity: 1; transform: translate(-50%, -60px) scale(1); } 100% { opacity: 0; transform: translate(-50%, -80px) scale(1); } }
+
+/* ── 🛍️ 잡화점 (그림 가구) ── */
+.shop-head .purse { margin-left: auto; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: 0.6rem; }
+.shop-card { display: grid; gap: 0.25rem; justify-items: center; text-align: center; background: #fff; border: 2px solid var(--parchment-2); border-radius: 14px; padding: 0.6rem; }
+.shop-card.owned { background: #fbf8f1; }
+.shop-card small { color: var(--ink-soft); font-size: 0.78rem; min-height: 2.2em; }
+.shop-art { width: 100%; height: 110px; display: grid; place-items: center; background: radial-gradient(circle at 50% 60%, #fff6e0, #f3e6c9); border-radius: 10px; }
+.shop-art img { max-height: 100px; max-width: 90%; object-fit: contain; filter: drop-shadow(0 5px 4px rgba(40, 24, 10, 0.25)); }
+.shop-art.room-thumb { height: auto; aspect-ratio: 16 / 10; overflow: hidden; background: none; }
+.shop-art.room-thumb img { width: 100%; height: 100%; max-height: none; max-width: none; object-fit: cover; filter: none; }
+.shop-state { font-size: 0.8rem; color: var(--gold-dark); font-family: 'Jua', sans-serif; }
+.shop-bought { background: #fff6da; border-radius: 10px; padding: 0.4rem 0.7rem; }

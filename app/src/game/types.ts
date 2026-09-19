@@ -314,6 +314,10 @@ export interface GameState {
   placed: Partial<Record<FurnitureSpot, string>>
   /** 🏠 방에 둔 가구 (방이 곧 화면 — 누르면 기능이 열린다). 없으면 기본 가구 */
   roomItems?: string[]
+  /** 가진 가구 (방에 두지 않고 보관 중인 것 포함). 없으면 기본 가구 */
+  roomOwned?: string[]
+  /** 꾸미기에서 옮긴 자리 (방 그림 기준 %) */
+  roomLayout?: Record<string, { x: number; y: number }>
   wallpaper: string
   ownedWallpapers: string[]
   butlerChat: ChatMessage[]

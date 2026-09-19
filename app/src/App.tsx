@@ -2,7 +2,9 @@ import { josa } from './game/josa'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Domain, GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
 import { bridge, galleryImageUrl, type HermesStatus, type StaminaInfo } from './agent/bridge'
-import { computeGrowth, STAGE_NAME } from './game/growth'
+import { computeGrowth, STAGE_NAME, statLabel } from './game/growth'
+import { moveItem, placeItem, resetLayout, storeItem } from './game/room'
+import { SKILL_STATS } from './game/types'
 import { buildSoul } from './game/persona'
 import { addExam, addLessons, addWork, applyLessonResult, applyQuestReward, claimMilestones, newGame, reviewWork, type NewGameOptions } from './game/state'
 import { RACES } from './game/data/races'
@@ -14,7 +16,7 @@ import { Butler } from './components/Butler'
 import { CurriculumBoard } from './components/CurriculumBoard'
 import { LessonRun } from './components/LessonRun'
 import { Talk } from './components/Talk'
-import { RoomEditor, Shop } from './components/ShopAndRoom'
+import { Shop } from './components/ShopAndRoom'
 import { GrowthBook } from './components/GrowthBook'
 import { SettingsPanel } from './components/SettingsPanel'
 import { Village } from './components/Village'
@@ -51,6 +53,8 @@ export default function App() {
   const [reviewPending, setReviewPending] = useState(0)
   const [courierPending, setCourierPending] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [floaters, setFloaters] = useState<{ key: string; text: string; tone: 'stat' | 'gold' | 'stage' }[]>([])
   const [today, setToday] = useState<{ label: string; icon: string; enabled: boolean } | null>(null)
   const loadToday = useCallback(async () => {
     try {
@@ -97,6 +101,30 @@ export default function App() {
 
   const update = useCallback((fn: (g: GameState) => GameState) => setGame((g) => (g ? fn(g) : g)), [])
   const growth = useMemo(() => (game ? computeGrowth(game, game.lastSnapshot) : undefined), [game])
+
+  // 📈 수업·시험이 끝나 능력·골드·성장 단계가 오르면 방 위에 "+N"이 떠오른다
+  const floaterTimer = useRef<number | undefined>(undefined)
+  const before = useRef<{ profile: string; stats: Record<string, number>; gold: number; stage: number } | null>(null)
+  useEffect(() => {
+    if (!game || !growth) return
+    const now = { profile: game.profile, stats: { ...growth.stats } as Record<string, number>, gold: game.gold, stage: growth.stage }
+    const prev = before.current
+    before.current = now
+    if (!prev || prev.profile !== now.profile) return
+    const out: { key: string; text: string; tone: 'stat' | 'gold' | 'stage' }[] = []
+    if (now.stage > prev.stage) out.push({ key: `stage-${Date.now()}`, text: `🌟 ${josa(STAGE_NAME[growth.stage], '이', '가')} 됐어요!`, tone: 'stage' })
+    for (const k of SKILL_STATS) {
+      const d = Math.round(now.stats[k] - prev.stats[k])
+      if (d > 0) out.push({ key: `${k}-${Date.now()}`, text: `${statLabel[k]} +${d}`, tone: 'stat' })
+    }
+    if (now.gold > prev.gold) out.push({ key: `gold-${Date.now()}`, text: `🪙 +${now.gold - prev.gold}C`, tone: 'gold' })
+    if (!out.length) return
+    setFloaters(out.slice(0, 4))
+    // 타이머는 효과 정리와 따로 둔다 — 4초 안에 상태가 또 바뀌어도 알림이 남아 있지 않게
+    window.clearTimeout(floaterTimer.current)
+    floaterTimer.current = window.setTimeout(() => setFloaters([]), 4200)
+  }, [game, growth])
+  useEffect(() => () => window.clearTimeout(floaterTimer.current), [])
 
   // 실제 Hermes 상태 읽기 → 마일스톤 보상 (다른 주민으로 바뀐 사이 도착한 결과는 버린다)
   const refresh = useCallback(async (target: string) => {
@@ -478,6 +506,13 @@ export default function App() {
               onTalk={() => (connected && !loginNeeded ? setModal('talk') : setError('브릿지에 연결되고 두뇌 로그인이 돼야 말을 걸 수 있어요'))}
               onAction={(action) => (connected || action === 'settings' || action === 'book' ? setModal(action) : setError('브릿지에 연결되면 쓸 수 있어요'))}
               badges={{ shelf: reviewPending, mailbox: courierPending }}
+              editing={editing}
+              onMove={(id, x, y) => update((g) => moveItem(g, id, x, y))}
+              onStore={(id) => update((g) => storeItem(g, id))}
+              onPlace={(id) => update((g) => placeItem(g, id))}
+              onResetLayout={() => update((g) => resetLayout(g))}
+              onEditDone={() => setEditing(false)}
+              floaters={floaters}
             />
             <div className="dialogue">
               <span className="name-tag">{game.name}</span>
@@ -556,7 +591,8 @@ export default function App() {
           badges={{ review: reviewPending, courier: courierPending }}
           onPick={(id) => {
             setMenuOpen(false)
-            setModal(id)
+            if (id === 'room') setEditing(true)
+            else setModal(id)
           }}
           onClose={() => setMenuOpen(false)}
         />
@@ -566,8 +602,17 @@ export default function App() {
         <StaminaPanel game={game} stamina={stamina} running={!!game.activeJobId} onRefresh={() => void loadStamina(profile, true)} onClose={() => setModal(null)} />
       )}
       {modal === 'exam' && <ExamBoard game={game} running={!!game.activeJobId} onStart={(d, m) => void startExam(d, m)} onClose={() => setModal(null)} />}
-      {modal === 'shop' && <Shop game={game} onUpdate={update} onClose={() => setModal(null)} />}
-      {modal === 'room' && <RoomEditor game={game} onUpdate={update} onClose={() => setModal(null)} />}
+      {modal === 'shop' && (
+        <Shop
+          game={game}
+          onUpdate={update}
+          onEditRoom={() => {
+            setModal(null)
+            setEditing(true)
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
       {modal === 'book' && <GrowthBook game={game} snapshot={game.lastSnapshot} onClose={() => setModal(null)} />}
       {modal === 'settings' && (
         <SettingsPanel

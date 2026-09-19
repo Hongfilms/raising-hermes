@@ -522,7 +522,10 @@ async function villageTick(reason, timeLabel) {
   }
 }
 
-setInterval(() => {
+/** 화면 시험용 브릿지는 OMH_NO_TIMERS=1로 켠다 — 주민이 알아서 움직이는 타이머를 모두 끈다 */
+const every = (fn, ms) => (process.env.OMH_NO_TIMERS === '1' ? null : setInterval(fn, ms))
+
+every(() => {
   const schedule = getSchedule()
   if (!schedule.enabled) return
   const now = new Date()
@@ -534,7 +537,7 @@ setInterval(() => {
 }, 20_000)
 
 /** 🌱 취미 창작 — 10분마다 오늘 차례인지 본다 (로컬이라 한도는 0, 진짜 일이 돌아가는 중이면 비켜 준다) */
-setInterval(() => {
+every(() => {
   if (hobbyBusy() || runningJob()) return
   const profile = nextHobbyist()
   if (!profile) return
@@ -669,7 +672,7 @@ async function scheduleTick() {
   }
 }
 // 시험할 때만 OMH_SCHEDULE_TICK_MS로 짧게 (평소 5분)
-setInterval(() => void scheduleTick(), Number(process.env.OMH_SCHEDULE_TICK_MS) || 5 * 60_000)
+every(() => void scheduleTick(), Number(process.env.OMH_SCHEDULE_TICK_MS) || 5 * 60_000)
 
 /**
  * 🕊️ 전령 — 받는곳 폴더를 1분마다 살펴본다 (파일 읽기 + 로컬 두뇌라 한도를 쓰지 않는다).
@@ -677,7 +680,7 @@ setInterval(() => void scheduleTick(), Number(process.env.OMH_SCHEDULE_TICK_MS) 
  */
 let courierBusy = false
 let lastProposalCheck = 0
-setInterval(async () => {
+every(async () => {
   if (courierBusy) return
   courierBusy = true
   try {

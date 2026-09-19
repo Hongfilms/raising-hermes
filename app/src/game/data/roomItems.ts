@@ -29,10 +29,15 @@ export interface RoomItem {
   w: number
   /** 벽에 거는 물건은 y가 위쪽 기준 */
   wall?: boolean
+  /** 바닥에 까는 것 (양탄자) — 늘 다른 가구보다 아래에 그린다 */
+  flat?: boolean
   /** 누르면 열 수 있는 것 (하나면 바로 열고, 여럿이면 고르게 한다) */
   actions: { label: string; action: RoomAction }[]
   /** 처음부터 방에 있는 가구 */
   starter?: boolean
+  /** 상점에서 파는 가구 (골드) */
+  price?: number
+  desc?: string
 }
 
 export const ROOM_ITEMS: RoomItem[] = [
@@ -45,11 +50,20 @@ export const ROOM_ITEMS: RoomItem[] = [
   { id: 'plant', name: '올리브 화분', art: 'furniture/plant.png', x: 45, y: 67, w: 9, starter: true, actions: [] },
   { id: 'armchair', name: '안락의자', art: 'furniture/armchair.png', x: 62, y: 78, w: 17, starter: true, actions: [{ label: '집사와 상담', action: 'butler' }] },
   { id: 'easel', name: '이젤', art: 'furniture/easel.png', x: 76, y: 74, w: 13, starter: true, actions: [{ label: '작품실', action: 'gallery' }] },
-  { id: 'rug', name: '둥근 양탄자', art: 'furniture/rug.png', x: 50, y: 99, w: 34, starter: true, actions: [] },
-  { id: 'lamp', name: '스탠드', art: 'furniture/lamp.png', x: 4, y: 96, w: 9, actions: [] },
+  { id: 'rug', name: '둥근 양탄자', art: 'furniture/rug.png', x: 50, y: 99, w: 34, flat: true, starter: true, actions: [] },
+  { id: 'lamp', name: '스탠드', art: 'furniture/lamp.png', x: 58, y: 72, w: 7, actions: [], price: 120, desc: '밤에도 방이 따뜻해요' },
+  { id: 'flowers', name: '들꽃 화병', art: 'furniture/flowers.png', x: 38, y: 70, w: 6, actions: [], price: 90, desc: '창가에 두면 향긋해요' },
+  { id: 'globe', name: '지구본', art: 'furniture/globe.png', x: 44, y: 72, w: 6, actions: [], price: 160, desc: '가 보고 싶은 곳을 돌려 봐요' },
+  { id: 'beanbag', name: '빈백', art: 'furniture/beanbag.png', x: 64, y: 98, w: 13, actions: [], price: 140, desc: '푹 파묻혀 쉬는 자리' },
+  { id: 'catbed', name: '낮잠 자는 고양이', art: 'furniture/catbed.png', x: 44, y: 99, w: 8, actions: [], price: 220, desc: '어느새 방에 들어와 자고 있어요' },
+  { id: 'telescope', name: '망원경', art: 'furniture/telescope.png', x: 46, y: 64, w: 9, actions: [], price: 260, desc: '창밖 마을을 멀리까지' },
+  { id: 'aquarium', name: '어항', art: 'furniture/aquarium.png', x: 36, y: 93, w: 8, actions: [], price: 300, desc: '금붕어가 뻐끔뻐끔' },
+  { id: 'piano', name: '작은 피아노', art: 'furniture/piano.png', x: 23, y: 70, w: 15, actions: [], price: 380, desc: '언젠가 노래를 만들 날을 위해' },
+  { id: 'fireplace', name: '벽난로', art: 'furniture/fireplace.png', x: 66, y: 66, w: 17, actions: [], price: 450, desc: '장작 타는 소리가 들려요' },
   { id: 'bed', name: '침대', art: 'furniture/bed.png', x: 17, y: 99, w: 32, starter: true, actions: [{ label: '하루 돌아보기', action: 'review' }] },
   { id: 'desk', name: '책상', art: 'furniture/desk.png', x: 85, y: 99, w: 28, starter: true, actions: [{ label: '수업', action: 'lessons' }] },
 ]
 
 export const STARTER_ITEMS = ROOM_ITEMS.filter((i) => i.starter).map((i) => i.id)
+export const SHOP_ITEMS = ROOM_ITEMS.filter((i) => i.price != null)
 export const roomItem = (id: string) => ROOM_ITEMS.find((i) => i.id === id)
