@@ -22,6 +22,7 @@ import { WorkBoard } from './components/WorkBoard'
 import { ReviewInbox } from './components/ReviewInbox'
 import { CourierBoard } from './components/CourierBoard'
 import { Studio } from './village/Studio'
+import { Summon } from './components/Summon'
 import { ExamBoard } from './components/ExamBoard'
 import { RemoteSection } from './components/RemoteSection'
 import { StaminaPanel } from './components/StaminaPanel'
@@ -32,7 +33,7 @@ import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -415,6 +416,9 @@ export default function App() {
             </button>
           )}
           <span className={`pill ${connected && !loginNeeded ? 'live' : ''}`}>🧠 {loginNeeded ? '로그인 필요' : status?.agent?.model ?? '연결 전'}</span>
+          <button className="pill summon-pill" disabled={!connected} onClick={() => setModal('summon')} title="@이름으로 주민을 불러 바로 일 시키기">
+            📣 부르기
+          </button>
           {game.activeJobId && !runVisible && (
             <button className="pill live" onClick={() => setRunVisible(true)}>
               📖 수업 중 (보기)
@@ -503,6 +507,7 @@ export default function App() {
       {modal === 'review' && <ReviewInbox game={game} onChanged={setReviewPending} onClose={() => setModal(null)} />}
       {modal === 'courier' && <CourierBoard game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'studio' && <Studio game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
+      {modal === 'summon' && <Summon onClose={() => setModal(null)} />}
       {modal === 'learning' && <LearningPanel game={game} onChanged={onLearningChanged} onClose={() => setModal(null)} />}
       {modal === 'stamina' && (
         <StaminaPanel game={game} stamina={stamina} running={!!game.activeJobId} onRefresh={() => void loadStamina(profile, true)} onClose={() => setModal(null)} />

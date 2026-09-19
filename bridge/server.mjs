@@ -29,7 +29,7 @@ import { decideProposal, markProposalDone, proposalList, refreshProposals } from
 import { draw, grantKey, mediaGuide, mediaStatus, render, revokeKey, speak, useKey } from './media.mjs'
 import { hobbyBusy, hobbyFile, hobbySettings, hobbyWorks, makeHobby, nextHobbyist, saveHobbySettings } from './hobby.mjs'
 import { addToBasket, hangOnWall, lineToQuest, placeItem, removeFromBasket, removeItem, studioInfo, unhang } from './studio.mjs'
-import { AUTO_MIN_STAMINA, addDuty, courierInfo, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
+import { AUTO_MIN_STAMINA, addDuty, courierInfo, parseSummon, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
@@ -993,6 +993,33 @@ const routes = {
       if (error instanceof HttpError) throw error
       throw new HttpError(400, error.message)
     }
+  },
+
+  /**
+   * 📣 부르기 — "@미르 포스터 하나 그려줘". 이름을 찍어 부른 것 자체가 보호자의 승인이라 바로 시작한다
+   * (다른 일이 돌아가는 중이면 전령 받는곳에서 기다린다). 폰에서도 같은 길.
+   */
+  'POST /api/summon': async ({ body }) => {
+    const s = parseSummon(body.text)
+    if (!s) throw new HttpError(400, '누구를 부를지 "@이름 할 일" 모양으로 적어 주세요. 예: @미르 포스터 하나 그려줘')
+    if (!s.profile) throw new HttpError(400, `"${s.name}"${josa(s.name, '이라는', '라는').slice(s.name.length)} 주민은 없어요`)
+    if (!residentInfo(s.profile).loggedIn) throw new HttpError(400, `${josa(s.name, '은', '는')} 아직 두뇌 로그인이 안 됐어요`)
+    if (s.rest.length < 2) throw new HttpError(400, '무슨 일을 시킬지 적어 주세요')
+    const info = await dropNote(s.rest, { from: body.from === 'phone' ? '폰' : '화면', profile: s.profile })
+    const req = info.request
+    if (!req) throw new HttpError(500, '부탁을 받는곳에 올리지 못했어요')
+    if (runningJob()) {
+      addNews([{ icon: '📣', profile: s.profile, text: `${josa(s.name, '이', '가')} 부름을 받았어요: "${req.title}" (다른 일이 끝나면 시작해요).` }])
+      return { queued: true, request: req, name: s.name }
+    }
+    const taken = takeRequest(req.id)
+    const started = startJob(
+      { id: randomUUID(), type: 'lesson', profile: taken.profile, lesson: taken.lesson, courierId: taken.req.id, status: 'running', phase: '준비 중', startedAt: Date.now() },
+      runLesson,
+    )
+    markRunning(taken.req.id, started.jobId)
+    addNews([{ icon: '📣', profile: s.profile, text: `${josa(s.name, '이', '가')} 부름을 받고 "${taken.lesson.title}"을(를) 시작했어요.` }])
+    return { started: true, jobId: started.jobId, request: req, name: s.name }
   },
 
   /** 폴더를 거치지 않고 화면·폰에서 바로 던지기 */

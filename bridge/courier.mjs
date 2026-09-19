@@ -196,7 +196,19 @@ export async function scanInbox() {
  * 화면(또는 폰)에서 바로 던진 일 — 받는곳에 메모 파일로 남기고 곧바로 정리한다.
  * 폴더에 떨어뜨린 것과 똑같이 다뤄서, 기록이 한 곳에 모인다.
  */
-export async function dropNote(text, { from = '화면' } = {}) {
+/**
+ * "@미르 포스터 하나 그려줘" → { profile: 'omh02', rest: '포스터 하나 그려줘' }
+ * 이름은 주민 이름(또는 프로필 이름) 그대로. 없으면 null.
+ */
+export function parseSummon(text) {
+  const m = /^\s*@(\S+)\s+([\s\S]+)$/.exec(String(text ?? ''))
+  if (!m) return null
+  const who = m[1].replace(/[,:!~]+$/, '')
+  const profile = residentProfiles().find((p) => residentName(p) === who || p === who)
+  return profile ? { profile, name: residentName(profile), rest: m[2].trim() } : { profile: null, name: who, rest: m[2].trim() }
+}
+
+export async function dropNote(text, { from = '화면', profile = null } = {}) {
   const body = clean(text, 1500)
   if (body.length < 2) throw new Error('무슨 일인지 한 줄이라도 적어 주세요')
   ensureCourier()
@@ -212,10 +224,17 @@ export async function dropNote(text, { from = '화면' } = {}) {
     const saved = state.requests.find((r) => r.id === req.id)
     if (saved) {
       saved.from = from
+      // 보호자가 이름을 찍어 불렀으면 그 주민이 맡는다 (가장 잘하는 주민을 고르지 않는다)
+      if (profile) {
+        saved.profile = profile
+        saved.profileName = residentName(profile)
+        saved.why = '보호자가 직접 불렀어요'
+        saved.summoned = true
+      }
       writeState(state)
     }
   }
-  return courierInfo()
+  return { ...courierInfo(), request: req ? readState().requests.find((r) => r.id === req.id) : null }
 }
 
 export function courierInfo() {

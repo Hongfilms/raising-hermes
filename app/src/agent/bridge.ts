@@ -487,6 +487,10 @@ export const bridge = {
     }),
   courier: () => call<CourierInfo>('courier'),
   courierScan: () => call<CourierInfo>('courier/scan', { body: {} }),
+  summon: (text: string) =>
+    call<{ started?: boolean; queued?: boolean; jobId?: string; name: string; request: CourierRequest }>('summon', {
+      body: { text, from: window.location.port === '8788' ? 'phone' : 'screen' },
+    }),
   hobby: () => call<HobbyInfo>('hobby'),
   saveHobby: (settings: Partial<HobbyInfo['settings']>) => call<{ settings: HobbyInfo['settings'] }>('hobby/settings', { body: settings }),
   runHobby: (profile: string, format?: HobbyWork['format']) => call<{ started: boolean }>('hobby/run', { body: { profile, format } }),

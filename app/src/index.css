@@ -628,3 +628,8 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .hobby-big { width: 100%; max-height: 520px; object-fit: contain; border-radius: 10px; background: #111; }
 .hobby-text { white-space: pre-line; margin: 0; line-height: 1.7; }
 .hobby-bar .via-toggle { white-space: nowrap; }
+
+/* ── 📣 부르기 ── */
+.summon-pill { background: linear-gradient(var(--gold-hi), var(--gold)); color: #3a2608; border: 0; }
+.summon-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.3rem 0; }
+.summon-box { width: 100%; box-sizing: border-box; border: 2px solid var(--parchment-2); border-radius: 10px; padding: 0.6rem 0.7rem; font: inherit; resize: vertical; }
