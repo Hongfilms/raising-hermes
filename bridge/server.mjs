@@ -18,7 +18,7 @@ import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot,
 import { diff, snapshot } from './growth.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
-import { BRAINS, EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
+import { BRAIN_INFO, BRAINS, EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
 import { TIRED_AT, VILLAGE_RESERVE, accountStamina, staminaDelta } from './stamina.mjs'
 import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
 import { brainStatus, saveBrainSettings } from './localbrain.mjs'
@@ -36,7 +36,7 @@ import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemot
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import { readSave, writeSave } from './saves.mjs'
 import { BACKUP_DIR, createBackup, listBackups, restoreBackup } from './backup.mjs'
-import { addNews, createResident, isResident, josa, news, particle, QUEST_ROLES, questDir, readQuestFile, RESEARCH_DEPTHS, residentInfo, residentName, residentProfiles, runQuest, saveMeta, setImageTool, VILLAGE_DIR } from './village.mjs'
+import { addNews, createResident, isResident, josa, news, particle, QUEST_ROLES, questDir, readQuestFile, RESEARCH_DEPTHS, residentInfo, residentName, residentProfiles, runQuest, saveMeta, setBrain, setImageTool, VILLAGE_DIR } from './village.mjs'
 import {
   STEP_ESTIMATE,
   cancelBoardItem,
@@ -1446,6 +1446,25 @@ const routes = {
       const info = await setImageTool(profile, body.enable === true)
       addNews([{ icon: '🎨', profile, text: `${josa(residentName(profile), '이', '가')} ${info.imageEnabled ? 'AI 그림 도구를 쓸 수 있게 됐어요' : 'AI 그림 도구를 내려놓았어요'}.` }])
       return info
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+
+  /** 🧠 두뇌 바꾸기 — 고를 수 있는 두뇌와 지금 두뇌 */
+  'GET /api/residents/brain': async ({ url }) => {
+    const info = residentInfo(residentFrom(url, {}))
+    const options = info.provider === 'openai-codex' ? BRAINS.map((id) => ({ id, ...BRAIN_INFO[id] })) : []
+    return { model: info.model, provider: info.provider, options }
+  },
+  'POST /api/residents/brain': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 바꿔 주세요')
+    try {
+      const before = residentInfo(profile).model
+      const info = await setBrain(profile, String(body?.model ?? ''), BRAINS)
+      if (before !== info.model) addNews([{ icon: '🧠', profile, text: `${josa(residentName(profile), '이', '가')} 새 두뇌 ${BRAIN_INFO[info.model]?.label ?? info.model}${particle(BRAIN_INFO[info.model]?.label ?? info.model, '으로', '로')} 생각하기 시작했어요.` }])
+      return { model: info.model, provider: info.provider, options: BRAINS.map((id) => ({ id, ...BRAIN_INFO[id] })) }
     } catch (error) {
       throw new HttpError(400, error.message)
     }

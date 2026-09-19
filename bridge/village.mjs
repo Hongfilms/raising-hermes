@@ -74,6 +74,23 @@ export async function setImageTool(profile, enable) {
   return residentInfo(profile)
 }
 
+/**
+ * 🧠 주민 한 명의 두뇌(모델)를 바꾼다 — 터미널 대신 화면·폰에서 누르면 브릿지가 대신 실행한다.
+ * 지금은 같은 로그인(ChatGPT) 안의 모델끼리만. 기본 헤르메스 프로필은 절대 건드리지 않는다(-p 주민).
+ */
+export async function setBrain(profile, model, allowed) {
+  if (!isResident(profile)) throw new Error('주민이 아니에요')
+  const info = residentInfo(profile)
+  if (info.provider !== 'openai-codex') throw new Error('지금은 ChatGPT로 로그인한 주민만 화면에서 두뇌를 바꿀 수 있어요')
+  if (!allowed.includes(model)) throw new Error('고를 수 없는 두뇌예요')
+  if (info.model === model) return info
+  const res = await run(['-p', profile, 'config', 'set', 'model.default', model], { timeoutMs: 60_000 })
+  if (res.code !== 0) throw new Error('두뇌를 바꾸지 못했어요')
+  const after = residentInfo(profile)
+  if (after.model !== model) throw new Error('두뇌를 바꿨는데 설정에 반영되지 않았어요')
+  return after
+}
+
 export function saveMeta(profile, meta) {
   const all = readJson(META_FILE, {})
   const clean = {
@@ -95,6 +112,8 @@ export function josa(word, withFinal, withoutFinal) {
   const last = String(word).trim().at(-1) ?? ''
   const code = last.charCodeAt(0) - 0xac00
   const hasFinal = code >= 0 && code <= 11171 ? code % 28 !== 0 : /[013678lmnr]$/i.test(last)
+  // ㄹ 받침은 "으로"가 아니라 "로" (솔로, 서울로)
+  if (withFinal === '으로' && code >= 0 && code <= 11171 && code % 28 === 8) return `${word}${withoutFinal}`
   return `${word}${hasFinal ? withFinal : withoutFinal}`
 }
 /** 조사만 — `"${제목}"${particle(제목, '을', '를')}` 처럼 따옴표 뒤에 붙일 때 */

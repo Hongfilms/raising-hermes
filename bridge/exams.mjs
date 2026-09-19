@@ -47,6 +47,12 @@ export const EXAMS = {
 /** 기억 저장 도구는 빼고, 이미 익힌 스킬을 읽는 도구는 남긴다 */
 /** 🧠 두뇌 비교 시험에 쓸 수 있는 ChatGPT 로그인 모델 (가격: luna 1 · terra 2.5 · sol 5배) */
 export const BRAINS = ['gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol']
+/** 화면에 보일 이름과 한도 배수 */
+export const BRAIN_INFO = {
+  'gpt-5.6-luna': { label: '루나', cost: 1, note: '가볍고 빨라요' },
+  'gpt-5.6-terra': { label: '테라', cost: 2.5, note: '더 깊게 생각해요' },
+  'gpt-5.6-sol': { label: '솔', cost: 5, note: '가장 똑똑하지만 한도를 많이 써요' },
+}
 
 export const examToolsets = (domain) => (LESSON_TOOLSETS[domain] ?? LESSON_TOOLSETS.planning).filter((t) => t !== 'memory')
 

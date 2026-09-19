@@ -19,6 +19,7 @@ import { Talk } from './components/Talk'
 import { Shop } from './components/ShopAndRoom'
 import { GrowthBook } from './components/GrowthBook'
 import { SettingsPanel } from './components/SettingsPanel'
+import { BrainSection } from './components/BrainSection'
 import { Village } from './components/Village'
 import { Gallery } from './components/Gallery'
 import { WorkBoard } from './components/WorkBoard'
@@ -628,6 +629,7 @@ export default function App() {
           }}
           onClose={() => setModal(null)}
         >
+          <BrainSection profile={profile} name={game.name} />
           <RemoteSection />
           <BackupSection game={game} beforeBackup={() => flushSave(profile)} onRestored={(p) => void switchResident(p)} />
         </SettingsPanel>

@@ -778,3 +778,13 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .intro-more[open] summary { opacity: 0.6; }
 .intro-more > div { margin-top: 0.35rem; color: var(--ink); font-size: 0.8rem; line-height: 1.55; background: rgba(255, 244, 220, 0.6); border-left: 3px solid var(--gold); border-radius: 6px; padding: 0.45rem 0.7rem; }
 .intro-more > div p { margin: 0 0 0.3rem; }
+
+/* 🧠 두뇌 고르기 */
+.brain-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; }
+.brain-option { display: grid; gap: 0.15rem; text-align: left; padding: 0.6rem 0.7rem; border-radius: 12px; border: 2px solid rgba(160, 120, 60, 0.25); background: #fffaf0; cursor: pointer; font: inherit; color: var(--ink); }
+.brain-option b { font-family: 'Jua', sans-serif; font-size: 1.05rem; }
+.brain-option small { color: var(--ink-soft); font-size: 0.78rem; }
+.brain-option em { font-style: normal; font-size: 0.75rem; color: var(--ink-soft); }
+.brain-option.on { border-color: var(--gold); background: #fff3d6; cursor: default; }
+.brain-option.on em { color: var(--ink); font-weight: 600; }
+.brain-option:not(:disabled):hover { border-color: var(--gold); }

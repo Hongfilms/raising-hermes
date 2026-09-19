@@ -20,16 +20,12 @@ export function SettingsPanel({
   onClose: () => void
   children?: ReactNode
 }) {
-  const agent = status?.agent?.profile ?? 'ohmyhermes'
   return (
     <Modal title="⚙️ 설정" onClose={onClose}>
       <section className="book-section">
         <h3>연결된 헤르메스</h3>
         <ul className="notes">
           <li>Hermes Agent {status?.version ?? '확인 전'}</li>
-          <li>
-            자라는 에이전트: <code>{agent}</code> · 두뇌(모델) <strong>{status?.agent?.model ?? '?'}</strong>
-          </li>
           <li>
             집사: <code>{status?.butler?.profile ?? 'omhbutler'}</code> · <strong>{status?.butler?.model ?? '?'}</strong>
           </li>
@@ -52,12 +48,6 @@ export function SettingsPanel({
       )}
 
       {children}
-
-      <section className="book-section">
-        <h3>두뇌(모델) 바꾸기</h3>
-        <p>수업에서 실제로 스킬·기억을 만들려면 도구를 제대로 쓰는 모델이 필요해요. 터미널에서 전용 프로필의 모델만 바꿀 수 있어요 (ChatGPT 로그인 등 선택 가능).</p>
-        <pre className="cmd">hermes -p {agent} model</pre>
-      </section>
 
       <section className="book-section danger">
         <h3>처음부터 다시</h3>

@@ -479,6 +479,13 @@ export interface HermesStatus {
   butler?: { profile: string; exists: boolean; model: string | null }
 }
 
+/** 🧠 주민의 두뇌(모델) — 화면·폰에서 바꿀 수 있는 것 */
+export interface BrainInfo {
+  model: string | null
+  provider: string | null
+  options: { id: string; label: string; cost: number; note: string }[]
+}
+
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   let res: Response
   try {
@@ -562,6 +569,8 @@ export const bridge = {
     call<{ name: string; text: string }>(`lessons/file?${q(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`),
   revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
   exams: () => call<{ brains: string[]; exams: ExamInfo[] }>('exams'),
+  brain: (profile: string) => call<BrainInfo>(`residents/brain?${q(profile)}`),
+  setBrain: (profile: string, model: string) => call<BrainInfo>('residents/brain', { body: { profile, model } }),
   startExam: (profile: string, domain: Domain, model?: string) => call<{ jobId: string; lesson: Lesson }>('exams', { body: { profile, domain, model } }),
   world: () => call<WorldInfo>('world'),
   worldChatter: (a: string, b: string) => call<{ lines: WorldLine[]; source: string }>('world/chatter', { body: { a, b } }),

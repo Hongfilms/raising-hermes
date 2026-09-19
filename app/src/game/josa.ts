@@ -10,8 +10,15 @@ export function hasFinal(word: string | undefined | null): boolean {
   return /[013678lmnr]$/i.test(last)
 }
 
-/** josa('헤르', '이', '가') → '헤르가' · josa('필름', '이', '가') → '필름이' */
-export const josa = (word: string | undefined | null, withFinal: string, withoutFinal: string) => `${word ?? ''}${hasFinal(word) ? withFinal : withoutFinal}`
+/** ㄹ 받침은 "으로"가 아니라 "로" (솔로, 서울로) */
+const endsWithRieul = (word: string | undefined | null) => {
+  const code = String(word ?? '').trim().slice(-1).charCodeAt(0) - 0xac00
+  return code >= 0 && code <= 11171 && code % 28 === 8
+}
 
 /** 조사만 — `"${제목}"${particle(제목, '을', '를')}` 처럼 따옴표 뒤에 붙일 때 */
-export const particle = (word: string | undefined | null, withFinal: string, withoutFinal: string) => (hasFinal(word) ? withFinal : withoutFinal)
+export const particle = (word: string | undefined | null, withFinal: string, withoutFinal: string) =>
+  withFinal === '으로' && endsWithRieul(word) ? withoutFinal : hasFinal(word) ? withFinal : withoutFinal
+
+/** josa('헤르', '이', '가') → '헤르가' · josa('필름', '이', '가') → '필름이' · josa('솔', '으로', '로') → '솔로' */
+export const josa = (word: string | undefined | null, withFinal: string, withoutFinal: string) => `${word ?? ''}${particle(word, withFinal, withoutFinal)}`
