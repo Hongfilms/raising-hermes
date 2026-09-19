@@ -24,6 +24,7 @@ import { ReviewInbox } from './components/ReviewInbox'
 import { CourierBoard } from './components/CourierBoard'
 import { Studio } from './village/Studio'
 import { Summon } from './components/Summon'
+import { AllMenu } from './components/AllMenu'
 import { ExamBoard } from './components/ExamBoard'
 import { RemoteSection } from './components/RemoteSection'
 import { StaminaPanel } from './components/StaminaPanel'
@@ -48,6 +49,7 @@ export default function App() {
   const [artwork, setArtwork] = useState<{ url: string; title: string }>()
   const [reviewPending, setReviewPending] = useState(0)
   const [courierPending, setCourierPending] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [outside, setOutside] = useState(false)
   const [fading, setFading] = useState(false)
   const [stamina, setStamina] = useState<StaminaInfo>()
@@ -416,7 +418,7 @@ export default function App() {
               ⚡ {staminaLeft}%
             </button>
           )}
-          <span className={`pill ${connected && !loginNeeded ? 'live' : ''}`}>🧠 {loginNeeded ? '로그인 필요' : status?.agent?.model ?? '연결 전'}</span>
+          {(!connected || loginNeeded) && <span className="pill warn">{!connected ? '연결 전' : '두뇌 로그인 필요'}</span>}
           <button className="pill summon-pill" disabled={!connected} onClick={() => setModal('summon')} title="@이름으로 주민을 불러 바로 일 시키기">
             📣 부르기
           </button>
@@ -439,29 +441,40 @@ export default function App() {
       <main className="main-grid">
         <section className="stage-col">
           <div className="frame room-frame">
-            <Room game={game} stage={growth.stage} mood={mood} bounce={refreshing} artwork={artwork} onArtwork={() => setModal('gallery')} onGoOutside={() => travel(true)} />
+            <Room
+              game={game}
+              stage={growth.stage}
+              mood={mood}
+              bounce={refreshing}
+              artwork={artwork}
+              onArtwork={() => setModal('gallery')}
+              onGoOutside={() => travel(true)}
+              onTalk={() => (connected && !loginNeeded ? setModal('talk') : setError('브릿지에 연결되고 두뇌 로그인이 돼야 말을 걸 수 있어요'))}
+              onAction={(action) => (connected || action === 'settings' || action === 'book' ? setModal(action) : setError('브릿지에 연결되면 쓸 수 있어요'))}
+              badges={{ shelf: reviewPending, mailbox: courierPending }}
+            />
             <div className="dialogue">
               <span className="name-tag">{game.name}</span>
               <p>{greeting}</p>
             </div>
           </div>
-          <nav className="commands">
-            <button className="btn primary cmd" disabled={!connected || loginNeeded} onClick={() => setModal('lessons')}>📚<span>수업</span></button>
-            <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('work')}>📮<span>일 맡기기</span></button>
-            <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('exam')}>📊<span>실력 시험</span></button>
-            <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('learning')}>🔁<span>자율 학습</span></button>
-            <button className="btn cmd" disabled={!connected} onClick={() => setModal('butler')}>🎩<span>집사 상담</span></button>
-            <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('talk')}>💬<span>대화하기</span></button>
-            <button className="btn cmd" disabled={!connected} onClick={() => setModal('village')}>🏘️<span>마을</span></button>
-            <button className="btn cmd" disabled={!connected} onClick={() => setModal('gallery')}>🖼️<span>작품실</span></button>
-            <button className="btn cmd" disabled={!connected} onClick={() => setModal('stamina')}>⚡<span>체력·비용</span></button>
-            <button className="btn cmd" disabled={!connected} onClick={() => setModal('review')}>🔍<span>검토함{reviewPending ? ` (${reviewPending})` : ''}</span></button>
-            <button className="btn cmd" disabled={!connected} onClick={() => setModal('courier')}>🕊️<span>전령{courierPending ? ` (${courierPending})` : ''}</span></button>
-            <button className="btn cmd" disabled={!connected || loginNeeded} onClick={() => setModal('studio')}>🏭<span>공방</span></button>
-            <button className="btn cmd" onClick={() => setModal('shop')}>🛍️<span>잡화점</span></button>
-            <button className="btn cmd" onClick={() => setModal('room')}>🏠<span>방 꾸미기</span></button>
-            <button className="btn cmd" onClick={() => setModal('book')}>📖<span>성장 일기</span></button>
-            <button className="btn cmd" onClick={() => setModal('settings')}>⚙️<span>설정</span></button>
+          <nav className="dock" aria-label="방 밖의 메뉴">
+            <button className="dock-btn" onClick={() => setModal('shop')}>
+              <b>꾸미기</b>
+              <small>상점 · 가구 · 벽지</small>
+            </button>
+            <button className="dock-btn" disabled={!connected || loginNeeded} onClick={() => setModal('studio')}>
+              <b>공방</b>
+              <small>여럿이 이어서 일하기</small>
+            </button>
+            <button className="dock-btn" disabled={!connected} onClick={() => setModal('village')}>
+              <b>마을 게시판</b>
+              <small>주민 · 의뢰 · 소식</small>
+            </button>
+            <button className="dock-btn ghost" onClick={() => setMenuOpen(true)}>
+              <b>모든 메뉴</b>
+              <small>한눈에 보기</small>
+            </button>
           </nav>
         </section>
         <GrowthPanel game={game} growth={growth} snapshot={game.lastSnapshot} refreshing={refreshing} onRefresh={() => void refresh(profile)} />
@@ -509,6 +522,18 @@ export default function App() {
       {modal === 'courier' && <CourierBoard game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'studio' && <Studio game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'summon' && <Summon onClose={() => setModal(null)} />}
+      {menuOpen && (
+        <AllMenu
+          connected={connected}
+          loginNeeded={loginNeeded}
+          badges={{ review: reviewPending, courier: courierPending }}
+          onPick={(id) => {
+            setMenuOpen(false)
+            setModal(id)
+          }}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
       {modal === 'learning' && <LearningPanel game={game} onChanged={onLearningChanged} onClose={() => setModal(null)} />}
       {modal === 'stamina' && (
         <StaminaPanel game={game} stamina={stamina} running={!!game.activeJobId} onRefresh={() => void loadStamina(profile, true)} onClose={() => setModal(null)} />

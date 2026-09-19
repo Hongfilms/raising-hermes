@@ -312,6 +312,8 @@ export interface GameState {
   gold: number
   inventory: string[]
   placed: Partial<Record<FurnitureSpot, string>>
+  /** 🏠 방에 둔 가구 (방이 곧 화면 — 누르면 기능이 열린다). 없으면 기본 가구 */
+  roomItems?: string[]
   wallpaper: string
   ownedWallpapers: string[]
   butlerChat: ChatMessage[]

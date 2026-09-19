@@ -636,3 +636,54 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .lesson-attach { background: #fffdf7; border: 2px dashed var(--parchment-2); border-radius: 10px; padding: 0.4rem 0.6rem; }
 .lesson-attach summary { cursor: pointer; font-size: 0.88rem; }
 .lesson-attach textarea { width: 100%; box-sizing: border-box; border: 2px solid var(--parchment-2); border-radius: 8px; padding: 0.4rem 0.6rem; font: inherit; resize: vertical; margin-top: 0.3rem; }
+
+/* ── 🏠 방이 곧 화면 ── */
+.room .furn { position: absolute; transform: translateX(-50%); z-index: 1; }
+.room .furn.wall { z-index: 0; }
+.room .furn img { display: block; width: 100%; height: auto; pointer-events: none; filter: drop-shadow(0 6px 5px rgba(40, 24, 10, 0.28)); user-select: none; }
+.room .furn.deco { pointer-events: none; }
+.room .furn-hit { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; position: relative; }
+.room .furn-hit:hover img, .room .furn-hit:focus-visible img, .room .furn.open img { filter: drop-shadow(0 0 6px rgba(255, 236, 170, 0.95)) drop-shadow(0 6px 5px rgba(40, 24, 10, 0.3)); transform: translateY(-2px); }
+.room .furn-hit img { transition: transform 0.15s, filter 0.15s; }
+.furn-label { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -4px); white-space: nowrap; background: rgba(40, 28, 20, 0.86); color: #fff3dc; font-family: 'Jua', sans-serif; font-size: 0.8rem; padding: 0.15rem 0.55rem; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity 0.15s; z-index: 5; }
+.furn-hit:hover .furn-label, .furn-hit:focus-visible .furn-label, .room-hero:hover .furn-label, .room-window-spot:hover .furn-label, .room-window-spot:focus-visible .furn-label { opacity: 1; }
+.furn-badge { position: absolute; top: -6px; right: 8%; min-width: 1.4rem; height: 1.4rem; padding: 0 0.3rem; border-radius: 999px; background: var(--rose); color: #fff; font-size: 0.78rem; font-weight: 700; display: grid; place-items: center; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2); }
+.furn-menu { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -8px); z-index: 20; display: grid; gap: 0.2rem; min-width: 11rem; background: #fffaf0; border: 2px solid var(--gold); border-radius: 12px; padding: 0.4rem; box-shadow: 0 8px 18px rgba(20, 10, 30, 0.3); }
+.furn-menu b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 0.85rem; color: var(--ink-soft); padding: 0.1rem 0.4rem; }
+.furn-menu button { text-align: left; border: 0; background: none; padding: 0.4rem 0.6rem; border-radius: 8px; font-size: 0.92rem; }
+.furn-menu button:hover { background: var(--parchment-2); }
+.room-window-spot { position: absolute; left: 53%; top: 30%; width: 19%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 0; background: none; cursor: pointer; z-index: 0; }
+.room-window-spot:hover { box-shadow: 0 0 0 3px rgba(255, 236, 170, 0.8), 0 0 30px rgba(255, 236, 170, 0.6); }
+.room-hero { border: 0; background: none; padding: 0; cursor: pointer; z-index: 2; }
+.room-hero .furn-label { bottom: 96%; }
+
+/* ── 아래 메뉴 (버튼 격자 대신) ── */
+.dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+.dock-btn { display: grid; gap: 0.1rem; text-align: left; padding: 0.65rem 0.85rem; border-radius: 14px; border: 2px solid var(--gold-dark); background: linear-gradient(#fffdf5, var(--parchment-2)); box-shadow: 0 3px 0 var(--gold-dark); cursor: pointer; }
+.dock-btn b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 1.05rem; }
+.dock-btn small { font-size: 0.75rem; }
+.dock-btn:hover:not(:disabled) { transform: translateY(-1px); }
+.dock-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.dock-btn.ghost { background: rgba(255, 248, 232, 0.14); color: var(--parchment); border-color: rgba(246, 220, 151, 0.55); border-style: dashed; box-shadow: none; }
+.dock-btn.ghost small { color: rgba(255, 248, 232, 0.75); }
+@media (max-width: 720px) { .dock { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ── 모든 메뉴 ── */
+.all-menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 0.8rem; }
+.all-menu h3 { font-size: 1rem; margin-bottom: 0.3rem; color: var(--gold-dark); }
+.all-menu ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
+.all-menu li button { width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; text-align: left; border: 0; border-radius: 10px; background: #fff; padding: 0.45rem 0.65rem; cursor: pointer; }
+.all-menu li button:hover:not(:disabled) { background: var(--parchment-2); }
+.all-menu li button:disabled { opacity: 0.45; cursor: not-allowed; }
+.all-menu li small { color: var(--ink-soft); font-size: 0.75rem; white-space: nowrap; }
+.menu-badge { font-style: normal; margin-left: 0.35rem; background: var(--rose); color: #fff; border-radius: 999px; padding: 0 0.4rem; font-size: 0.75rem; }
+
+/* ── 캐릭터 카드 (능력) ── */
+.stage-line { display: flex; justify-content: space-between; align-items: baseline; margin-top: 0.4rem; }
+.stage-line b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 1.15rem; }
+.stat-list li.unverified .bar { opacity: 0.55; }
+.stat-star { font-style: normal; color: var(--gold-dark); margin-left: 0.15rem; font-size: 0.8rem; }
+.untried { margin: 0.2rem 0 0; }
+.heart-row { display: flex; gap: 1rem; margin: 0.6rem 0 0.2rem; font-size: 0.92rem; }
+.heart-row b { font-family: 'Jua', sans-serif; font-weight: 400; }
+.room .furn.open { z-index: 30; }
