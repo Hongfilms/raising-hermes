@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, type CourierInfo, type CourierRequest, type ProposalList } from '../agent/bridge'
 import { DOMAIN_ICON, DOMAIN_LABEL } from '../game/growth'
-import { Modal } from './ui'
+import { Modal, Intro } from './ui'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const when = (ms: number) => new Date(ms).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -123,10 +123,9 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
 
   return (
     <Modal title="🕊️ 전령" onClose={onClose} wide>
-      <p className="hint">
-        Finder의 <b>받는곳</b> 폴더에 파일이나 메모를 떨어뜨리면, 이 컴퓨터의 두뇌가 무슨 일인지 정리하고 그 분야를 가장 잘하는 주민에게 배달해요. 승인하면 주민이 진짜로
-        일하고, 끝나면 <b>결과함</b> 폴더에 결과물이 들어오고 맥 알림이 떠요.
-      </p>
+      <Intro more="이 컴퓨터의 두뇌가 무슨 일인지 정리하고 그 분야를 가장 잘하는 주민에게 배달해요. 승인하면 주민이 진짜로 일하고, 끝나면 결과함 폴더에 결과물이 들어오고 맥 알림이 떠요.">
+        <b>받는곳</b> 폴더에 넣으면 알맞은 주민에게 가요.
+      </Intro>
       {error && <p className="error">{error}</p>}
       {note && <p className="hint">{note}</p>}
 
@@ -154,10 +153,9 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
         <>
           <section className="book-section">
             <h3>🙋 주민이 먼저 하고 싶어 하는 일 ({asks?.count ?? 0})</h3>
-            <p className="hint">
-              주민이 진짜 상태를 보고(아직 안 본 시험, 제일 약한 분야, 친구가 가진 스킬, 받는곳에서 기다리는 일) 먼저 물어봐요. 시작은 {josa(game.guardianTitle, '이', '가')} 승인할 때만
-              해요.
-            </p>
+            <Intro more="아직 안 본 시험, 제일 약한 분야, 친구가 가진 스킬, 받는곳에서 기다리는 일을 보고 물어봐요.">
+              {josa(game.guardianTitle, '이', '가')} 승인해야 시작해요.
+            </Intro>
             {asks?.pending.length ? (
               <ul className="review-list">
                 {asks.pending.map((a) => (
@@ -208,9 +206,7 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
 
           <section className="book-section work-form">
             <h3>⏰ 정기적으로 맡기는 일 ({data.duties.length})</h3>
-            <p className="hint">
-              정해 둔 시간이 되면 주민이 <b>승인 없이 스스로</b> 시작해요. 보호자가 직접 정해 둔 일이니까요. 다만 체력이 {data.autoMinStamina}% 아래면 쉬어 가요.
-            </p>
+            <Intro>정해 둔 시간에 승인 없이 시작해요 · 체력 {data.autoMinStamina}% 아래면 쉬어요</Intro>
             {!!data.duties.length && (
               <ul className="review-list">
                 {data.duties.map((d) => (

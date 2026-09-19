@@ -5,7 +5,7 @@ import { bridge, type LearningCycle, type LearningInfo } from '../agent/bridge'
 import { DOMAIN_ICON, DOMAIN_LABEL, DOMAINS } from '../game/growth'
 import { LessonFiles } from './FileViewer'
 import { formatDuration, formatTokens } from './labels'
-import { Modal } from './ui'
+import { Modal, Intro } from './ui'
 
 const OUTCOME: Record<NonNullable<LearningCycle['outcome']>, { label: string; tone: string }> = {
   kept: { label: '📈 발전 확인 · 스킬 남김', tone: 'great' },
@@ -114,11 +114,15 @@ export function LearningPanel({ game, onChanged, onClose }: Props) {
 
   return (
     <Modal title={`🔁 ${game.name}의 자율 학습`} onClose={onClose} wide>
-      <p className="hint">
-        {josa(game.name, '이', '가')} 스스로 약점을 찾고 → 그 약점만 연습하고 → 채점을 돌아보며 스킬을 고친 뒤 → 같은 실력 시험으로 정말 나아졌는지 확인해요. 시험이{' '}
-        {info.estimate.revertMargin}점 넘게 떨어지면 바꾼 스킬을 되돌려서, <strong>확인된 발전만</strong> 남아요. 연습 문제는 시험 문제와 겹치지 않게 만들고, 바뀐 스킬은 🔍 검토함에도
-        올라와요.
-      </p>
+      <Intro
+        more={
+          <>
+            시험이 {info.estimate.revertMargin}점 넘게 떨어지면 바꾼 스킬을 되돌려서, 확인된 발전만 남아요. 연습 문제는 시험 문제와 겹치지 않게 만들고, 바뀐 스킬은 🔍 검토함에도 올라와요.
+          </>
+        }
+      >
+        약점 찾기 → 연습 → 스킬 고치기 → 시험으로 확인
+      </Intro>
       {error && <p className="error">{error}</p>}
       {notice && <p className="ok-line">{notice}</p>}
 

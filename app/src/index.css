@@ -769,3 +769,12 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .shop-art.room-thumb img { width: 100%; height: 100%; max-height: none; max-width: none; object-fit: cover; filter: none; }
 .shop-state { font-size: 0.8rem; color: var(--gold-dark); font-family: 'Jua', sans-serif; }
 .shop-bought { background: #fff6da; border-radius: 10px; padding: 0.4rem 0.7rem; }
+
+/* 창 맨 위 한 줄 안내 + 접힌 "자세히" */
+.intro { font-size: 0.88rem; color: var(--ink-soft); margin: 0.2rem 0 0.6rem; }
+.intro-more { display: inline; margin-left: 0.45rem; }
+.intro-more summary { display: inline; cursor: pointer; font-size: 0.78rem; color: var(--ink-soft); text-decoration: underline dotted; list-style: none; }
+.intro-more summary::-webkit-details-marker { display: none; }
+.intro-more[open] summary { opacity: 0.6; }
+.intro-more > div { margin-top: 0.35rem; color: var(--ink); font-size: 0.8rem; line-height: 1.55; background: rgba(255, 244, 220, 0.6); border-left: 3px solid var(--gold); border-radius: 6px; padding: 0.45rem 0.7rem; }
+.intro-more > div p { margin: 0 0 0.3rem; }

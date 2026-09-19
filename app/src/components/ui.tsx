@@ -48,3 +48,21 @@ export function Bar({ value, max, tone }: { value: number; max: number; tone: st
     </span>
   )
 }
+
+/**
+ * 창 맨 위 안내 — 한 줄만 보여 주고, 긴 설명은 "자세히"를 눌러야 펼친다.
+ * (모든 창이 설명 문단으로 시작하면 게임이 아니라 설명서처럼 보인다)
+ */
+export function Intro({ children, more }: { children: ReactNode; more?: ReactNode }) {
+  return (
+    <div className="intro">
+      <span>{children}</span>
+      {more && (
+        <details className="intro-more">
+          <summary>자세히</summary>
+          <div>{more}</div>
+        </details>
+      )}
+    </div>
+  )
+}

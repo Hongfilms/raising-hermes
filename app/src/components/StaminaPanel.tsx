@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, type CostInfo, type StaminaInfo } from '../agent/bridge'
 import { formatTokens } from './labels'
-import { Bar, Modal } from './ui'
+import { Bar, Modal, Intro } from './ui'
 
 const KIND_LABEL: Record<string, string> = {
   lesson: '📚 수업',
@@ -201,19 +201,23 @@ export function StaminaPanel({ game, stamina, running, onRefresh, onClose }: Pro
                 </li>
               ))}
             </ul>
-            <p className="hint">
-              구성: 기본 안내문 {kb(costs.weight.systemPrompt)} (그중 스킬 목록 {kb(costs.weight.skillsIndex)} · 기억 {kb(costs.weight.memory)}) + 도구 설명서 최대 {kb(costs.weight.tools.bytes)} (
-              {costs.weight.tools.count}개). 가장 무거운 건 도구 설명서라서, 수업은 분야에 필요한 도구만, 대화는 가벼운 도구만 켜요. 한 번의 수업·대화는 AI를 여러 번 부르고 앞의 내용이
-              계속 실리므로 실제 사용량은 이보다 커요.
-            </p>
+            <Intro
+              more={
+                <>
+                  기본 안내문 {kb(costs.weight.systemPrompt)} (그중 스킬 목록 {kb(costs.weight.skillsIndex)} · 기억 {kb(costs.weight.memory)}) + 도구 설명서 최대 {kb(costs.weight.tools.bytes)} ({costs.weight.tools.count}개).
+                  수업은 분야에 필요한 도구만, 대화는 가벼운 도구만 켜요. 한 번의 수업·대화는 AI를 여러 번 부르므로 실제 사용량은 이보다 커요.
+                </>
+              }
+            >
+              가장 무거운 건 도구 설명서예요.
+            </Intro>
           </section>
 
           <section className="book-section">
             <h3>🧹 {josa(game.name, '이', '가')} 만든 스킬 ({costs.skills.length})</h3>
-            <p className="hint">
-              스킬 목록은 아직 {kb(costs.weight.skillsIndex)}로 가벼워요. 스킬이 수십 개로 늘면 무거워지고 비슷한 스킬끼리 헷갈리니, 안 쓰는 스킬은 치우고 겹치는 스킬은 합쳐 주세요. 치운
-              스킬은 🔍 검토함에서 되돌릴 수 있어요.
-            </p>
+            <Intro more="스킬이 수십 개로 늘면 무거워지고 비슷한 스킬끼리 헷갈려요. 치운 스킬은 🔍 검토함에서 되돌릴 수 있어요.">
+              지금 {kb(costs.weight.skillsIndex)} · 안 쓰는 건 치우고 겹치는 건 합쳐 주세요.
+            </Intro>
             {!!costs.similar.length && (
               <ul className="review-list">
                 {costs.similar.map((p) => (

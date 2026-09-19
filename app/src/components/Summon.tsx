@@ -1,7 +1,7 @@
 import { josa, particle } from '../game/josa'
 import { useEffect, useRef, useState } from 'react'
 import { bridge } from '../agent/bridge'
-import { Modal } from './ui'
+import { Modal, Intro } from './ui'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -52,9 +52,7 @@ export function Summon({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title="📣 부르기" onClose={onClose}>
-      <p className="hint">
-        이름을 찍어 부르면 그 주민이 <b>바로</b> 일을 시작해요 (ChatGPT 사용 한도를 써요). 가장 잘하는 주민에게 맡기고 싶으면 🕊️ 전령에 던지면 돼요.
-      </p>
+      <Intro more="가장 잘하는 주민에게 맡기고 싶으면 🕊️ 전령에 던지면 돼요.">부른 주민이 바로 일을 시작해요 · 한도 씀</Intro>
       <div className="summon-chips">
         {residents.map((r) => (
           <button key={r.profile} className={`btn small ${who === r.name ? 'primary' : 'ghost'}`} disabled={!r.loggedIn} onClick={() => pick(r.name)} title={r.loggedIn ? '' : '두뇌 로그인이 필요해요'}>

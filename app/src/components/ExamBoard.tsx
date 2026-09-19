@@ -5,7 +5,7 @@ import { bridge, type ExamInfo } from '../agent/bridge'
 import { DOMAIN_ICON, DOMAIN_LABEL } from '../game/growth'
 import { LessonFiles } from './FileViewer'
 import { formatTokens } from './labels'
-import { Modal } from './ui'
+import { Modal, Intro } from './ui'
 
 const BRAIN_COST: Record<string, string> = { 'gpt-5.6-luna': '가격 1배', 'gpt-5.6-terra': '가격 2.5배', 'gpt-5.6-sol': '가격 5배' }
 const day = (ms?: number) => (ms ? new Date(ms).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }) : '')
@@ -59,10 +59,9 @@ export function ExamBoard({ game, running, onStart, onClose }: Props) {
 
   return (
     <Modal title="📊 실력 시험" onClose={onClose} wide>
-      <p className="hint">
-        분야마다 문제가 정해진 시험이에요. 수업은 주제가 매번 달라 비교가 어렵지만, 시험은 같은 문제·같은 기준으로 집사가 채점해서 {josa(game.name, '이', '가')} 정말 늘었는지 곡선으로
-        보여줘요. 시험 중에는 기억을 남기지 않고 스킬도 고치지 않아요. 한 번에 수업 한 번 정도의 사용량이 들어요.
-      </p>
+      <Intro more={<>수업은 주제가 매번 달라 비교가 어렵지만, 시험은 같은 문제·같은 기준으로 집사가 채점해서 {josa(game.name, '이', '가')} 정말 늘었는지 곡선으로 보여줘요. 시험 중에는 기억을 남기지 않고 스킬도 고치지 않아요. 한 번에 수업 한 번 정도의 사용량이 들어요.</>}>
+        같은 문제로 다시 보면 얼마나 늘었는지 보여요.
+      </Intro>
       {error && <p className="error">{error}</p>}
       {!!brains.length && (
         <div className="work-options">

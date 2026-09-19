@@ -5,7 +5,7 @@ import { bridge, type ReviewData } from '../agent/bridge'
 import { DOMAIN_ICON, DOMAIN_LABEL, domainOfCategory } from '../game/growth'
 import { DiarySection } from './DiarySection'
 import { Markdown } from './Markdown'
-import { Modal } from './ui'
+import { Modal, Intro } from './ui'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const when = (ms: number) => new Date(ms).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -79,10 +79,9 @@ export function ReviewInbox({ game, onChanged, onClose }: { game: GameState; onC
 
   return (
     <Modal title={`🔍 ${game.name}의 검토함`} onClose={onClose} wide>
-      <p className="hint">
-        {josa(game.name, '이', '가')} 스스로 남긴 기억과 스킬이에요. 틀린 기억은 고치거나 지우고, 이상한 스킬은 보관함으로 치워 주세요. 웹에서 읽은 글이 기억에 섞여 드는 걸 막는
-        안전장치이기도 해요. 치운 것은 아래에서 되돌릴 수 있어요.
-      </p>
+      <Intro more="웹에서 읽은 글이 기억에 섞여 드는 걸 막는 안전장치이기도 해요. 치운 것은 아래에서 되돌릴 수 있어요.">
+        틀린 기억은 고치고, 이상한 스킬은 치워 주세요.
+      </Intro>
       <div className="shop-head">
         <div className="tabs">
           <button className={`tab ${!showAll ? 'on' : ''}`} onClick={() => setShowAll(false)}>

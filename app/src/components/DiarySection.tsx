@@ -1,6 +1,7 @@
 import { josa } from '../game/josa'
 import { useCallback, useEffect, useState } from 'react'
 import { bridge, type DiaryInfo } from '../agent/bridge'
+import { Intro } from './ui'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const day = (date: string) => date.slice(5).replace('-', '월 ') + '일'
@@ -107,9 +108,9 @@ export function DiarySection({
   return (
     <section className="book-section">
       <h3>📔 하루 정리</h3>
-      <p className="hint">
-        {josa(name, '이', '가')} 아침에 세운 계획과 밤에 돌아본 하루예요. 글쓰기는 이 컴퓨터의 두뇌가 해서 한도를 쓰지 않아요. 아래 <b>기억 후보</b>는 보호자가 승인해야 진짜 기억이 돼요.
-      </p>
+      <Intro more="글쓰기는 이 컴퓨터의 두뇌가 해서 한도를 쓰지 않아요. 아래 기억 후보는 보호자가 승인해야 진짜 기억이 돼요.">
+        아침 계획과 밤에 돌아본 하루
+      </Intro>
       {error && <p className="error">{error}</p>}
       {note && <p className="hint">{note}</p>}
 

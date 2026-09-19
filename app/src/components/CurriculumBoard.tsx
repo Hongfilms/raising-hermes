@@ -8,7 +8,7 @@ import { updateResident } from '../game/residentUpdate'
 import { DOMAIN_ICON, DOMAIN_LABEL } from '../game/growth'
 import { formatTokens } from './labels'
 import { LessonFiles } from './FileViewer'
-import { Modal } from './ui'
+import { Modal, Intro } from './ui'
 
 type Update = (fn: (g: GameState) => GameState) => void
 
@@ -185,7 +185,7 @@ export function CurriculumBoard({ game, running, onStart, onRetest, imageEnabled
         </div>
         {running && <span className="pill live">📖 지금 수업 중</span>}
       </div>
-      <p className="hint">수업은 {josa(game.name, '이', '가')} 전용 프로필의 수업 폴더 안에서 실제로 수행하는 과제예요. 해내면서 스스로 스킬과 기억을 남기면 그만큼 자라요.</p>
+      <Intro more="수업은 전용 프로필의 수업 폴더 안에서 실제로 수행하는 과제예요.">해내면서 스킬과 기억을 남긴 만큼 자라요.</Intro>
       {error && <p className="error">{error}</p>}
 
       {tab === 'curriculum' ? (

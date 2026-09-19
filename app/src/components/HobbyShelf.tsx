@@ -1,6 +1,7 @@
 import { josa } from '../game/josa'
 import { useCallback, useEffect, useState } from 'react'
 import { bridge, type HobbyInfo, type HobbyWork } from '../agent/bridge'
+import { Intro } from './ui'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const when = (ms: number) => new Date(ms).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -63,10 +64,9 @@ export function HobbyShelf({ profile, name }: { profile: string; name: string })
 
   return (
     <div className="hobby">
-      <p className="hint">
-        주민들이 <b>매일 스스로</b> 만드는 작은 작품이에요. 소재는 마을에서 실제로 있었던 일에서 가져오고, 이 컴퓨터의 두뇌·그림·목소리만 써서 <b>ChatGPT 한도를 전혀 쓰지 않아요</b>.
-        (보호자가 맡기는 진짜 일은 Hermes가 해요.)
-      </p>
+      <Intro more="소재는 마을에서 실제로 있었던 일에서 가져오고, 이 컴퓨터의 두뇌·그림·목소리만 써요. 보호자가 맡기는 진짜 일은 Hermes가 해요.">
+        주민들이 매일 스스로 만드는 작은 작품 · 한도 0
+      </Intro>
       {error && <p className="error">{error}</p>}
       {note && data.busy && <p className="hint">⏳ {note}</p>}
 

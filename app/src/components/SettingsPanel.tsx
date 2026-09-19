@@ -1,7 +1,7 @@
 import { josa } from '../game/josa'
 import type { ReactNode } from 'react'
 import type { HermesStatus } from '../agent/bridge'
-import { Modal } from './ui'
+import { Modal, Intro } from './ui'
 
 export function SettingsPanel({
   status,
@@ -34,16 +34,17 @@ export function SettingsPanel({
             집사: <code>{status?.butler?.profile ?? 'omhbutler'}</code> · <strong>{status?.butler?.model ?? '?'}</strong>
           </li>
         </ul>
-        <p className="hint">기본 헤르메스 프로필(다른 에이전트 시스템)은 건드리지 않아요.</p>
-        <p className="hint">성장 기록(점수·평가·코인·방)은 이 컴퓨터의 주민 프로필 폴더에 저장돼요. 브라우저를 바꾸거나 브라우저 데이터를 지워도 이어서 키울 수 있어요.</p>
+        <Intro more="기본 헤르메스 프로필(다른 에이전트 시스템)은 건드리지 않아요. 브라우저를 바꾸거나 브라우저 데이터를 지워도 이어서 키울 수 있어요.">
+          성장 기록은 이 컴퓨터의 주민 폴더에 저장돼요.
+        </Intro>
       </section>
 
       {onToggleImage && (
         <section className="book-section">
           <h3>🎨 AI 그림 도구</h3>
-          <p>
-            {josa(residentName, '이', '가')} AI로 그림을 그릴 수 있게 해요. ChatGPT 로그인으로 그리고(키 불필요), 그림 한 장마다 사용량이 들어요. 이 주민에게만 적용돼요. 꺼져 있어도 그림 수업은 코드(SVG)로 할 수 있어요.
-          </p>
+          <Intro more="ChatGPT 로그인으로 그려요(키 불필요). 이 주민에게만 적용돼요. 꺼져 있어도 그림 수업은 코드(SVG)로 할 수 있어요.">
+            {josa(residentName, '이', '가')} AI로 그림을 그려요 · 한 장마다 한도 씀
+          </Intro>
           <button className={`btn ${imageEnabled ? '' : 'primary'}`} onClick={() => onToggleImage(!imageEnabled)}>
             {imageEnabled ? '그림 도구 끄기' : '그림 도구 켜기'}
           </button>

@@ -6,7 +6,7 @@ import { bridge, galleryImageUrl, type ChatRouting } from '../agent/bridge'
 import { buildSoul } from '../game/persona'
 import { updateResident } from '../game/residentUpdate'
 import { HermesSprite } from './HermesSprite'
-import { Modal } from './ui'
+import { Modal, Intro } from './ui'
 
 type Update = (fn: (g: GameState) => GameState) => void
 
@@ -66,7 +66,9 @@ export function Talk({ game, growth, onUpdate, onClose }: { game: GameState; gro
               가벼운 수다는 이 컴퓨터 두뇌로 {routing.brain.ready ? '' : '(두뇌 준비 안 됨)'}
             </label>
           )}
-          <p className="hint">대화는 진짜 Hermes 세션으로 이어져요. {josa(game.name, '이', '가')} 보호자에 대해 알게 된 건 스스로 기억으로 남겨요. 그림을 그리면 🖼️ 작품실에 모여요. 대화는 가벼운 도구만 써서 아껴요 — 파일을 만드는 긴 일은 📮 일 맡기기로 맡겨 주세요.</p>
+          <Intro more={<>{josa(game.name, '이', '가')} 보호자에 대해 알게 된 건 스스로 기억으로 남겨요. 그림을 그리면 🖼️ 작품실에 모여요. 대화는 가벼운 도구만 써서 아껴요 — 파일을 만드는 긴 일은 📮 일 맡기기로 맡겨 주세요.</>}>
+            나눈 이야기는 기억으로 남아요.
+          </Intro>
         </div>
 
         <div className="talk-main">

@@ -1,9 +1,8 @@
-import { josa } from '../game/josa'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, galleryImageUrl, type GalleryItem } from '../agent/bridge'
 import { HobbyShelf } from './HobbyShelf'
-import { Modal } from './ui'
+import { Modal, Intro } from './ui'
 
 const when = (ms: number) => new Date(ms).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
@@ -79,9 +78,7 @@ export function Gallery({ game, onClose }: { game: GameState; onClose: () => voi
         <HobbyShelf profile={profile} name={game.name} />
       ) : (
         <>
-      <p className="hint">
-        수업 결과물이든 💬 대화하기에서 부탁한 그림이든 {josa(game.name, '이', '가')} 그린 그림은 여기에 자동으로 모여요. 마음에 드는 그림을 ⭐ 전시하면 가장 최근 작품이 방 벽에 걸려요.
-      </p>
+      <Intro more="수업 결과물이든 대화에서 부탁한 그림이든 여기에 자동으로 모여요.">⭐ 전시한 그림은 방 벽에 걸려요.</Intro>
       {error && <p className="error">{error}</p>}
 
       {!items ? (
