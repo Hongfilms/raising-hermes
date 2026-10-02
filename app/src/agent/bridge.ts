@@ -483,7 +483,23 @@ export interface HermesStatus {
 export interface BrainInfo {
   model: string | null
   provider: string | null
+  /** ChatGPT 로그인으로 쓰는 두뇌 (구독 한도) */
   options: { id: string; label: string; cost: number; note: string }[]
+  /** OpenRouter로 쓰는 두뇌 (쓴 만큼 크레딧) */
+  openrouter?: { brains: { id: string; label: string; maker: string; in: number; out: number; note: string; free?: boolean }[]; wallet: Wallet }
+}
+
+/** 🌐 OpenRouter 지갑 — 열쇠 값은 절대 오지 않는다 */
+export interface Wallet {
+  hasKey: boolean
+  known: boolean
+  dailyBudget: number
+  spentToday?: number | null
+  spentTotal?: number | null
+  creditLeft?: number | null
+  remainingPercent?: number | null
+  error?: string
+  key: { file: string; state: 'missing' | 'invalid' | 'ready'; loose?: boolean }
 }
 
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
@@ -571,6 +587,7 @@ export const bridge = {
   exams: () => call<{ brains: string[]; exams: ExamInfo[] }>('exams'),
   brain: (profile: string) => call<BrainInfo>(`residents/brain?${q(profile)}`),
   setBrain: (profile: string, model: string) => call<BrainInfo>('residents/brain', { body: { profile, model } }),
+  setBudget: (dailyBudget: number) => call<Wallet>('openrouter', { body: { dailyBudget } }),
   startExam: (profile: string, domain: Domain, model?: string) => call<{ jobId: string; lesson: Lesson }>('exams', { body: { profile, domain, model } }),
   world: () => call<WorldInfo>('world'),
   worldChatter: (a: string, b: string) => call<{ lines: WorldLine[]; source: string }>('world/chatter', { body: { a, b } }),

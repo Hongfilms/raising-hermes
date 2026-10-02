@@ -9,6 +9,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { profileDir } from './hermes.mjs'
 import { residentInfo } from './village.mjs'
+import { forgetWallet, wallet } from './openrouter.mjs'
 
 const HERMES_AGENT_DIR = process.env.OMH_HERMES_AGENT_DIR ?? join(homedir(), '.hermes', 'hermes-agent')
 const PYTHON = join(HERMES_AGENT_DIR, 'venv', 'bin', 'python')
@@ -64,6 +65,7 @@ function probe(profile) {
 /** 주민 한 명의 실제 체력 (1분 캐시, fresh면 새로 조회) */
 export async function accountStamina(profile, { fresh = false } = {}) {
   const info = residentInfo(profile)
+  if (info.provider === 'openrouter') return walletStamina(fresh)
   if (info.provider !== 'openai-codex') return { supported: false, reason: 'ChatGPT 로그인 두뇌에서만 실제 한도를 볼 수 있어요' }
   if (!info.loggedIn) return { supported: false, reason: '두뇌 로그인이 필요해요' }
   const hit = cache.get(profile)
@@ -92,7 +94,28 @@ export async function accountStamina(profile, { fresh = false } = {}) {
   return value
 }
 
-export const forgetStamina = (profile) => cache.delete(profile)
+/**
+ * 🌐 OpenRouter 두뇌의 체력 = 오늘 예산에서 남은 비율.
+ * 기존 안전장치(확인된 체력이 40% 이상일 때만 자동 실행)가 그대로 돈에도 걸린다. 확인 못 하면 available:false → 자동 실행은 쉰다.
+ */
+async function walletStamina(fresh) {
+  const w = await wallet({ fresh })
+  if (!w.hasKey) return { supported: false, reason: 'OpenRouter 열쇠가 필요해요' }
+  if (!w.known) return { supported: true, available: false, reason: w.error ?? '오늘 쓴 금액을 확인하지 못했어요', wallet: w }
+  const tomorrow = new Date()
+  tomorrow.setUTCHours(24, 0, 0, 0) // OpenRouter의 하루는 UTC 기준
+  return {
+    supported: true,
+    available: true,
+    plan: 'OpenRouter',
+    windows: [{ key: 'daily', name: '오늘 예산', hint: `하루 $${w.dailyBudget} 안에서 써요`, usedPercent: 100 - w.remainingPercent, remainingPercent: w.remainingPercent, resetAt: tomorrow.getTime() }],
+    stamina: w.remainingPercent,
+    wallet: w,
+    fetchedAt: Date.now(),
+  }
+}
+
+export const forgetStamina = (profile) => (cache.delete(profile), forgetWallet())
 
 /** 실행 전후 체력 차이 (창이 그사이 초기화됐으면 그 창은 뺀다) */
 export function staminaDelta(before, after) {

@@ -18,8 +18,9 @@ import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot,
 import { diff, snapshot } from './growth.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
+import { OR_BRAINS, saveSettings, wallet } from './openrouter.mjs'
 import { BRAIN_INFO, BRAINS, EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
-import { TIRED_AT, VILLAGE_RESERVE, accountStamina, staminaDelta } from './stamina.mjs'
+import { TIRED_AT, VILLAGE_RESERVE, accountStamina, forgetStamina, staminaDelta } from './stamina.mjs'
 import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
 import { brainStatus, saveBrainSettings } from './localbrain.mjs'
 import { chatter, greet, worldState } from './world.mjs'
@@ -132,6 +133,18 @@ function residentFrom(url, body) {
   const profile = body?.profile ?? url.searchParams.get('profile') ?? AGENT_PROFILE
   if (!isResident(profile)) throw new HttpError(400, `알 수 없는 주민이에요: ${profile}`)
   return profile
+}
+
+/** 주민의 지금 두뇌와 고를 수 있는 두뇌 */
+async function brainInfo(profile) {
+  const info = residentInfo(profile)
+  const codexLogin = existsSync(join(profileDir(profile), 'auth.json'))
+  return {
+    model: info.model,
+    provider: info.provider,
+    options: codexLogin ? BRAINS.map((id) => ({ id, ...BRAIN_INFO[id] })) : [],
+    openrouter: { brains: OR_BRAINS, wallet: await wallet() },
+  }
 }
 
 const runningJob = () => [...jobs.values()].find((j) => j.status === 'running')
@@ -1462,23 +1475,28 @@ const routes = {
     }
   },
 
-  /** 🧠 두뇌 바꾸기 — 고를 수 있는 두뇌와 지금 두뇌 */
-  'GET /api/residents/brain': async ({ url }) => {
-    const info = residentInfo(residentFrom(url, {}))
-    const options = info.provider === 'openai-codex' ? BRAINS.map((id) => ({ id, ...BRAIN_INFO[id] })) : []
-    return { model: info.model, provider: info.provider, options }
-  },
+  /** 🧠 두뇌 바꾸기 — 고를 수 있는 두뇌와 지금 두뇌 (ChatGPT 로그인 · OpenRouter 크레딧) */
+  'GET /api/residents/brain': async ({ url }) => brainInfo(residentFrom(url, {})),
   'POST /api/residents/brain': async ({ url, body }) => {
     const profile = residentFrom(url, body)
     if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 바꿔 주세요')
     try {
-      const before = residentInfo(profile).model
+      const before = residentInfo(profile)
       const info = await setBrain(profile, String(body?.model ?? ''), BRAINS)
-      if (before !== info.model) addNews([{ icon: '🧠', profile, text: `${josa(residentName(profile), '이', '가')} 새 두뇌 ${BRAIN_INFO[info.model]?.label ?? info.model}${particle(BRAIN_INFO[info.model]?.label ?? info.model, '으로', '로')} 생각하기 시작했어요.` }])
-      return { model: info.model, provider: info.provider, options: BRAINS.map((id) => ({ id, ...BRAIN_INFO[id] })) }
+      forgetStamina(profile)
+      const label = BRAIN_INFO[info.model]?.label ?? OR_BRAINS.find((o) => o.id === info.model)?.label ?? info.model
+      if (before.model !== info.model || before.provider !== info.provider) addNews([{ icon: '🧠', profile, text: `${josa(residentName(profile), '이', '가')} 새 두뇌 ${josa(label, '으로', '로')} 생각하기 시작했어요.` }])
+      return brainInfo(profile)
     } catch (error) {
       throw new HttpError(400, error.message)
     }
+  },
+
+  /** 🌐 OpenRouter 지갑 — 열쇠 상태(값은 주지 않는다) · 오늘 쓴 돈 · 하루 예산 */
+  'GET /api/openrouter': async ({ url }) => wallet({ fresh: url.searchParams.get('fresh') === '1' }),
+  'POST /api/openrouter': async ({ body }) => {
+    saveSettings({ dailyBudget: body?.dailyBudget })
+    return wallet({ fresh: true })
   },
 
   'POST /api/village/reveal': async ({ body }) => {

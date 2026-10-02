@@ -648,6 +648,17 @@ terminal:
 - 주민 안내문(`mediaGuide`)에 그림 설명 쓰는 순서(샷·카메라 → 인물·행동 → 장소 → 빛 → 색 → 스타일)와 "같은 인물 묘사 한 줄을 모든 컷에" 규칙을 넣었다. 취미 창작 지시문의 "no text 넣기"도 뺐다.
 - 시험(로컬, 무료): 컷 하나씩 쓴 문장 2장 → 시트로 묶기 정상. 필름의 원래 문장 그대로 새 경로로 → 576×1024 한 장면, 칸 없음.
 
+## 7-28. 🌐 OpenRouter 두뇌 + 지갑 (2026-10-02)
+
+주민마다 다른 회사의 두뇌를 쓸 수 있게 OpenRouter를 붙였다. ChatGPT는 구독 한도, OpenRouter는 쓴 만큼 크레딧이 나간다.
+
+- **열쇠**: 보호자가 직접 `~/.hermes/ohmyhermes-village/openrouter.key`에 한 줄로 넣는다(저장소 밖, 권한 600). `bridge/openrouter.mjs`가 읽고, 값은 화면·응답·기록에 내보내지 않는다. 브릿지는 **provider가 openrouter인 프로필을 실행할 때만** `OPENROUTER_API_KEY` 환경변수로 넘긴다(`hermes.mjs` `keyEnv`). Hermes의 Docker 격리는 이름을 지정한 변수만 컨테이너로 넘기므로 주민의 터미널 도구에서는 보이지 않는다.
+- **두뇌 바꾸기**: `setBrain`이 회사까지 옮긴다(`config set model.provider` → `model.default`, 실패하면 원래대로). 목록은 `OR_BRAINS` 8개(도구 호출이 되는 모델만, 무료 1개 포함) + ChatGPT 3개.
+- **지갑 = 체력**: `GET /api/openrouter` — OpenRouter `/api/v1/key`의 오늘 쓴 금액과 **하루 예산**(기본 $1, 설정에서 변경)으로 남은 비율을 낸다. OpenRouter 주민의 `accountStamina`가 이 비율을 돌려주므로, 기존 안전장치(확인된 체력 40% 이상일 때만 자동 실행, 모르면 쉼)가 돈에도 그대로 걸린다.
+- 화면: 설정 → "🧠 두뇌"에 ChatGPT 묶음과 OpenRouter 묶음. 열쇠가 없으면 넣을 파일 경로를 보여 준다.
+- 시험: 가짜 hermes + 가짜 OpenRouter 서버로 열쇠 없음 거절 · 지갑 · 회사 옮기기 · 되돌아오기 · 예산 변경 · 열쇠가 응답에 안 나옴 · 열쇠가 openrouter 프로필 실행에만 전달됨을 확인. **진짜 열쇠로는 아직 한 번도 돌리지 않았다** (`usage_daily` 필드가 실제로 오는지, 각 모델이 수업을 해내는지는 첫 실행에서 확인).
+- Jev(TypeSafe 판정 모델, OpenRouter Decisions API): 글을 쓰지 않고 예/아니오·고르기·점수를 확률과 함께 돌려주는 모델. 후보 자리 — 대화 길 고르기, 전령 배달, 자동 실행 전 위험 확인, "다 했어요" 검증. 아직 붙이지 않았다.
+
 ## 8. 비용 절감
 
 호출마다 고정으로 보내는 프롬프트 (`hermes -p ohmyhermes prompt-size`): 시스템 프롬프트 14.9KB + 도구 설명서 40.1KB(25개 도구). 수업은 AI를 여러 번 부르므로 이 고정분이 대부분을 차지한다.

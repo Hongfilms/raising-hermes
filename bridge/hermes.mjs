@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { readKey } from './openrouter.mjs'
 
 export const HERMES_BIN = process.env.OMH_HERMES_BIN ?? 'hermes'
 export const AGENT_PROFILE = process.env.OMH_AGENT_PROFILE ?? 'ohmyhermes'
@@ -25,9 +26,22 @@ function enqueue(profile, task) {
 }
 
 /** hermes 프로세스 실행 (프로필 인자 없이 쓰는 건 status/version 같은 읽기 전용 명령뿐) */
+/** 프로필 설정의 model.provider (없으면 null) */
+export function providerOf(profile) {
+  const config = readText(join(profileDir(profile), 'config.yaml'))
+  return config.match(/^model:\n(?:[ \t]+.*\n)*?[ \t]+provider:\s*(\S+)/m)?.[1] ?? null
+}
+
+/** 🌐 OpenRouter 두뇌를 쓰는 프로필을 실행할 때만 열쇠를 환경변수로 넘긴다 (다른 프로필·Docker 안으로는 가지 않는다) */
+function keyEnv(args) {
+  if (args[0] !== '-p' || providerOf(args[1]) !== 'openrouter') return {}
+  const key = readKey()
+  return key ? { OPENROUTER_API_KEY: key } : {}
+}
+
 export function run(args, { cwd, env = {}, timeoutMs = 120_000, onLine } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(HERMES_BIN, args, { cwd, env: { ...process.env, NO_COLOR: '1', ...env } })
+    const child = spawn(HERMES_BIN, args, { cwd, env: { ...process.env, NO_COLOR: '1', ...keyEnv(args), ...env } })
     let stdout = ''
     let stderr = ''
     const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs)

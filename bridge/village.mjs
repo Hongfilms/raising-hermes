@@ -8,6 +8,7 @@ import { AGENT_PROFILE, BUTLER_PROFILE, HERMES_ROOT, CONTAINER_LESSONS, oneshot,
 import { diff, snapshot } from './growth.mjs'
 import { LESSON_TOOLSETS, DOMAINS, artGuideFor } from './curriculum.mjs'
 import { grantKey, mediaGuide, revokeKey } from './media.mjs'
+import { hasKey, isOpenRouterBrain } from './openrouter.mjs'
 
 export const VILLAGE_DIR = process.env.OMH_VILLAGE_DIR ?? join(HERMES_ROOT, 'ohmyhermes-village')
 export const SHARED_DIR = join(VILLAGE_DIR, 'shared')
@@ -54,7 +55,7 @@ export function residentInfo(profile) {
     profile,
     model,
     provider,
-    loggedIn: !needsOAuth || existsSync(join(profileDir(profile), 'auth.json')),
+    loggedIn: provider === 'openrouter' ? hasKey() : !needsOAuth || existsSync(join(profileDir(profile), 'auth.json')),
     imageEnabled: /image_gen\/openai-codex/.test(plugins) && /^image_gen:\n(?:[ \t]+.*\n)*?[ \t]+provider:\s*openai-codex/m.test(config),
     meta,
   }
@@ -81,13 +82,24 @@ export async function setImageTool(profile, enable) {
 export async function setBrain(profile, model, allowed) {
   if (!isResident(profile)) throw new Error('주민이 아니에요')
   const info = residentInfo(profile)
-  if (info.provider !== 'openai-codex') throw new Error('지금은 ChatGPT로 로그인한 주민만 화면에서 두뇌를 바꿀 수 있어요')
-  if (!allowed.includes(model)) throw new Error('고를 수 없는 두뇌예요')
-  if (info.model === model) return info
+  const provider = isOpenRouterBrain(model) ? 'openrouter' : allowed.includes(model) ? 'openai-codex' : null
+  if (!provider) throw new Error('고를 수 없는 두뇌예요')
+  if (!['openai-codex', 'openrouter'].includes(info.provider)) throw new Error('이 주민의 두뇌는 화면에서 바꿀 수 없어요')
+  if (provider === 'openrouter' && !hasKey()) throw new Error('OpenRouter 열쇠가 아직 없어요')
+  if (provider === 'openai-codex' && !existsSync(join(profileDir(profile), 'auth.json'))) throw new Error('이 주민은 ChatGPT 로그인이 없어요')
+  if (info.model === model && info.provider === provider) return info
+  // 회사를 옮길 때는 provider 먼저. 중간에 실패하면 원래대로 되돌린다
+  if (info.provider !== provider) {
+    const p = await run(['-p', profile, 'config', 'set', 'model.provider', provider], { timeoutMs: 60_000 })
+    if (p.code !== 0) throw new Error('두뇌를 바꾸지 못했어요')
+  }
   const res = await run(['-p', profile, 'config', 'set', 'model.default', model], { timeoutMs: 60_000 })
-  if (res.code !== 0) throw new Error('두뇌를 바꾸지 못했어요')
   const after = residentInfo(profile)
-  if (after.model !== model) throw new Error('두뇌를 바꿨는데 설정에 반영되지 않았어요')
+  if (res.code !== 0 || after.model !== model || after.provider !== provider) {
+    if (info.provider !== provider) await run(['-p', profile, 'config', 'set', 'model.provider', info.provider], { timeoutMs: 60_000 })
+    if (info.model) await run(['-p', profile, 'config', 'set', 'model.default', info.model], { timeoutMs: 60_000 })
+    throw new Error('두뇌를 바꾸지 못해 원래대로 되돌렸어요')
+  }
   return after
 }
 
