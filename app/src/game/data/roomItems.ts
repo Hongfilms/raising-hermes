@@ -21,6 +21,8 @@ export type RoomAction =
   | 'settings'
   | 'schedule'
   | 'recap'
+  | 'skills'
+  | 'brain'
 
 export interface RoomItem {
   id: string
@@ -46,7 +48,7 @@ export interface RoomItem {
 }
 
 export const ROOM_ITEMS: RoomItem[] = [
-  { id: 'shelf', name: '책장', art: 'furniture/shelf.png', x: 11, y: 66, w: 17, starter: true, actions: [{ label: '성장 일기', action: 'book' }, { label: '기억과 스킬 살피기', action: 'review' }] },
+  { id: 'shelf', name: '책장', art: 'furniture/shelf.png', x: 11, y: 66, w: 17, starter: true, actions: [{ label: '스킬 책장', action: 'skills' }, { label: '성장 일기', action: 'book' }, { label: '기억과 스킬 살피기', action: 'review' }] },
   { id: 'calendar', name: '달력', art: 'furniture/calendar.png', x: 36, y: 16, w: 7, wall: true, starter: true, actions: [{ label: '이번 주 일과', action: 'schedule' }, { label: '주간 결산', action: 'recap' }] },
   { id: 'clock', name: '벽시계', art: 'furniture/clock.png', x: 27, y: 17, w: 8, wall: true, starter: true, actions: [{ label: '체력과 비용', action: 'stamina' }] },
   { id: 'mailbox', name: '우편함', art: 'furniture/mailbox.png', x: 70, y: 30, w: 8, wall: true, starter: true, actions: [{ label: '이름 불러 일 시키기', action: 'summon' }, { label: '일 맡기기', action: 'work' }, { label: '전령 (받는곳·결과함)', action: 'courier' }] },
@@ -72,6 +74,7 @@ export const ROOM_ITEMS: RoomItem[] = [
   { id: 'job-empathy', name: '상담가의 찻상', art: 'furniture/job-empathy.png', x: 61, y: 98, w: 13, actions: [], job: 'empathy', desc: '대화 상담 에이전트가 된 기념' },
   { id: 'job-trust', name: '집사의 열쇠함', art: 'furniture/job-trust.png', x: 59, y: 97, w: 9, actions: [], job: 'trust', desc: '신뢰받는 집사 에이전트가 된 기념' },
   { id: 'job-art', name: '예술가의 물감 수레', art: 'furniture/job-art.png', x: 63, y: 97, w: 12, actions: [], job: 'art', desc: '예술가 에이전트가 된 기념' },
+  { id: 'brain', name: '두뇌 수정', art: 'furniture/brain.png', x: 38, y: 96, w: 6, actions: [{ label: '두뇌 바꾸기', action: 'brain' }], desc: '색은 지금 두뇌, 밝기는 남은 힘' },
   { id: 'bed', name: '침대', art: 'furniture/bed.png', x: 17, y: 99, w: 32, starter: true, actions: [{ label: '하루 돌아보기', action: 'review' }] },
   { id: 'desk', name: '책상', art: 'furniture/desk.png', x: 85, y: 99, w: 28, starter: true, actions: [{ label: '수업', action: 'lessons' }] },
 ]

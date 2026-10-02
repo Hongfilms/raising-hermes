@@ -35,7 +35,9 @@ interface Props {
   /** 수업이 끝났을 때 떠오르는 "+N" 같은 알림 */
   floaters?: { key: string; text: string; tone: 'stat' | 'gold' | 'stage' }[]
   /** 지금 하는 일 — 주민이 그 가구 앞으로 가서 한다 (책상에서 수업, 칠판에서 시험, 이젤에서 그림) */
-  activity?: { item: string; text: string }
+  activity?: { item: string; text: string; detail?: string }
+  /** 🔮 두뇌 수정의 빛 — 색은 어느 두뇌인지, 밝기는 남은 한도·예산 */
+  brain?: { color: string; light: number; thinking: boolean }
   /** 🚪 손님이 찾아왔다 — 누르면 맞이한다 */
   knock?: { name: string; onOpen: () => void }
 }
@@ -45,7 +47,7 @@ interface Props {
  * 책상 = 수업, 칠판 = 시험·연습, 책장 = 기록, 우편함 = 일 시키기, 안락의자 = 집사, 이젤 = 작품, 시계 = 체력, 옷장 = 설정,
  * 창문 = 마을로, 주민 = 대화.
  */
-export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onStore, onPlace, onResetLayout, onEditDone, floaters = [], activity, knock }: Props) {
+export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onStore, onPlace, onResetLayout, onEditDone, floaters = [], activity, knock, brain }: Props) {
   const wp = wallpaperById(game.wallpaper)
   const bg = art(`room/${wp.id}.png`)
   const [menu, setMenu] = useState<string | null>(null)
@@ -139,10 +141,15 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
           )
         }
         return (
-          <div key={item.id} className={`furn ${item.wall ? 'wall' : ''} ${interactive ? 'live' : 'deco'} ${menu === item.id ? 'open' : ''}`} style={style}>
+          <div
+            key={item.id}
+            className={`furn ${item.wall ? 'wall' : ''} ${interactive ? 'live' : 'deco'} ${menu === item.id ? 'open' : ''} ${item.id === 'brain' && brain?.thinking ? 'thinking' : ''}`}
+            style={item.id === 'brain' && brain ? { ...style, ['--brain' as string]: brain.color, ['--brain-light' as string]: String(brain.light) } : style}
+          >
+            {item.id === 'brain' && <span className="brain-glow" aria-hidden />}
             {interactive ? (
               <button className="furn-hit" onClick={() => pick(item)} aria-label={`${item.name} — ${item.actions.map((a) => a.label).join(', ')}`}>
-                <img src={art(item.art)} alt="" draggable={false} />
+                <img src={art(item.art)} alt="" draggable={false} className={item.id === 'brain' ? 'brain-img' : undefined} />
                 <span className="furn-label">
                   {item.name} · {item.actions.length === 1 ? item.actions[0].label : '…'}
                 </span>
@@ -222,6 +229,16 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
           <span className="hero-bubble">
             {activity.text}
             <i className="dots" />
+            {activity.detail && <small>{activity.detail}</small>}
+          </span>
+        )}
+        {activity && !editing && (
+          <span className="think-sparks" aria-hidden>
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
           </span>
         )}
         <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={stage} mood={mood} size={busyAt ? 150 : 200} className="idle" />

@@ -150,6 +150,36 @@ async function lifeChange(profile, change, news) {
   }
 }
 
+/**
+ * ✨ 지금 하는 모습 — 일이 도는 동안 작업 폴더에 실제로 생기고 바뀌는 파일을 본다 (지어내지 않는다).
+ * 방 안의 말풍선이 "film-concept.md 쓰는 중"처럼 진짜 진행을 보여 준다.
+ */
+function liveOf(job) {
+  try {
+    if (!job.profile || !job.lesson?.id || !/^[\w-]+$/.test(String(job.lesson.id))) return null
+    const dir = join(lessonsDir(job.profile), job.lesson.id)
+    if (!existsSync(dir)) return { files: [], toolsets: job.settings?.toolsets ?? [] }
+    const files = []
+    const walk = (d, rel, depth) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        if (e.name.startsWith('.') || e.name === 'reference.md') continue
+        const full = join(d, e.name)
+        if (e.isDirectory()) {
+          if (depth < 2) walk(full, `${rel}${e.name}/`, depth + 1)
+        } else {
+          const at = statSync(full).mtimeMs
+          if (at >= job.startedAt - 1000) files.push({ name: `${rel}${e.name}`, at: Math.round(at) })
+        }
+      }
+    }
+    walk(dir, '', 0)
+    files.sort((a, b) => b.at - a.at)
+    return { files: files.slice(0, 5), count: files.length, toolsets: job.settings?.toolsets ?? [] }
+  } catch {
+    return null
+  }
+}
+
 /** 주민의 지금 두뇌와 고를 수 있는 두뇌 */
 async function brainInfo(profile) {
   const info = residentInfo(profile)
@@ -1692,7 +1722,7 @@ const routes = {
     const job = jobs.get(id) ?? loadJob(id)
     if (!job) throw new HttpError(404, '기록을 찾을 수 없어요')
     const { before: _before, ...rest } = job
-    return { ...rest, elapsedMs: (job.finishedAt ?? Date.now()) - job.startedAt }
+    return { ...rest, elapsedMs: (job.finishedAt ?? Date.now()) - job.startedAt, ...(job.status === 'running' ? { live: liveOf(job) } : {}) }
   },
 
   /** 성장 상태로 만든 성격·말투를 SOUL.md에 반영 (기억·스킬은 에이전트가 스스로 쌓는다) */

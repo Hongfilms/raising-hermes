@@ -165,6 +165,8 @@ export interface LessonJob {
   finishedAt?: number
   elapsedMs: number
   result?: LessonResult & { after?: Snapshot }
+  /** ✨ 도는 동안 작업 폴더에 실제로 생긴 파일 (최근 것부터) */
+  live?: { files: { name: string; at: number }[]; count?: number; toolsets: string[] } | null
 }
 
 // ── 방 꾸미기 ──

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Domain, GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
 import { bridge, galleryImageUrl, type HermesStatus, type StaminaInfo } from './agent/bridge'
 import { computeGrowth, STAGE_NAME, statLabel } from './game/growth'
-import { awardJobItem, moveItem, ownedItems, placeItem, resetLayout, storeItem } from './game/room'
+import { awardJobItem, moveItem, ownedItems, placedItems, placeItem, resetLayout, storeItem } from './game/room'
 import { SKILL_STATS } from './game/types'
 import { buildSoul } from './game/persona'
 import { addExam, addLessons, addWork, applyLessonResult, applyQuestReward, claimMilestones, newGame, reviewWork, type NewGameOptions } from './game/state'
@@ -23,6 +23,7 @@ import { BrainSection } from './components/BrainSection'
 import { jobItem } from './game/data/roomItems'
 import { art } from './assets/art'
 import { LifePanel } from './components/LifePanel'
+import { SkillShelf } from './components/SkillShelf'
 import { WeekRecap } from './components/WeekRecap'
 import { ContestPanel } from './components/ContestPanel'
 import { VisitScene, type VisitorLook } from './components/VisitScene'
@@ -48,7 +49,7 @@ import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life' | 'recap' | 'contest'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life' | 'recap' | 'contest' | 'skills' | 'brain'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -99,18 +100,28 @@ export default function App() {
     )
   }, [connected, profile])
   // 지금 돌고 있는 수업·일·시험 (방 안에서 어디에 서 있을지 정한다)
-  const [activeLesson, setActiveLesson] = useState<Pick<Lesson, 'source' | 'domain'>>()
+  const [activeLesson, setActiveLesson] = useState<Pick<Lesson, 'source' | 'domain'> & { phase: string; file?: string; fresh?: boolean }>()
   const activeJobId = game?.activeJobId
   useEffect(() => {
     setActiveLesson(undefined)
     if (!activeJobId) return
     let live = true
-    bridge
-      .job(activeJobId)
-      .then((j) => live && j.status === 'running' && setActiveLesson({ source: j.lesson.source, domain: j.lesson.domain }))
-      .catch(() => undefined)
+    // 도는 동안 6초마다 진짜 진행(단계, 방금 만든 파일)을 받아 방 안 말풍선에 보여 준다
+    const tick = () =>
+      bridge
+        .job(activeJobId)
+        .then((j) => {
+          if (!live) return
+          if (j.status !== 'running') return setActiveLesson(undefined)
+          const f = j.live?.files[0]
+          setActiveLesson({ source: j.lesson.source, domain: j.lesson.domain, phase: j.phase, file: f?.name.split('/').pop(), fresh: !!f && Date.now() - f.at < 20_000 })
+        })
+        .catch(() => undefined)
+    void tick()
+    const t = window.setInterval(tick, 6000)
     return () => {
       live = false
+      window.clearInterval(t)
     }
   }, [activeJobId])
   // 방금 끝난 수업·일·시험 — 능력치가 다시 계산되면 결과 장면으로 보여 준다
@@ -317,6 +328,10 @@ export default function App() {
         if (!recapFor(game, last).empty) setModal((m) => m ?? 'recap')
       }
     }
+    // 🔮 두뇌 수정 — 모든 주민의 방에 한 번 놓아 준다 (그림이 준비됐을 때)
+    if (game && art('furniture/brain.png') && !ownedItems(game).includes('brain')) {
+      update((g) => (ownedItems(g).includes('brain') ? g : { ...g, roomOwned: [...ownedItems(g), 'brain'], roomItems: [...placedItems(g), 'brain'] }))
+    }
     // 🎁 직업을 얻으면(견습을 떼면) 그 직업의 물건이 방에 놓인다 — 그림이 준비된 것만
     if (game && growth?.jobStat) {
       const item = jobItem(growth.jobStat)
@@ -518,13 +533,19 @@ export default function App() {
   const mood = tired ? 'tired' : growth.stats.mood >= 75 ? 'happy' : growth.stats.mood < 35 ? 'upset' : 'normal'
   // 지금 하는 일 → 방 안 어디에서 하는지 (그림은 이젤, 시험·연습은 칠판, 맡긴 일은 우편함 옆, 나머지는 책상)
   const runningLesson = game.activeJobId ? activeLesson : undefined
-  const activity = !game.activeJobId
+  const activityBase = !game.activeJobId
     ? undefined
     : runningLesson?.source === 'exam'
       ? { item: 'chalkboard', text: '시험 보는 중' }
       : runningLesson?.source === 'work'
         ? { item: runningLesson.domain === 'art' ? 'easel' : 'desk', text: '맡은 일 하는 중' }
         : { item: runningLesson?.domain === 'art' ? 'easel' : 'desk', text: runningLesson?.domain === 'art' ? '그림 그리는 중' : '수업 듣는 중' }
+  // 진짜 진행: 방금 만든 파일이 있으면 그 이름을, 채점·정리 단계면 그 단계를 보여 준다
+  const activity = activityBase && {
+    ...activityBase,
+    text: runningLesson?.phase && /채점|정리/.test(runningLesson.phase) ? runningLesson.phase : activityBase.text,
+    detail: runningLesson?.file ? `${runningLesson.file} ${runningLesson.fresh ? '쓰는 중' : '만듦'}` : undefined,
+  }
   const visit = !game.activeJobId && !modal ? todaysVisit(game, facts) : null
   const greeting = tired && !game.activeJobId
     ? `헉헉… ${game.guardianTitle}, 조금 지쳤어요. 체력이 ${staminaLeft}%밖에 없어서 큰 일은 쉬었다 할래요.`
@@ -612,6 +633,7 @@ export default function App() {
               onEditDone={() => setEditing(false)}
               floaters={floaters}
               activity={activity}
+              brain={{ color: stamina?.account.plan === 'OpenRouter' ? '#c39bff' : stamina?.account.supported ? '#8ee6c0' : '#ffd27a', light: staminaLeft == null ? 0.45 : 0.25 + (staminaLeft / 100) * 0.6, thinking: !!game.activeJobId }}
               knock={visit && !visiting ? { name: visit.visitor.name, onOpen: () => setVisiting(visit) } : undefined}
             />
             <div className="dialogue">
@@ -715,6 +737,12 @@ export default function App() {
           }}
           onClose={() => setModal(null)}
         />
+      )}
+      {modal === 'skills' && <SkillShelf game={game} onClose={() => setModal(null)} />}
+      {modal === 'brain' && (
+        <Modal title="🔮 두뇌 수정" onClose={() => setModal(null)}>
+          <BrainSection profile={profile} name={game.name} />
+        </Modal>
       )}
       {modal === 'book' && <GrowthBook game={game} snapshot={game.lastSnapshot} onClose={() => setModal(null)} />}
       {modal === 'settings' && (
