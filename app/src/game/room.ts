@@ -19,13 +19,17 @@ export function itemPos(g: GameState, id: string) {
 
 export function buyItem(g: GameState, id: string): GameState {
   const item = roomItem(id)
-  if (!item?.price || ownedItems(g).includes(id) || g.gold < item.price) return g
+  if (!item?.price || ownedItems(g).includes(id)) return g
+  // 도토리가 다녀간 날은 깎아 준 값으로
+  const pct = g.visits?.discount?.day === new Date().toLocaleDateString('sv-SE') ? g.visits.discount.percent : 0
+  const price = Math.round((item.price * (100 - pct)) / 100)
+  if (g.gold < price) return g
   return {
     ...g,
-    gold: g.gold - item.price,
+    gold: g.gold - price,
     roomOwned: [...ownedItems(g), id],
     roomItems: [...placedItems(g), id],
-    log: [...g.log, { at: Date.now(), text: `🛍️ ${josa(item.name, '을', '를')} 들였어요 (-${item.price}C)` }].slice(-200),
+    log: [...g.log, { at: Date.now(), text: `🛍️ ${josa(item.name, '을', '를')} 들였어요 (-${price}C)` }].slice(-200),
   }
 }
 

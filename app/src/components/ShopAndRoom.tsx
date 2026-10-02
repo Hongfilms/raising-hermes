@@ -4,6 +4,7 @@ import { WALLPAPERS } from '../game/data/furniture'
 import { SHOP_ITEMS } from '../game/data/roomItems'
 import { buyItem, ownedItems, placedItems } from '../game/room'
 import { buyWallpaper } from '../game/state'
+import { discountToday, priceOf } from '../game/visits'
 import { josa } from '../game/josa'
 import { art } from '../assets/art'
 import { Modal } from './ui'
@@ -19,6 +20,7 @@ export function Shop({ game, onUpdate, onEditRoom, onClose }: { game: GameState;
   const [bought, setBought] = useState<string | null>(null)
   const owned = new Set(ownedItems(game))
   const placed = new Set(placedItems(game))
+  const off = discountToday(game)
 
   return (
     <Modal title="🛍️ 잡화점" onClose={onClose} wide>
@@ -36,6 +38,7 @@ export function Shop({ game, onUpdate, onEditRoom, onClose }: { game: GameState;
           ✏️ 방에서 옮기기
         </button>
       </div>
+      {off > 0 && <p className="hint shop-bought">🛍️ 도토리가 오늘 하루 가구를 {off}% 깎아 줘요.</p>}
       {bought && (
         <p className="hint shop-bought">
           {josa(bought, '을', '를')} 방에 놓았어요.{' '}
@@ -60,13 +63,13 @@ export function Shop({ game, onUpdate, onEditRoom, onClose }: { game: GameState;
                 ) : (
                   <button
                     className="btn small primary"
-                    disabled={game.gold < (item.price ?? 0) || !src}
+                    disabled={game.gold < priceOf(game, item.price ?? 0) || !src}
                     onClick={() => {
                       onUpdate((g) => buyItem(g, item.id))
                       setBought(item.name)
                     }}
                   >
-                    🪙 {item.price}C
+                    🪙 {priceOf(game, item.price ?? 0)}C{off > 0 && <s> {item.price}</s>}
                   </button>
                 )}
               </div>

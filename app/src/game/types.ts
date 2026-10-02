@@ -339,6 +339,8 @@ export interface GameState {
   weekBases?: Record<string, { stats: Record<SkillStat, number>; xp: number }>
   /** 마지막으로 결산을 본 주 */
   seenRecap?: number
+  /** 🚪 방문 — 오늘 손님을 맞았는지, 다녀간 일들, 도토리가 준 오늘의 할인 */
+  visits?: { day: string; seen: string[]; discount?: { day: string; percent: number } }
   lessonsDone: number
   lessonsFailed: number
   activeJobId?: string

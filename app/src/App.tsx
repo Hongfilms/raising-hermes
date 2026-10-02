@@ -23,6 +23,8 @@ import { BrainSection } from './components/BrainSection'
 import { LifePanel } from './components/LifePanel'
 import { WeekRecap } from './components/WeekRecap'
 import { ContestPanel } from './components/ContestPanel'
+import { VisitScene, type VisitorLook } from './components/VisitScene'
+import { receiveVisit, todaysVisit, type Visit, type VillageFacts } from './game/visits'
 import { recapFor, weekStart } from './game/recap'
 import { ResultScene, type ResultSceneData } from './components/ResultScene'
 import { Village } from './components/Village'
@@ -81,6 +83,19 @@ export default function App() {
   const [runVisible, setRunVisible] = useState(true)
   const [stageUp, setStageUp] = useState<{ from: Stage; to: Stage }>()
   const [scene, setScene] = useState<ResultSceneData>()
+  // 🚪 방문 — 마을 소식(친구의 취미 작품, 대회 결과)을 받아 두고, 오늘 올 손님을 정한다
+  const [facts, setFacts] = useState<VillageFacts & { looks?: Record<string, VisitorLook> }>({})
+  const [visiting, setVisiting] = useState<Visit>()
+  useEffect(() => {
+    if (!connected) return
+    Promise.all([bridge.hobby().catch(() => undefined), bridge.contest().catch(() => undefined)]).then(([h, c]) =>
+      setFacts({
+        hobbies: h?.works.map((w) => ({ profile: w.profile, name: w.name, title: w.title, format: w.format, at: w.at })),
+        contest: c?.current ?? null,
+        looks: Object.fromEntries((c?.entrants ?? []).map((e) => [e.profile, { ...e.meta, stage: e.stage }])),
+      }),
+    )
+  }, [connected, profile])
   // 지금 돌고 있는 수업·일·시험 (방 안에서 어디에 서 있을지 정한다)
   const [activeLesson, setActiveLesson] = useState<Pick<Lesson, 'source' | 'domain'>>()
   const activeJobId = game?.activeJobId
@@ -498,6 +513,7 @@ export default function App() {
       : runningLesson?.source === 'work'
         ? { item: runningLesson.domain === 'art' ? 'easel' : 'desk', text: '맡은 일 하는 중' }
         : { item: runningLesson?.domain === 'art' ? 'easel' : 'desk', text: runningLesson?.domain === 'art' ? '그림 그리는 중' : '수업 듣는 중' }
+  const visit = !game.activeJobId && !modal ? todaysVisit(game, facts) : null
   const greeting = tired && !game.activeJobId
     ? `헉헉… ${game.guardianTitle}, 조금 지쳤어요. 체력이 ${staminaLeft}%밖에 없어서 큰 일은 쉬었다 할래요.`
     : game.activeJobId
@@ -584,6 +600,7 @@ export default function App() {
               onEditDone={() => setEditing(false)}
               floaters={floaters}
               activity={activity}
+              knock={visit && !visiting ? { name: visit.visitor.name, onOpen: () => setVisiting(visit) } : undefined}
             />
             <div className="dialogue">
               <span className="name-tag">{game.name}</span>
@@ -706,6 +723,18 @@ export default function App() {
           <RemoteSection />
           <BackupSection game={game} beforeBackup={() => flushSave(profile)} onRestored={(p) => void switchResident(p)} />
         </SettingsPanel>
+      )}
+      {visiting && (
+        <VisitScene
+          visit={visiting}
+          friend={facts.looks?.[visiting.visitor.id]}
+          onDone={(go) => {
+            const v = visiting
+            setVisiting(undefined)
+            update((g) => receiveVisit(g, v))
+            if (go && v.go) setModal(v.go.action)
+          }}
+        />
       )}
       {scene && <ResultScene game={game} data={scene} onClose={() => setScene(undefined)} />}
       {stageUp && !scene && (

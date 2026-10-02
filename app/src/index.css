@@ -911,3 +911,21 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .contest-list li.skipped, .contest-list li.failed { opacity: 0.7; }
 .contest-list li small { grid-column: 2 / -1; font-size: 0.75rem; color: var(--ink-soft); margin-top: -0.2rem; }
 .contest-list b { font-family: 'Jua', sans-serif; font-weight: 400; }
+
+/* 🚪 방문 장면 */
+.visit-wrap { z-index: 35; align-items: end; cursor: pointer; }
+.visit { width: min(44rem, 100%); display: grid; grid-template-columns: 1fr; justify-items: start; }
+.visit-who { height: min(46vh, 22rem); margin-left: 6%; margin-bottom: -1.2rem; animation: visit-in 0.5s cubic-bezier(0.2, 1.2, 0.4, 1) both; pointer-events: none; }
+.visit-who img { height: 100%; width: auto; filter: drop-shadow(0 8px 10px rgba(20, 10, 30, 0.45)); }
+@keyframes visit-in { from { transform: translateX(-40px); opacity: 0; } }
+.visit-box { position: relative; width: 100%; padding: 1.3rem 1.3rem 1rem; background: #fffaf0; min-height: 7.5rem; cursor: default; }
+.visit-name { position: absolute; top: -0.9rem; left: 1rem; background: #3b2a55; color: #fff3dc; font-family: 'Jua', sans-serif; padding: 0.15rem 0.9rem; border-radius: 999px; font-size: 1rem; }
+.visit-name small { opacity: 0.75; font-size: 0.72rem; margin-left: 0.3rem; }
+.visit-line { margin: 0; font-size: 1.1rem; line-height: 1.6; animation: rs-row 0.3s both; }
+.visit-next { position: absolute; right: 1rem; bottom: 0.6rem; color: var(--gold); animation: visit-blink 1s ease-in-out infinite; }
+@keyframes visit-blink { 50% { transform: translateY(4px); opacity: 0.5; } }
+.visit-end { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.8rem; }
+.visit-buttons { margin-left: auto; display: flex; gap: 0.4rem; }
+.room-knock { position: absolute; left: 2.5%; bottom: 30%; z-index: 7; border: 0; background: #fffaf0; border: 2px solid var(--gold); border-radius: 14px; padding: 0.25rem 0.8rem; font-family: 'Jua', sans-serif; font-size: 0.95rem; color: var(--ink); cursor: pointer; box-shadow: 0 4px 10px rgba(20, 10, 30, 0.3); animation: knock 1.2s ease-in-out infinite; }
+@keyframes knock { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-5deg) translateY(-2px); } 20%, 40% { transform: rotate(5deg); } }
+@media (prefers-reduced-motion: reduce) { .visit-who, .visit-line, .room-knock, .visit-next { animation: none; } }

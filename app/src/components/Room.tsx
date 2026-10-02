@@ -36,6 +36,8 @@ interface Props {
   floaters?: { key: string; text: string; tone: 'stat' | 'gold' | 'stage' }[]
   /** 지금 하는 일 — 주민이 그 가구 앞으로 가서 한다 (책상에서 수업, 칠판에서 시험, 이젤에서 그림) */
   activity?: { item: string; text: string }
+  /** 🚪 손님이 찾아왔다 — 누르면 맞이한다 */
+  knock?: { name: string; onOpen: () => void }
 }
 
 /**
@@ -43,7 +45,7 @@ interface Props {
  * 책상 = 수업, 칠판 = 시험·연습, 책장 = 기록, 우편함 = 일 시키기, 안락의자 = 집사, 이젤 = 작품, 시계 = 체력, 옷장 = 설정,
  * 창문 = 마을로, 주민 = 대화.
  */
-export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onStore, onPlace, onResetLayout, onEditDone, floaters = [], activity }: Props) {
+export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onStore, onPlace, onResetLayout, onEditDone, floaters = [], activity, knock }: Props) {
   const wp = wallpaperById(game.wallpaper)
   const bg = art(`room/${wp.id}.png`)
   const [menu, setMenu] = useState<string | null>(null)
@@ -173,6 +175,12 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
       {artwork && (
         <button className="wall-art" onClick={onArtwork} title={`${artwork.title} · 작품실 열기`}>
           <img src={artwork.url} alt={artwork.title} />
+        </button>
+      )}
+
+      {knock && !editing && (
+        <button className="room-knock" onClick={knock.onOpen}>
+          똑똑! {knock.name}
         </button>
       )}
 
