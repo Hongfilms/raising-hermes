@@ -90,8 +90,10 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
     const side = p.x > 50 ? -1 : 1
     return { x: p.x + side * (busyItem.w / 2 + 2), y: Math.min(94, p.y + 4) }
   })() : { x: 50, y: 82 }
-  const chibi = art(`iso/char-${game.race}-${game.look}.png`)
-  const heroW = 12 * STAGE_SCALE[stage]
+  // 그 주민의 지금 단계에 맞춰 그린 모습(같은 얼굴)이 있으면 그것을, 없으면 종족·성별의 기본 모습을 단계 크기로 줄여 쓴다
+  const own = art(`iso/char-${game.race}-${game.look}-${stage}.png`)
+  const chibi = own ?? art(`iso/char-${game.race}-${game.look}.png`)
+  const heroW = own ? 12 * Math.max(0.8, STAGE_SCALE[stage]) : 12 * STAGE_SCALE[stage]
 
   const pick = (item: RoomItem) => {
     if (!item.actions.length) return
