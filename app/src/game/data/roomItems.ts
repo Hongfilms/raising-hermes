@@ -18,6 +18,7 @@ export type RoomAction =
   | 'work'
   | 'settings'
   | 'schedule'
+  | 'recap'
 
 export interface RoomItem {
   id: string
@@ -42,7 +43,7 @@ export interface RoomItem {
 
 export const ROOM_ITEMS: RoomItem[] = [
   { id: 'shelf', name: '책장', art: 'furniture/shelf.png', x: 11, y: 66, w: 17, starter: true, actions: [{ label: '성장 일기', action: 'book' }, { label: '기억과 스킬 살피기', action: 'review' }] },
-  { id: 'calendar', name: '달력', art: 'furniture/calendar.png', x: 36, y: 16, w: 7, wall: true, starter: true, actions: [{ label: '이번 주 일과', action: 'schedule' }] },
+  { id: 'calendar', name: '달력', art: 'furniture/calendar.png', x: 36, y: 16, w: 7, wall: true, starter: true, actions: [{ label: '이번 주 일과', action: 'schedule' }, { label: '주간 결산', action: 'recap' }] },
   { id: 'clock', name: '벽시계', art: 'furniture/clock.png', x: 27, y: 17, w: 8, wall: true, starter: true, actions: [{ label: '체력과 비용', action: 'stamina' }] },
   { id: 'mailbox', name: '우편함', art: 'furniture/mailbox.png', x: 70, y: 30, w: 8, wall: true, starter: true, actions: [{ label: '이름 불러 일 시키기', action: 'summon' }, { label: '일 맡기기', action: 'work' }, { label: '전령 (받는곳·결과함)', action: 'courier' }] },
   { id: 'wardrobe', name: '옷장', art: 'furniture/wardrobe.png', x: 90, y: 67, w: 15, starter: true, actions: [{ label: '설정', action: 'settings' }] },

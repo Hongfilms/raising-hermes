@@ -1,6 +1,6 @@
 import { Modal } from './ui'
 
-type Id = 'schedule' | 'lessons' | 'exam' | 'learning' | 'butler' | 'talk' | 'work' | 'summon' | 'courier' | 'studio' | 'village' | 'gallery' | 'book' | 'review' | 'stamina' | 'shop' | 'room' | 'settings' | 'life'
+type Id = 'schedule' | 'lessons' | 'exam' | 'learning' | 'butler' | 'talk' | 'work' | 'summon' | 'courier' | 'studio' | 'village' | 'gallery' | 'book' | 'review' | 'stamina' | 'shop' | 'room' | 'settings' | 'life' | 'recap'
 
 /** 방에 가구가 없거나 무엇이 어디 있는지 헷갈릴 때 — 모든 기능을 무리 지어 한눈에 */
 const GROUPS: { title: string; items: { id: Id; label: string; where: string; needsBrain?: boolean }[] }[] = [
@@ -28,6 +28,7 @@ const GROUPS: { title: string; items: { id: Id; label: string; where: string; ne
   {
     title: '기록',
     items: [
+      { id: 'recap', label: '주간 결산', where: '달력' },
       { id: 'book', label: '성장 일기', where: '책장' },
       { id: 'review', label: '기억과 스킬 · 하루 정리', where: '책장 · 침대' },
       { id: 'gallery', label: '작품실', where: '이젤' },
@@ -67,7 +68,7 @@ export function AllMenu({
             <h3>{g.title}</h3>
             <ul>
               {g.items.map((it) => {
-                const off = (it.needsBrain && (!connected || loginNeeded)) || (!connected && !['book', 'shop', 'room', 'settings'].includes(it.id))
+                const off = (it.needsBrain && (!connected || loginNeeded)) || (!connected && !['book', 'shop', 'room', 'settings', 'recap'].includes(it.id))
                 return (
                   <li key={it.id}>
                     <button disabled={off} onClick={() => onPick(it.id)}>

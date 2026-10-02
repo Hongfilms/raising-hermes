@@ -335,6 +335,10 @@ export interface GameState {
   seenStage: Stage
   /** 태어난 날 (게임을 시작한 때) */
   bornAt?: number
+  /** 주가 시작할 때 재 둔 능력 (월요일 0시 → 그때의 능력) — 주간 결산의 "이번 주에 얼마나 자랐나" */
+  weekBases?: Record<string, { stats: Record<SkillStat, number>; xp: number }>
+  /** 마지막으로 결산을 본 주 */
+  seenRecap?: number
   lessonsDone: number
   lessonsFailed: number
   activeJobId?: string

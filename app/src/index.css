@@ -870,3 +870,23 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .diploma-best span { background: #fff3d6; border-radius: 999px; padding: 0.1rem 0.6rem; }
 .diploma-sign { margin-top: 0.5rem !important; font-size: 0.8rem; color: var(--ink-soft); text-align: right; }
 .rs-who { flex: 0 0 auto; background: #3b2a55; color: #fff3dc; font-family: 'Jua', sans-serif; font-size: 0.82rem; padding: 0.1rem 0.6rem; border-radius: 999px; }
+
+/* 📜 주간 결산 */
+.recap-nav { display: flex; align-items: center; justify-content: center; gap: 0.8rem; margin-bottom: 0.6rem; }
+.recap-nav b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 1.05rem; min-width: 11rem; text-align: center; }
+.recap-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; }
+.recap-day { display: grid; justify-items: center; gap: 0.15rem; padding: 0.4rem 0.1rem; border-radius: 10px; border: 2px dashed rgba(160, 120, 60, 0.25); color: var(--ink-soft); min-height: 4rem; position: relative; }
+.recap-day.on { border-style: solid; border-color: var(--gold); background: #fff3d6; color: var(--ink); }
+.recap-day span { font-size: 1rem; line-height: 1.2; }
+.recap-day i { font-style: normal; }
+.recap-day em { font-style: normal; font-size: 0.68rem; color: var(--ink-soft); }
+.recap-line { text-align: center; font-size: 1.05rem; margin: 0.8rem 0 0.6rem; }
+.recap-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4rem; }
+.recap-nums div { display: grid; justify-items: center; background: #fff; border: 2px solid var(--parchment-2); border-radius: 12px; padding: 0.45rem 0.2rem; }
+.recap-nums b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 1.5rem; }
+.recap-nums small { font-size: 0.72rem; color: var(--ink-soft); text-align: center; }
+.recap-best { text-align: center; font-size: 0.9rem; margin: 0.7rem 0 0.3rem; }
+.recap-gains { list-style: none; padding: 0; margin: 0.4rem 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; font-size: 0.85rem; }
+.recap-gains li { background: #fff3d6; border-radius: 999px; padding: 0.1rem 0.6rem; }
+.recap-gains b { color: #d1493f; font-family: 'Jua', sans-serif; font-weight: 400; }
+.recap-gains b.down { color: #6b7280; }

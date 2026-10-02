@@ -21,6 +21,8 @@ import { GrowthBook } from './components/GrowthBook'
 import { SettingsPanel } from './components/SettingsPanel'
 import { BrainSection } from './components/BrainSection'
 import { LifePanel } from './components/LifePanel'
+import { WeekRecap } from './components/WeekRecap'
+import { recapFor, weekStart } from './game/recap'
 import { ResultScene, type ResultSceneData } from './components/ResultScene'
 import { Village } from './components/Village'
 import { Gallery } from './components/Gallery'
@@ -41,7 +43,7 @@ import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life' | 'recap'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -284,6 +286,19 @@ export default function App() {
 
   // 성장 단계가 오르면 연출
   useEffect(() => {
+    // 📜 주가 바뀌면 그때의 능력을 재 두고(다음 결산의 기준), 지난주에 한 일이 있으면 결산을 한 번 보여 준다
+    if (game && growth) {
+      const now = weekStart(Date.now())
+      if (!game.weekBases?.[String(now)]) {
+        const keep = Object.fromEntries(Object.entries(game.weekBases ?? {}).sort((a, b) => Number(b[0]) - Number(a[0])).slice(0, 7))
+        update((g) => ({ ...g, weekBases: { ...keep, [String(now)]: { stats: { ...growth.stats }, xp: growth.xp } } }))
+      }
+      const last = weekStart(now - 1)
+      if (game.seenRecap !== last) {
+        update((g) => ({ ...g, seenRecap: last }))
+        if (!recapFor(game, last).empty) setModal((m) => m ?? 'recap')
+      }
+    }
     // 🎂 태어난 날 — 처음 한 번만 정한다 (기록이 남아 있으면 가장 오래된 날)
     if (game && !game.bornAt) update((g) => ({ ...g, bornAt: Math.min(Date.now(), ...g.log.map((l) => l.at).filter((t) => t > 0)) }))
     if (!game || !growth || growth.stage <= game.seenStage) return
@@ -638,6 +653,7 @@ export default function App() {
       {modal === 'courier' && <CourierBoard game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'studio' && <Studio game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'summon' && <Summon onClose={() => setModal(null)} />}
+      {modal === 'recap' && <WeekRecap game={game} onClose={() => setModal(null)} />}
       {modal === 'life' && <LifePanel game={game} onClose={() => setModal(null)} onGiveWork={() => setModal('summon')} />}
       {modal === 'schedule' && <ScheduleBoard game={game} onClose={() => { setModal(null); void loadToday() }} />}
       {menuOpen && (
