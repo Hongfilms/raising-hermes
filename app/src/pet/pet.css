@@ -1,0 +1,25 @@
+/* 🪽 책상 위의 주민 — 투명한 창 위에 그린다 */
+html.pet-mode, html.pet-mode body, html.pet-mode #root { background: transparent !important; margin: 0; height: 100%; overflow: hidden; }
+html.pet-mode body::before, html.pet-mode body::after { display: none !important; }
+.pet { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; user-select: none; -webkit-user-select: none; }
+.pet-body { border: 0; background: none; padding: 0; cursor: grab; touch-action: none; flex: 0 0 auto; filter: drop-shadow(0 6px 6px rgba(20, 10, 30, 0.35)); }
+.pet-body:active { cursor: grabbing; }
+.pet-body img, .pet-body svg { pointer-events: none; -webkit-user-drag: none; }
+.pet-body.working .idle { animation: busy-bob 1.6s ease-in-out infinite; }
+.pet-bubble { margin: 0 0 2px; background: #fffaf0; border: 2px solid var(--gold); border-radius: 14px; padding: 0.2rem 0.7rem; font-family: 'Jua', sans-serif; font-size: 0.85rem; color: var(--ink); box-shadow: 0 4px 10px rgba(20, 10, 30, 0.25); }
+.pet-chat { flex: 1 1 auto; min-height: 0; width: calc(100% - 16px); margin: 8px 8px 4px; display: flex; flex-direction: column; background: #fffaf0; border: 3px solid var(--gold); border-radius: 16px; box-shadow: 0 10px 24px rgba(20, 10, 30, 0.35); overflow: hidden; user-select: text; -webkit-user-select: text; }
+.pet-chat header { display: flex; justify-content: space-between; align-items: center; padding: 0.35rem 0.5rem 0.35rem 0.8rem; background: #fff3d6; }
+.pet-chat header b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 1rem; }
+.pet-chat header button { border: 0; background: none; cursor: pointer; font-size: 0.9rem; padding: 0.15rem 0.35rem; border-radius: 8px; }
+.pet-chat header button:hover { background: rgba(160, 120, 60, 0.18); }
+.pet-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0.5rem 0.6rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.pet-log p { margin: 0; padding: 0.35rem 0.6rem; border-radius: 12px; font-size: 0.88rem; line-height: 1.45; max-width: 88%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pet-log p.user { align-self: flex-end; background: #3b2a55; color: #fff3dc; }
+.pet-log p.assistant { align-self: flex-start; background: #f3e4c4; color: var(--ink); }
+.pet-log p small { display: block; font-size: 0.66rem; opacity: 0.6; margin-top: 0.15rem; }
+.pet-log .pet-empty { align-self: center; color: var(--ink-soft); background: none; font-size: 0.82rem; margin-top: 1rem; }
+.pet-log .pet-error { align-self: stretch; max-width: none; background: #fde8e8; color: #9b1c1c; font-size: 0.78rem; }
+.pet-chat form { display: flex; gap: 0.3rem; padding: 0.4rem; border-top: 2px solid rgba(160, 120, 60, 0.2); }
+.pet-chat input { flex: 1; min-width: 0; padding: 0.4rem 0.6rem; border-radius: 10px; border: 2px solid rgba(160, 120, 60, 0.3); font: inherit; font-size: 0.88rem; background: #fff; }
+.pet-chat form button { border: 0; border-radius: 10px; background: var(--gold); padding: 0 0.7rem; font-family: 'Jua', sans-serif; cursor: pointer; }
+.pet-chat form button:disabled { opacity: 0.5; cursor: default; }
