@@ -14,17 +14,17 @@ export const KEY_FILE = join(DIR, 'openrouter.key')
 const SETTINGS_FILE = join(DIR, 'openrouter.json')
 const API = process.env.OMH_OPENROUTER_URL ?? 'https://openrouter.ai/api/v1'
 
+/** GPT는 OpenRouter로 쓰지 않는다 (보호자 결정 2026-10-02) — GPT는 ChatGPT 로그인(구독 한도)으로만 */
 /** 화면에서 고를 수 있는 두뇌 — 모두 도구 호출이 되는 모델. 값은 100만 토큰당 달러(입력/출력), 2026-10 기준 */
 export const OR_BRAINS = [
   { id: 'inception/mercury-2.5', label: 'Mercury 2.5', maker: 'Inception', in: 0.04, out: 0.15, note: '아주 싸고 빨라요' },
   { id: 'deepseek/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash', maker: 'DeepSeek', in: 0.15, out: 0.6, note: '싸고 무난해요' },
-  { id: 'openai/gpt-5.6-luna', label: 'GPT-5.6 루나', maker: 'OpenAI', in: 0.2, out: 1.2, note: 'ChatGPT 한도 대신 크레딧으로' },
   { id: 'z-ai/glm-5.3-flashx', label: 'GLM 5.3 FlashX', maker: 'Z.ai', in: 0.37, out: 1.25, note: '긴 글을 잘 읽어요' },
   { id: 'google/gemini-3.8-flash', label: 'Gemini 3.8 Flash', maker: 'Google', in: 0.75, out: 3.75, note: '구글의 빠른 두뇌' },
   { id: 'anthropic/claude-haiku-4.5', label: 'Claude Haiku 4.5', maker: 'Anthropic', in: 1, out: 5, note: '꼼꼼하고 글이 좋아요' },
   { id: 'qwen/qwen3.8-max-0902', label: 'Qwen 3.8 Max', maker: 'Alibaba', in: 2, out: 6, note: '가장 힘이 세지만 비싸요' },
   { id: 'nex-agi/nex-n2.5-pro:free', label: 'Nex N2.5 Pro (무료)', maker: 'Nex AGI', in: 0, out: 0, free: true, note: '무료 — 느리거나 막힐 수 있고, 내용이 학습에 쓰일 수 있어요' },
-]
+].filter((b) => !b.id.startsWith('openai/'))
 export const isOpenRouterBrain = (id) => OR_BRAINS.some((b) => b.id === id)
 
 /** 열쇠 읽기 — 모양이 맞을 때만. 값은 이 모듈 밖으로 hermes 실행 환경변수로만 나간다 */
