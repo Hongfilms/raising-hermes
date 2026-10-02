@@ -15,15 +15,27 @@ for n in $names; do
 import sys
 from PIL import Image
 src, out = sys.argv[1], sys.argv[2]
+from PIL import ImageFilter
 im = Image.open(src).convert("RGBA")
-r, g, b, a = im.split()
-a = a.point(lambda v: 0 if v < 64 else v)  # 희미한 번짐은 완전히 투명하게
-im.putalpha(a)
-box = a.getbbox()
+a = im.split()[3]
+# 가장자리 흰 테두리 걷어내기: 알파를 2px 깎고, 반투명 가장자리의 색을 안쪽 색으로 덮는다
+hard = a.point(lambda v: 255 if v > 200 else 0)
+core = hard.filter(ImageFilter.MinFilter(5))
+soft = core.filter(ImageFilter.GaussianBlur(0.8))
+inner = Image.new("RGBA", im.size, (0, 0, 0, 0))
+inner.paste(im, mask=core)
+bleed = inner
+for _ in range(4):
+    grown = bleed.filter(ImageFilter.MaxFilter(3))
+    grown.paste(bleed, mask=bleed.split()[3])
+    bleed = grown
+im = bleed.copy()
+im.putalpha(soft)
+box = soft.getbbox()
 if box:
     im = im.crop(box)
 im.thumbnail((512, 512))
-im.save(out, "WEBP", quality=88, method=6)
+im.save(out, "WEBP", quality=90, method=6)
 print(out, im.size)
 PY
 done

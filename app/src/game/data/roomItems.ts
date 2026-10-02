@@ -75,7 +75,7 @@ export const ROOM_ITEMS: RoomItem[] = [
   { id: 'job-trust', name: '집사의 열쇠함', art: 'furniture/job-trust.png', x: 65, y: 99, w: 9, actions: [], job: 'trust', desc: '신뢰받는 집사 에이전트가 된 기념' },
   { id: 'job-art', name: '예술가의 물감 수레', art: 'furniture/job-art.png', x: 65, y: 99, w: 12, actions: [], job: 'art', desc: '예술가 에이전트가 된 기념' },
   { id: 'brain', name: '두뇌 수정', art: 'furniture/brain.png', x: 35.5, y: 92, w: 5.5, actions: [{ label: '두뇌 바꾸기', action: 'brain' }], desc: '색은 지금 두뇌, 밝기는 남은 힘' },
-  { id: 'bed', name: '침대', art: 'furniture/bed.png', x: 17, y: 99, w: 32, starter: true, actions: [{ label: '하루 돌아보기', action: 'review' }] },
+  { id: 'bed', name: '침대', art: 'furniture/bed.png', x: 17, y: 99, w: 28, starter: true, actions: [{ label: '하루 돌아보기', action: 'review' }] },
   { id: 'desk', name: '책상', art: 'furniture/desk.png', x: 85, y: 99, w: 28, starter: true, actions: [{ label: '수업', action: 'lessons' }] },
 ]
 
