@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Domain, GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
 import { bridge, galleryImageUrl, type HermesStatus, type StaminaInfo } from './agent/bridge'
 import { computeGrowth, STAGE_NAME, statLabel } from './game/growth'
-import { awardJobItem, moveItem, ownedItems, placedItems, placeItem, resetLayout, storeItem } from './game/room'
+import { awardJobItem, flipItem, moveItem, ownedItems, placedItems, placeItem, resetLayout, storeItem } from './game/room'
 import { SKILL_STATS } from './game/types'
 import { buildSoul } from './game/persona'
 import { addExam, addLessons, addWork, applyLessonResult, applyQuestReward, claimMilestones, newGame, reviewWork, type NewGameOptions } from './game/state'
@@ -22,6 +22,7 @@ import { SettingsPanel } from './components/SettingsPanel'
 import { BrainSection } from './components/BrainSection'
 import { jobItem } from './game/data/roomItems'
 import { art } from './assets/art'
+import { HermesSprite } from './components/HermesSprite'
 import { LifePanel } from './components/LifePanel'
 import { SkillShelf } from './components/SkillShelf'
 import { WeekRecap } from './components/WeekRecap'
@@ -329,7 +330,7 @@ export default function App() {
       }
     }
     // 🔮 두뇌 수정 — 모든 주민의 방에 한 번 놓아 준다 (그림이 준비됐을 때)
-    if (game && art('furniture/brain.png') && !ownedItems(game).includes('brain')) {
+    if (game && art('iso/brain.png') && !ownedItems(game).includes('brain')) {
       update((g) => (ownedItems(g).includes('brain') ? g : { ...g, roomOwned: [...ownedItems(g), 'brain'], roomItems: [...placedItems(g), 'brain'] }))
     }
     // 🎁 직업을 얻으면(견습을 떼면) 그 직업의 물건이 방에 놓인다 — 그림이 준비된 것만
@@ -627,6 +628,7 @@ export default function App() {
               badges={{ shelf: reviewPending, mailbox: courierPending }}
               editing={editing}
               onMove={(id, x, y) => update((g) => moveItem(g, id, x, y))}
+              onFlip={(id) => update((g) => flipItem(g, id))}
               onStore={(id) => update((g) => storeItem(g, id))}
               onPlace={(id) => update((g) => placeItem(g, id))}
               onResetLayout={() => update((g) => resetLayout(g))}
@@ -636,7 +638,11 @@ export default function App() {
               brain={{ color: stamina?.account.plan === 'OpenRouter' ? '#c39bff' : stamina?.account.supported ? '#8ee6c0' : '#ffd27a', light: staminaLeft == null ? 0.45 : 0.25 + (staminaLeft / 100) * 0.6, thinking: !!game.activeJobId }}
               knock={visit && !visiting ? { name: visit.visitor.name, onOpen: () => setVisiting(visit) } : undefined}
             />
-            <div className="dialogue">
+            <div className="dialogue with-face">
+              {/* 대화 장면에서는 원래 그림체의 얼굴이 나온다 (방 안에서는 작은 아이소메트릭 모습) */}
+              <button className="dialogue-face" onClick={() => (connected && !loginNeeded ? setModal('talk') : undefined)} aria-label={`${game.name}에게 말 걸기`}>
+                <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={growth.stage} mood={mood} size={150} />
+              </button>
               <span className="name-tag">{game.name}</span>
               <p>{greeting}</p>
             </div>

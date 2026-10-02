@@ -3,7 +3,7 @@
  * 가구는 능력에 영향을 주지 않는다. 기능이 있는 가구를 치우면 그 기능은 "모든 메뉴"에서 연다.
  */
 import type { GameState } from './types'
-import { STARTER_ITEMS, jobItem, roomItem } from './data/roomItems'
+import { STARTER_ITEMS, clampToFloor, jobItem, roomItem } from './data/roomItems'
 import type { SkillStat } from './types'
 import { josa } from './josa'
 
@@ -11,11 +11,11 @@ export const ownedItems = (g: GameState) => g.roomOwned ?? STARTER_ITEMS
 export const placedItems = (g: GameState) => g.roomItems ?? STARTER_ITEMS
 export const storedItems = (g: GameState) => ownedItems(g).filter((id) => !placedItems(g).includes(id))
 
-/** 가구의 지금 자리 (옮긴 적 있으면 그 자리) */
+/** 가구의 지금 자리와 방향 (옮기거나 돌린 적 있으면 그대로) */
 export function itemPos(g: GameState, id: string) {
   const item = roomItem(id)
-  const moved = g.roomLayout?.[id]
-  return { x: moved?.x ?? item?.x ?? 50, y: moved?.y ?? item?.y ?? 90 }
+  const moved = g.isoLayout?.[id]
+  return { x: moved?.x ?? item?.x ?? 50, y: moved?.y ?? item?.y ?? 80, flip: moved?.flip ?? item?.flip ?? false }
 }
 
 export function buyItem(g: GameState, id: string): GameState {
@@ -40,13 +40,17 @@ export const placeItem = (g: GameState, id: string): GameState =>
   ownedItems(g).includes(id) && !placedItems(g).includes(id) ? { ...g, roomOwned: ownedItems(g), roomItems: [...placedItems(g), id] } : g
 
 export function moveItem(g: GameState, id: string, x: number, y: number): GameState {
-  const clamp = (v: number) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10
-  return { ...g, roomLayout: { ...(g.roomLayout ?? {}), [id]: { x: clamp(x), y: clamp(y) } } }
+  return { ...g, isoLayout: { ...(g.isoLayout ?? {}), [id]: { ...(g.isoLayout?.[id] ?? {}), ...clampToFloor(x, y) } } }
+}
+
+/** ↔ 가구를 좌우로 돌려 놓는다 */
+export function flipItem(g: GameState, id: string): GameState {
+  return { ...g, isoLayout: { ...(g.isoLayout ?? {}), [id]: { ...(g.isoLayout?.[id] ?? {}), flip: !itemPos(g, id).flip } } }
 }
 
 /** 처음 자리로 */
 export function resetLayout(g: GameState): GameState {
-  return { ...g, roomLayout: {} }
+  return { ...g, isoLayout: {} }
 }
 
 /** 🎁 직업을 얻으면 그 직업의 물건이 방에 놓인다 (한 번만, 직업이 바뀌어도 받은 물건은 남는다) */
