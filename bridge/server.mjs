@@ -19,6 +19,7 @@ import { diff, snapshot } from './growth.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { OR_BRAINS, saveSettings, wallet } from './openrouter.mjs'
+import { addWorkplace, chooseFolder, lifeInfo, removeWorkplace, setAlias, setWorkplaceMode, workplaceGuide } from './life.mjs'
 import { BRAIN_INFO, BRAINS, EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
 import { TIRED_AT, VILLAGE_RESERVE, accountStamina, forgetStamina, staminaDelta } from './stamina.mjs'
 import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
@@ -37,7 +38,7 @@ import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemot
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import { readSave, writeSave } from './saves.mjs'
 import { BACKUP_DIR, createBackup, listBackups, restoreBackup } from './backup.mjs'
-import { addNews, createResident, isResident, josa, news, particle, QUEST_ROLES, questDir, readQuestFile, RESEARCH_DEPTHS, residentInfo, residentName, residentProfiles, runQuest, saveMeta, setBrain, setImageTool, VILLAGE_DIR } from './village.mjs'
+import { addNews, CONTAINER_VILLAGE, createResident, isResident, josa, news, particle, QUEST_ROLES, questDir, readQuestFile, RESEARCH_DEPTHS, residentInfo, residentName, residentProfiles, runQuest, saveMeta, setBrain, setImageTool, SHARED_DIR, VILLAGE_DIR } from './village.mjs'
 import {
   STEP_ESTIMATE,
   cancelBoardItem,
@@ -133,6 +134,20 @@ function residentFrom(url, body) {
   const profile = body?.profile ?? url.searchParams.get('profile') ?? AGENT_PROFILE
   if (!isResident(profile)) throw new HttpError(400, `알 수 없는 주민이에요: ${profile}`)
   return profile
+}
+
+const SHARED = { dir: SHARED_DIR, container: CONTAINER_VILLAGE }
+/** 일터·이름을 바꾸는 일 — 일이 도는 중에는 격리 공간 설정을 건드리지 않는다 */
+async function lifeChange(profile, change, news) {
+  if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 바꿔 주세요')
+  try {
+    const info = await change(profile)
+    const text = news?.(info, profile)
+    if (text) addNews([{ icon: '🎓', profile, text }])
+    return info
+  } catch (error) {
+    throw new HttpError(400, error.message)
+  }
 }
 
 /** 주민의 지금 두뇌와 고를 수 있는 두뇌 */
@@ -300,7 +315,7 @@ async function runLesson(job) {
         ? examPrompt(lesson, toolCwd, { imageEnabled })
         : isWork
         ? workPrompt(lesson, goal, toolCwd, { imageEnabled, hasReference: !!lesson.reference, guardianTitle: residentInfo(profile).meta.guardianTitle })
-        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled, hasReference: !!lesson.reference })) + media, { cwd, toolCwd, toolsets, reasoning, model: job.settings.model, timeoutMs: 20 * 60_000 })
+        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled, hasReference: !!lesson.reference })) + media + (isWork ? workplaceGuide(profile) : ''), { cwd, toolCwd, toolsets, reasoning, model: job.settings.model, timeoutMs: 20 * 60_000 })
     if (mediaKey) revokeKey(mediaKey)
     // 그림 도구가 캐시에 저장한 그림을 수업 폴더 images/ 로 가져온다 (에이전트가 복사를 못 했어도 결과물로 보이게)
     if (imageEnabled && existsSync(cacheImages)) {
@@ -1491,6 +1506,14 @@ const routes = {
       throw new HttpError(400, error.message)
     }
   },
+
+  /** 🎓 독립 — 다 큰 주민에게 이 컴퓨터의 진짜 폴더(일터)와 터미널 이름을 준다. 바꾸는 건 이 컴퓨터에서만 */
+  'GET /api/life': async ({ url }) => lifeInfo(residentFrom(url, {})),
+  'POST /api/life/choose': async ({ url, body }) => chooseFolder(residentName(residentFrom(url, body))),
+  'POST /api/life/workplace': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => addWorkplace(p, SHARED, { path: body?.path, mode: body?.mode }), (i, p) => `${josa(residentName(p), '이', '가')} 새 일터를 얻었어요: "${i.workplaces.at(-1)?.name}"`),
+  'POST /api/life/workplace/remove': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => removeWorkplace(p, SHARED, String(body?.id ?? ''))),
+  'POST /api/life/workplace/mode': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => setWorkplaceMode(p, SHARED, String(body?.id ?? ''), body?.mode)),
+  'POST /api/life/alias': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => setAlias(p, body?.name ? String(body.name) : null), (i, p) => (i.alias ? `${josa(residentName(p), '은', '는')} 이제 터미널에서 "${i.alias}"${particle(i.alias, '이라고', '라고')} 부르면 와요.` : null)),
 
   /** 🌐 OpenRouter 지갑 — 열쇠 상태(값은 주지 않는다) · 오늘 쓴 돈 · 하루 예산 */
   'GET /api/openrouter': async ({ url }) => wallet({ fresh: url.searchParams.get('fresh') === '1' }),

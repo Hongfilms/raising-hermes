@@ -1,0 +1,192 @@
+import { useEffect, useState } from 'react'
+import type { GameState } from '../game/types'
+import { STAGE_NAME } from '../game/growth'
+import { bridge, type LifeInfo } from '../agent/bridge'
+import { josa } from '../game/josa'
+import { Intro, Modal } from './ui'
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const LOG: Record<string, string> = { open: '일터를 열어 줌', close: '일터를 닫음', mode: '권한을 바꿈', alias: '터미널 이름을 줌', 'alias-off': '터미널 이름을 거둠' }
+
+/**
+ * 🎓 독립 — 다 큰 주민은 게임 밖, 이 컴퓨터에서 진짜로 일한다.
+ * 사춘기부터 보호자가 열어 준 폴더(일터)를 읽고, 청년이 되면 쓰고, 터미널에서 이름으로 불린다.
+ */
+export function LifePanel({ game, onClose }: { game: GameState; onClose: () => void }) {
+  const [info, setInfo] = useState<LifeInfo>()
+  const [path, setPath] = useState('')
+  const [alias, setAlias] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const name = game.name
+
+  useEffect(() => {
+    bridge
+      .life(game.profile)
+      .then((i) => {
+        setInfo(i)
+        setAlias(i.alias ?? '')
+      })
+      .catch((e) => setError(message(e).includes('not found') ? '브릿지를 새로 켜야 보여요 (./start.sh --restart)' : message(e)))
+  }, [game.profile])
+
+  const act = async (fn: () => Promise<LifeInfo>) => {
+    setBusy(true)
+    setError('')
+    try {
+      const next = await fn()
+      setInfo(next)
+      setAlias(next.alias ?? '')
+      return true
+    } catch (e) {
+      setError(message(e))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const choose = async () => {
+    setError('')
+    try {
+      const r = await bridge.chooseFolder(game.profile)
+      if (r.path) setPath(r.path)
+    } catch (e) {
+      setError(message(e))
+    }
+  }
+
+  const open = async () => {
+    if (!path.trim()) return
+    if (!window.confirm(`${name}에게 이 폴더를 열어 줄까요?\n${path.trim()}\n\n처음엔 읽기만 할 수 있어요. 언제든 닫을 수 있어요.`)) return
+    if (await act(() => bridge.addWorkplace(game.profile, path.trim(), 'ro'))) setPath('')
+  }
+
+  if (!info)
+    return (
+      <Modal title="🎓 일터와 터미널 이름" onClose={onClose}>
+        {error ? <p className="error">{error}</p> : <p className="empty">살펴보는 중…</p>}
+      </Modal>
+    )
+
+  const r = info.rules
+  return (
+    <Modal title={`🎓 ${name}의 일터`} onClose={onClose} wide>
+      <Intro more="일터는 주민의 격리된 작업 공간에 붙어요. 열어 주지 않은 폴더는 주민에게 여전히 보이지 않아요. 열쇠·로그인·시스템 폴더는 열 수 없고, 바꾸는 건 이 컴퓨터에서만 돼요(폰에서는 보기만).">
+        키운 만큼 이 컴퓨터에서 손이 닿는 곳이 넓어져요.
+      </Intro>
+      {error && <p className="error">{error}</p>}
+
+      <div className="life-ladder">
+        {info.ladder.map((l) => (
+          <div key={l.stage} className={`life-step ${info.stage >= l.stage ? 'on' : ''}`}>
+            <b>{STAGE_NAME[l.stage]}</b>
+            <span>
+              일터 {l.workplaces}곳 · {l.write ? '읽고 쓰기' : '읽기만'}
+              {l.alias ? ' · 터미널 이름' : ''}
+            </span>
+            <em>{info.stage >= l.stage ? '열렸어요' : '아직'}</em>
+          </div>
+        ))}
+      </div>
+
+      <section className="book-section">
+        <h3>
+          📂 일터 ({info.workplaces.length}/{r.workplaces})
+        </h3>
+        {!r.workplaces && <p className="empty">{josa(name, '이', '가')} 사춘기가 되면 폴더를 열어 줄 수 있어요.</p>}
+        {!!info.workplaces.length && (
+          <ul className="review-list">
+            {info.workplaces.map((w) => (
+              <li key={w.id}>
+                <div className="life-place">
+                  <b>{w.name}</b>
+                  <small>{w.path}</small>
+                  {w.missing && <small className="error">폴더가 없어졌어요</small>}
+                </div>
+                <div className="life-actions">
+                  <select
+                    aria-label={`${w.name} 권한`}
+                    className="courier-pick"
+                    value={w.mode}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const mode = e.target.value as 'ro' | 'rw'
+                      if (mode === 'rw' && !window.confirm(`${josa(name, '이', '가')} "${w.name}" 폴더에 파일을 만들고 고칠 수 있게 할까요?\n있던 파일은 지우지 말라고 일러두지만, 중요한 폴더라면 먼저 백업해 두세요.`)) return
+                      void act(() => bridge.setWorkplaceMode(game.profile, w.id, mode))
+                    }}
+                  >
+                    <option value="ro">읽기만</option>
+                    <option value="rw" disabled={!r.write}>
+                      읽고 쓰기{r.write ? '' : ' (청년부터)'}
+                    </option>
+                  </select>
+                  <button className="btn small ghost" disabled={busy} onClick={() => window.confirm(`"${w.name}" 일터를 닫을까요? 폴더는 그대로 남아요.`) && void act(() => bridge.removeWorkplace(game.profile, w.id))}>
+                    닫기
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!!r.workplaces && info.workplaces.length < r.workplaces && (
+          <div className="life-add">
+            <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="예: ~/Documents/블로그" aria-label="열어 줄 폴더 경로" />
+            <button className="btn small ghost" onClick={() => void choose()}>
+              폴더 고르기
+            </button>
+            <button className="btn small primary" disabled={busy || !path.trim()} onClick={() => void open()}>
+              열어 주기
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="book-section">
+        <h3>⌨️ 터미널 이름</h3>
+        {!r.alias ? (
+          <p className="empty">청년이 되면 터미널 어디서든 이름으로 부를 수 있어요.</p>
+        ) : (
+          <>
+            <div className="life-add">
+              <input value={alias} onChange={(e) => setAlias(e.target.value.toLowerCase())} placeholder="예: mir" aria-label="터미널 이름" maxLength={16} />
+              <button className="btn small primary" disabled={busy || !alias.trim() || alias === info.alias} onClick={() => void act(() => bridge.setAlias(game.profile, alias.trim()))}>
+                이 이름으로
+              </button>
+              {info.alias && (
+                <button className="btn small ghost" disabled={busy} onClick={() => void act(() => bridge.setAlias(game.profile, null))}>
+                  거두기
+                </button>
+              )}
+            </div>
+            {info.alias && (
+              <>
+                <p className="hint">터미널에서 이렇게 불러요:</p>
+                <pre className="cmd">{info.alias}</pre>
+                {!info.aliasOnPath && <p className="hint">~/.local/bin 이 PATH에 없어서 아직 이름만으로는 안 불릴 수 있어요.</p>}
+              </>
+            )}
+          </>
+        )}
+      </section>
+
+      {!!info.log.length && (
+        <section className="book-section">
+          <h3>지난 기록</h3>
+          <ul className="sched-log">
+            {info.log.map((l) => (
+              <li key={l.at}>
+                <span className="log-day">{new Date(l.at).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}</span>
+                <span>
+                  {LOG[l.type] ?? l.type}
+                  {l.mode ? ` (${l.mode === 'rw' ? '읽고 쓰기' : '읽기만'})` : ''}
+                </span>
+                <small>{l.path ?? l.name}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </Modal>
+  )
+}

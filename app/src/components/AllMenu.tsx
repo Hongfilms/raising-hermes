@@ -1,6 +1,6 @@
 import { Modal } from './ui'
 
-type Id = 'schedule' | 'lessons' | 'exam' | 'learning' | 'butler' | 'talk' | 'work' | 'summon' | 'courier' | 'studio' | 'village' | 'gallery' | 'book' | 'review' | 'stamina' | 'shop' | 'room' | 'settings'
+type Id = 'schedule' | 'lessons' | 'exam' | 'learning' | 'butler' | 'talk' | 'work' | 'summon' | 'courier' | 'studio' | 'village' | 'gallery' | 'book' | 'review' | 'stamina' | 'shop' | 'room' | 'settings' | 'life'
 
 /** 방에 가구가 없거나 무엇이 어디 있는지 헷갈릴 때 — 모든 기능을 무리 지어 한눈에 */
 const GROUPS: { title: string; items: { id: Id; label: string; where: string; needsBrain?: boolean }[] }[] = [
@@ -22,6 +22,7 @@ const GROUPS: { title: string; items: { id: Id; label: string; where: string; ne
       { id: 'work', label: '일 맡기기', where: '우편함', needsBrain: true },
       { id: 'courier', label: '전령', where: '우편함' },
       { id: 'studio', label: '공방', where: '아래 메뉴', needsBrain: true },
+      { id: 'life', label: '일터와 터미널 이름', where: '다 큰 주민이 진짜 폴더에서 일해요' },
     ],
   },
   {

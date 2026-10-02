@@ -489,6 +489,23 @@ export interface BrainInfo {
   openrouter?: { brains: { id: string; label: string; maker: string; in: number; out: number; note: string; free?: boolean }[]; wallet: Wallet }
 }
 
+/** 🎓 독립 — 다 큰 주민이 이 컴퓨터에서 손댈 수 있는 곳 */
+export interface LifeRule {
+  stage: number
+  workplaces: number
+  write: boolean
+  alias: boolean
+}
+export interface LifeInfo {
+  stage: number
+  rules: LifeRule
+  ladder: LifeRule[]
+  workplaces: { id: string; path: string; name: string; mode: 'ro' | 'rw'; addedAt: number; missing: boolean; inside: string }[]
+  alias: string | null
+  aliasOnPath: boolean
+  log: { at: number; type: string; path?: string; mode?: string; name?: string }[]
+}
+
 /** 🌐 OpenRouter 지갑 — 열쇠 값은 절대 오지 않는다 */
 export interface Wallet {
   hasKey: boolean
@@ -588,6 +605,12 @@ export const bridge = {
   brain: (profile: string) => call<BrainInfo>(`residents/brain?${q(profile)}`),
   setBrain: (profile: string, model: string) => call<BrainInfo>('residents/brain', { body: { profile, model } }),
   setBudget: (dailyBudget: number) => call<Wallet>('openrouter', { body: { dailyBudget } }),
+  life: (profile: string) => call<LifeInfo>(`life?${q(profile)}`),
+  chooseFolder: (profile: string) => call<{ path: string | null }>('life/choose', { body: { profile } }),
+  addWorkplace: (profile: string, path: string, mode: 'ro' | 'rw') => call<LifeInfo>('life/workplace', { body: { profile, path, mode } }),
+  removeWorkplace: (profile: string, id: string) => call<LifeInfo>('life/workplace/remove', { body: { profile, id } }),
+  setWorkplaceMode: (profile: string, id: string, mode: 'ro' | 'rw') => call<LifeInfo>('life/workplace/mode', { body: { profile, id, mode } }),
+  setAlias: (profile: string, name: string | null) => call<LifeInfo>('life/alias', { body: { profile, name } }),
   startExam: (profile: string, domain: Domain, model?: string) => call<{ jobId: string; lesson: Lesson }>('exams', { body: { profile, domain, model } }),
   world: () => call<WorldInfo>('world'),
   worldChatter: (a: string, b: string) => call<{ lines: WorldLine[]; source: string }>('world/chatter', { body: { a, b } }),

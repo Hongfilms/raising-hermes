@@ -9,6 +9,7 @@ import { diff, snapshot } from './growth.mjs'
 import { LESSON_TOOLSETS, DOMAINS, artGuideFor } from './curriculum.mjs'
 import { grantKey, mediaGuide, revokeKey } from './media.mjs'
 import { hasKey, isOpenRouterBrain } from './openrouter.mjs'
+import { volumesFor, workplaceGuide } from './life.mjs'
 
 export const VILLAGE_DIR = process.env.OMH_VILLAGE_DIR ?? join(HERMES_ROOT, 'ohmyhermes-village')
 export const SHARED_DIR = join(VILLAGE_DIR, 'shared')
@@ -140,7 +141,7 @@ export function addNews(entries) {
 
 // ── 새 주민 ──
 function dockerVolumes(profile) {
-  return JSON.stringify([`${join(profileDir(profile), 'workspace', 'lessons')}:${CONTAINER_LESSONS}`, `${SHARED_DIR}:${CONTAINER_VILLAGE}`])
+  return JSON.stringify(volumesFor(profile, SHARED_DIR, CONTAINER_VILLAGE))
 }
 
 /**
@@ -299,7 +300,7 @@ function questPrompt(quest, step, index, previous, { imageEnabled = false, media
 너의 역할: ${role.label}${isResearch ? ` · ${depth.label}` : ''} (${index + 1}/${quest.steps.length}단계)
 ${previous.length ? `앞 단계 결과물 (의뢰 폴더 안): ${previous.map((p) => `${p.file} — ${p.name}(${p.label})가 작성`).join(' / ')}` : '네가 첫 단계야.'}
 할 일: ${step.instruction || (isResearch ? depth.instruction : role.instruction)}
-${artGuideFor(role.domain, imageEnabled, '의뢰')}${mediaGuide(mediaKey, folder)}
+${artGuideFor(role.domain, imageEnabled, '의뢰')}${mediaGuide(mediaKey, folder)}${workplaceGuide(step.profile)}
 의뢰 폴더: ${folder}
 ${isResearch ? depth.budget : FILE_BUDGET}
 

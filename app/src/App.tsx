@@ -20,6 +20,7 @@ import { Shop } from './components/ShopAndRoom'
 import { GrowthBook } from './components/GrowthBook'
 import { SettingsPanel } from './components/SettingsPanel'
 import { BrainSection } from './components/BrainSection'
+import { LifePanel } from './components/LifePanel'
 import { Village } from './components/Village'
 import { Gallery } from './components/Gallery'
 import { WorkBoard } from './components/WorkBoard'
@@ -39,7 +40,7 @@ import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -584,6 +585,7 @@ export default function App() {
       {modal === 'courier' && <CourierBoard game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'studio' && <Studio game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'summon' && <Summon onClose={() => setModal(null)} />}
+      {modal === 'life' && <LifePanel game={game} onClose={() => setModal(null)} />}
       {modal === 'schedule' && <ScheduleBoard game={game} onClose={() => { setModal(null); void loadToday() }} />}
       {menuOpen && (
         <AllMenu
