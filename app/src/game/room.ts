@@ -25,7 +25,7 @@ export function buyItem(g: GameState, id: string): GameState {
     gold: g.gold - item.price,
     roomOwned: [...ownedItems(g), id],
     roomItems: [...placedItems(g), id],
-    log: [{ at: Date.now(), text: `🛍️ ${josa(item.name, '을', '를')} 들였어요 (-${item.price}C)` }, ...g.log].slice(0, 200),
+    log: [...g.log, { at: Date.now(), text: `🛍️ ${josa(item.name, '을', '를')} 들였어요 (-${item.price}C)` }].slice(-200),
   }
 }
 

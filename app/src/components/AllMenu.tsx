@@ -1,6 +1,6 @@
 import { Modal } from './ui'
 
-type Id = 'schedule' | 'lessons' | 'exam' | 'learning' | 'butler' | 'talk' | 'work' | 'summon' | 'courier' | 'studio' | 'village' | 'gallery' | 'book' | 'review' | 'stamina' | 'shop' | 'room' | 'settings' | 'life' | 'recap'
+type Id = 'schedule' | 'lessons' | 'exam' | 'learning' | 'butler' | 'talk' | 'work' | 'summon' | 'courier' | 'studio' | 'village' | 'gallery' | 'book' | 'review' | 'stamina' | 'shop' | 'room' | 'settings' | 'life' | 'recap' | 'contest'
 
 /** 방에 가구가 없거나 무엇이 어디 있는지 헷갈릴 때 — 모든 기능을 무리 지어 한눈에 */
 const GROUPS: { title: string; items: { id: Id; label: string; where: string; needsBrain?: boolean }[] }[] = [
@@ -11,6 +11,7 @@ const GROUPS: { title: string; items: { id: Id; label: string; where: string; ne
       { id: 'lessons', label: '수업', where: '책상', needsBrain: true },
       { id: 'exam', label: '실력 시험', where: '칠판', needsBrain: true },
       { id: 'learning', label: '스스로 연습', where: '칠판', needsBrain: true },
+      { id: 'contest', label: '대회', where: '주민들이 시험으로 겨뤄요' },
       { id: 'butler', label: '집사와 상담', where: '안락의자' },
       { id: 'talk', label: '대화', where: '주민을 눌러요', needsBrain: true },
     ],

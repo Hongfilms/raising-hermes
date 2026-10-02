@@ -19,7 +19,7 @@ import { diff, snapshot } from './growth.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { OR_BRAINS, saveSettings, wallet } from './openrouter.mjs'
-import { addWorkplace, chooseFolder, createWorkplace, importStudies, revealWorkplace, setWorkplaceNote, lifeInfo, removeWorkplace, setAlias, setWorkplaceMode, workplaceGuide } from './life.mjs'
+import { addWorkplace, chooseFolder, createWorkplace, importStudies, revealWorkplace, setWorkplaceNote, lifeInfo, removeWorkplace, setAlias, setWorkplaceMode, stageOf, workplaceGuide } from './life.mjs'
 import { BRAIN_INFO, BRAINS, EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
 import { TIRED_AT, VILLAGE_RESERVE, accountStamina, forgetStamina, staminaDelta } from './stamina.mjs'
 import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
@@ -585,6 +585,134 @@ function markActiveJob(profile, jobId, change = (g) => g) {
   return false
 }
 
+// ── 🏆 대회 — 주민들이 같은 실력 시험으로 겨룬다 (진짜 시험 · 진짜 채점, 순위에 따라 상금) ──
+const CONTEST_FILE = join(VILLAGE_DIR, 'contest.json')
+const PRIZES = [300, 150, 50]
+const readContest = () => {
+  try {
+    const d = JSON.parse(readFileSync(CONTEST_FILE, 'utf8'))
+    return { current: d.current ?? null, history: Array.isArray(d.history) ? d.history : [] }
+  } catch {
+    return { current: null, history: [] }
+  }
+}
+const writeContest = (state) => (mkdirSync(VILLAGE_DIR, { recursive: true }), writeFileSync(CONTEST_FILE, JSON.stringify(state, null, 2)))
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let contestLive = false
+
+function contestInfo() {
+  const state = readContest()
+  // 브릿지가 꺼졌다 켜지면 진행 중이던 대회는 멈춘 것으로 친다
+  if (state.current?.status === 'running' && !contestLive) {
+    state.current = { ...state.current, status: 'stopped', note: '브릿지가 다시 켜져서 대회가 멈췄어요' }
+    writeContest(state)
+  }
+  return {
+    current: state.current,
+    history: state.history.slice(0, 6),
+    prizes: PRIZES,
+    domains: Object.entries(EXAMS).map(([domain, e]) => ({ domain, label: DOMAINS[domain].label, title: e.title })),
+    entrants: residentProfiles().map((p) => {
+      const info = residentInfo(p)
+      return { profile: p, name: residentName(p), loggedIn: info.loggedIn, model: info.model, meta: info.meta, stage: stageOf(p), pending: !!readSave(p).game?.activeJobId }
+    }),
+    busy: !!runningJob(),
+  }
+}
+
+/** 상금과 기록을 그 주민의 게임 기록에 직접 적는다 (화면이 켜져 있으면 다음 동기화 때 받아 간다) */
+function awardPrize(profile, gold, text) {
+  for (let i = 0; i < 3; i++) {
+    const save = readSave(profile)
+    if (!save.game) return
+    const g = save.game
+    const r = writeSave(profile, save.rev, { ...g, gold: (g.gold ?? 0) + gold, log: [...(g.log ?? []), { at: Date.now(), text }].slice(-200) })
+    if (!r.conflict) return
+  }
+}
+
+/** 점수 순으로 등수와 상금을 매긴다 — 같은 점수는 같은 등수 (상금도 같다) */
+export function rankEntrants(entrants, prizes) {
+  const ranked = entrants.filter((e) => e.status === 'done' && e.score != null).sort((a, b) => b.score - a.score)
+  const rankOf = new Map()
+  ranked.forEach((e, i) => rankOf.set(e.profile, i > 0 && ranked[i - 1].score === e.score ? rankOf.get(ranked[i - 1].profile) : i + 1))
+  return entrants.map((e) => (rankOf.has(e.profile) ? { ...e, rank: rankOf.get(e.profile), prize: prizes[rankOf.get(e.profile) - 1] ?? 0 } : e))
+}
+
+async function runContest(id) {
+  contestLive = true
+  const update = (fn) => {
+    const s = readContest()
+    if (s.current?.id !== id) return null
+    s.current = fn(s.current)
+    writeContest(s)
+    return s.current
+  }
+  try {
+    const order = readContest().current.entrants.map((e) => e.profile)
+    for (const profile of order) {
+      const set = (patch) => update((c) => ({ ...c, entrants: c.entrants.map((e) => (e.profile === profile ? { ...e, ...patch } : e)) }))
+      for (let i = 0; i < 60 && runningJob(); i++) await sleep(2000)
+      if (runningJob()) {
+        set({ status: 'skipped', note: '다른 일이 끝나지 않아 나가지 못했어요' })
+        continue
+      }
+      if (readSave(profile).game?.activeJobId) {
+        set({ status: 'skipped', note: '확인하지 않은 지난 결과가 있어 나가지 못했어요' })
+        continue
+      }
+      const lesson = examLesson(readContest().current.domain, null)
+      let started
+      try {
+        started = startJob({ id: randomUUID(), type: 'lesson', profile, lesson, goal: null, previousLessons: [], status: 'running', phase: '준비 중', startedAt: Date.now() }, runLesson)
+      } catch (error) {
+        set({ status: 'skipped', note: error.message })
+        continue
+      }
+      // 평소 시험과 똑같이 기록에 넣는다 — 성장 곡선에도 점이 찍히고, 보호자가 결과를 확인한다
+      try {
+        markActiveJob(profile, started.jobId, (g) => (g.exams?.some((e) => e.id === lesson.id) ? g : { ...g, exams: [{ ...lesson, source: 'exam', status: 'todo', attempts: 0 }, ...(g.exams ?? [])].slice(0, 100) }))
+      } catch {
+        // 기록에 못 적어도 시험은 치른다 (점수는 대회 결과에 남는다)
+      }
+      set({ status: 'running', jobId: started.jobId, startedAt: Date.now() })
+      for (let i = 0; i < 900 && jobs.get(started.jobId)?.status === 'running'; i++) await sleep(2000)
+      const job = jobs.get(started.jobId)
+      const score = job?.result?.grade?.score ?? null
+      set({ status: score != null ? 'done' : 'failed', score, tokens: (job?.result?.usage?.totalTokens ?? 0) + (job?.result?.grade?.tokens ?? 0), note: score != null ? (job.result.grade.verdict ?? '') : (job?.result?.reason ?? '시험을 끝내지 못했어요') })
+    }
+    const done = update((c) => {
+      return { ...c, status: 'done', finishedAt: Date.now(), entrants: rankEntrants(c.entrants, PRIZES) }
+    })
+    if (done) {
+      const label = DOMAINS[done.domain].label
+      for (const e of done.entrants) if (e.prize) awardPrize(e.profile, e.prize, `🏆 ${label} 대회 ${e.rank}등! +${e.prize}C`)
+      const winners = done.entrants.filter((e) => e.rank === 1).map((e) => residentName(e.profile))
+      addNews([{ icon: '🏆', text: winners.length ? `${label} 대회가 끝났어요. 1등은 ${winners.join(', ')}!` : `${label} 대회가 끝났지만 끝까지 치른 주민이 없어요.` }])
+      const s = readContest()
+      writeContest({ current: s.current, history: [done, ...s.history].slice(0, 20) })
+    }
+  } catch (error) {
+    update((c) => ({ ...c, status: 'stopped', note: error?.message ?? String(error) }))
+  } finally {
+    contestLive = false
+  }
+}
+
+function startContest(body) {
+  if (contestLive || runningJob()) throw new HttpError(409, '지금 돌고 있는 일이 끝난 뒤에 열 수 있어요')
+  const domain = String(body?.domain ?? '')
+  if (!EXAMS[domain]) throw new HttpError(400, '그런 종목은 없어요')
+  const want = Array.isArray(body?.profiles) && body.profiles.length ? body.profiles : residentProfiles()
+  const entrants = want.filter((p) => isResident(p) && residentInfo(p).loggedIn)
+  if (entrants.length < 2) throw new HttpError(400, '두 명 이상 나가야 대회가 돼요')
+  const current = { id: `c${Date.now().toString(36)}`, domain, label: DOMAINS[domain].label, title: EXAMS[domain].title, status: 'running', startedAt: Date.now(), entrants: entrants.map((p) => ({ profile: p, name: residentName(p), status: 'waiting' })) }
+  writeContest({ ...readContest(), current })
+  addNews([{ icon: '🏆', text: `${current.label} 대회가 열렸어요! ${current.entrants.map((e) => e.name).join(', ')}${particle(current.entrants.at(-1).name, '이', '가')} 나가요.` }])
+  void runContest(current.id)
+  return contestInfo()
+}
+
 /** 📊 볼 시험 — 아직 안 본 분야부터, 다 봤으면 가장 약한 분야 */
 function examDomainFor(profile) {
   const game = readSave(profile).game
@@ -845,7 +973,12 @@ const routes = {
     let res = await oneshot(profile, message, { resume, toolsets, timeoutMs: 300_000 })
     if (res.failed && resume) res = await oneshot(profile, message, { toolsets, timeoutMs: 300_000 }) // 세션이 사라졌으면 새로 시작
     spend('chat', res.usage?.total_tokens, residentName(profile))
-    if (res.failed) throw new HttpError(502, friendlyError(res))
+    if (res.failed) {
+      // 한도가 바닥났거나 두뇌가 응답하지 않으면, 이 컴퓨터의 두뇌가 대신 말상대가 된다 (일은 하지 못한다고 분명히 알린다)
+      const text = await localReply(profile, body.message, Array.isArray(body.history) ? body.history : []).catch(() => null)
+      if (text) return { text: `${text}\n\n(지금은 진짜 두뇌를 쓸 수 없어서 이 컴퓨터의 두뇌로 답했어요. 일은 아직 못 해요 — ${friendlyError(res)})`, images: [], via: 'local', why: 'fallback', usage: { total_tokens: 0 } }
+      throw new HttpError(502, friendlyError(res))
+    }
     if (res.usage?.session_id) writeFileSync(sessionFile, res.usage.session_id)
     // 대화 중에 그린 그림은 답과 함께 돌려준다 (작품실에도 자동으로 모인다)
     const images = galleryItems(profile).filter((i) => !imagesBefore.has(i.id)).map((i) => i.id).slice(0, 6)
@@ -1506,6 +1639,10 @@ const routes = {
       throw new HttpError(400, error.message)
     }
   },
+
+  /** 🏆 대회 — 주민들이 같은 실력 시험으로 겨룬다 */
+  'GET /api/contest': async () => contestInfo(),
+  'POST /api/contest/start': async ({ body }) => startContest(body),
 
   /** 🎓 독립 — 다 큰 주민에게 이 컴퓨터의 진짜 폴더(일터)와 터미널 이름을 준다. 바꾸는 건 이 컴퓨터에서만 */
   'GET /api/life': async ({ url }) => lifeInfo(residentFrom(url, {})),

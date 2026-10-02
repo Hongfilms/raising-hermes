@@ -1,6 +1,7 @@
 import type { Curriculum, GameState, Lesson, LessonResult, Look, RaceId, Snapshot } from './types'
 import { furnitureById, wallpaperById } from './data/furniture'
 import type { Growth } from './growth'
+import { josa } from './josa'
 
 export interface NewGameOptions {
   profile: string
@@ -28,7 +29,7 @@ export function newGame(o: NewGameOptions): GameState {
     lessonsDone: 0,
     lessonsFailed: 0,
     trophies: [],
-    log: [{ at: Date.now(), text: `${o.name}(이)가 태어났다!` }],
+    log: [{ at: Date.now(), text: `${josa(o.name, '이', '가')} 태어났다!` }],
   }
 }
 

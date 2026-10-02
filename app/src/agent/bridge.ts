@@ -489,6 +489,37 @@ export interface BrainInfo {
   openrouter?: { brains: { id: string; label: string; maker: string; in: number; out: number; note: string; free?: boolean }[]; wallet: Wallet }
 }
 
+/** 🏆 대회 — 주민들이 같은 실력 시험으로 겨룬다 */
+export interface ContestEntrant {
+  profile: string
+  name: string
+  status: 'waiting' | 'running' | 'done' | 'failed' | 'skipped'
+  score?: number | null
+  rank?: number
+  prize?: number
+  note?: string
+  tokens?: number
+}
+export interface Contest {
+  id: string
+  domain: string
+  label: string
+  title: string
+  status: 'running' | 'done' | 'stopped'
+  startedAt: number
+  finishedAt?: number
+  note?: string
+  entrants: ContestEntrant[]
+}
+export interface ContestInfo {
+  current: Contest | null
+  history: Contest[]
+  prizes: number[]
+  domains: { domain: string; label: string; title: string }[]
+  entrants: { profile: string; name: string; loggedIn: boolean; model: string | null; stage: number; pending: boolean; meta?: { race?: string; look?: string; hair?: string } }[]
+  busy: boolean
+}
+
 /** 🎓 독립 — 다 큰 주민이 이 컴퓨터에서 손댈 수 있는 곳 */
 export interface LifeRule {
   stage: number
@@ -606,6 +637,8 @@ export const bridge = {
   brain: (profile: string) => call<BrainInfo>(`residents/brain?${q(profile)}`),
   setBrain: (profile: string, model: string) => call<BrainInfo>('residents/brain', { body: { profile, model } }),
   setBudget: (dailyBudget: number) => call<Wallet>('openrouter', { body: { dailyBudget } }),
+  contest: () => call<ContestInfo>('contest'),
+  startContest: (domain: string) => call<ContestInfo>('contest/start', { body: { domain } }),
   life: (profile: string) => call<LifeInfo>(`life?${q(profile)}`),
   chooseFolder: (profile: string) => call<{ path: string | null }>('life/choose', { body: { profile } }),
   addWorkplace: (profile: string, path: string, mode: 'ro' | 'rw') => call<LifeInfo>('life/workplace', { body: { profile, path, mode } }),

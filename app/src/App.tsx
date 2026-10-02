@@ -22,6 +22,7 @@ import { SettingsPanel } from './components/SettingsPanel'
 import { BrainSection } from './components/BrainSection'
 import { LifePanel } from './components/LifePanel'
 import { WeekRecap } from './components/WeekRecap'
+import { ContestPanel } from './components/ContestPanel'
 import { recapFor, weekStart } from './game/recap'
 import { ResultScene, type ResultSceneData } from './components/ResultScene'
 import { Village } from './components/Village'
@@ -43,7 +44,7 @@ import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life' | 'recap'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life' | 'recap' | 'contest'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -653,6 +654,7 @@ export default function App() {
       {modal === 'courier' && <CourierBoard game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'studio' && <Studio game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'summon' && <Summon onClose={() => setModal(null)} />}
+      {modal === 'contest' && <ContestPanel onClose={() => setModal(null)} onDone={() => void syncGame(profile).catch(() => undefined)} />}
       {modal === 'recap' && <WeekRecap game={game} onClose={() => setModal(null)} />}
       {modal === 'life' && <LifePanel game={game} onClose={() => setModal(null)} onGiveWork={() => setModal('summon')} />}
       {modal === 'schedule' && <ScheduleBoard game={game} onClose={() => { setModal(null); void loadToday() }} />}

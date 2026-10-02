@@ -890,3 +890,24 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .recap-gains li { background: #fff3d6; border-radius: 999px; padding: 0.1rem 0.6rem; }
 .recap-gains b { color: #d1493f; font-family: 'Jua', sans-serif; font-weight: 400; }
 .recap-gains b.down { color: #6b7280; }
+
+/* 🏆 대회 */
+.contest-domains { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.4rem; margin-bottom: 0.8rem; }
+.contest-lineup { display: flex; justify-content: center; gap: 1.2rem; flex-wrap: wrap; }
+.contest-lineup div { display: grid; justify-items: center; gap: 0.1rem; }
+.contest-lineup div.out { opacity: 0.45; }
+.contest-lineup small { font-size: 0.72rem; color: var(--ink-soft); }
+.contest-lineup b, .podium-step b { font-family: 'Jua', sans-serif; font-weight: 400; }
+.contest-title { text-align: center; margin: 0 0 0.6rem; display: flex; gap: 0.4rem; justify-content: center; align-items: center; flex-wrap: wrap; }
+.podium { display: flex; justify-content: center; align-items: flex-end; gap: 0.6rem; margin: 0.4rem 0 0.8rem; }
+.podium-step { display: grid; justify-items: center; gap: 0.1rem; padding: 0.5rem 0.9rem 0.7rem; border-radius: 14px 14px 6px 6px; background: #fff3d6; border: 2px solid var(--gold); min-width: 7rem; animation: rs-row 0.5s both; }
+.podium-step.r1 { order: 2; padding-bottom: 1.6rem; background: linear-gradient(#fff6dc, #ffe2a0); }
+.podium-step.r2 { order: 1; animation-delay: 0.2s; }
+.podium-step.r3 { order: 3; animation-delay: 0.35s; background: #fbf3e2; }
+.podium-score { font-family: 'Jua', sans-serif; font-size: 1.3rem; color: #d1493f; }
+.contest-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+.contest-list li { display: grid; grid-template-columns: 3.6rem 5rem 1fr; align-items: center; gap: 0.5rem; background: #fff; border: 2px solid var(--parchment-2); border-radius: 12px; padding: 0.2rem 0.7rem; }
+.contest-list li.running { border-color: var(--gold); background: #fff9ea; }
+.contest-list li.skipped, .contest-list li.failed { opacity: 0.7; }
+.contest-list li small { grid-column: 2 / -1; font-size: 0.75rem; color: var(--ink-soft); margin-top: -0.2rem; }
+.contest-list b { font-family: 'Jua', sans-serif; font-weight: 400; }
