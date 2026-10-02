@@ -806,3 +806,9 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .life-actions { display: flex; gap: 0.4rem; align-items: center; flex-shrink: 0; }
 .life-add { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
 .life-add input { flex: 1 1 12rem; min-width: 0; padding: 0.4rem 0.6rem; border-radius: 10px; border: 2px solid rgba(160, 120, 60, 0.3); font: inherit; background: #fffaf0; }
+
+.life-note { display: grid; gap: 0.25rem; font-size: 0.78rem; color: var(--ink-soft); }
+.life-note textarea { width: 100%; padding: 0.4rem 0.55rem; border-radius: 10px; border: 2px solid rgba(160, 120, 60, 0.25); font: inherit; font-size: 0.85rem; color: var(--ink); background: #fffaf0; resize: vertical; }
+.life-note .btn { justify-self: start; }
+.life-where { flex-basis: 100%; color: var(--ink-soft); font-size: 0.72rem; word-break: break-all; }
+.life-actions { flex-wrap: wrap; }

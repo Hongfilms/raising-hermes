@@ -19,7 +19,7 @@ import { diff, snapshot } from './growth.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { OR_BRAINS, saveSettings, wallet } from './openrouter.mjs'
-import { addWorkplace, chooseFolder, lifeInfo, removeWorkplace, setAlias, setWorkplaceMode, workplaceGuide } from './life.mjs'
+import { addWorkplace, chooseFolder, createWorkplace, revealWorkplace, setWorkplaceNote, lifeInfo, removeWorkplace, setAlias, setWorkplaceMode, workplaceGuide } from './life.mjs'
 import { BRAIN_INFO, BRAINS, EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
 import { TIRED_AT, VILLAGE_RESERVE, accountStamina, forgetStamina, staminaDelta } from './stamina.mjs'
 import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
@@ -1511,6 +1511,21 @@ const routes = {
   'GET /api/life': async ({ url }) => lifeInfo(residentFrom(url, {})),
   'POST /api/life/choose': async ({ url, body }) => chooseFolder(residentName(residentFrom(url, body))),
   'POST /api/life/workplace': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => addWorkplace(p, SHARED, { path: body?.path, mode: body?.mode }), (i, p) => `${josa(residentName(p), '이', '가')} 새 일터를 얻었어요: "${i.workplaces.at(-1)?.name}"`),
+  'POST /api/life/workplace/create': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => createWorkplace(p, SHARED, { name: body?.name, owner: residentName(p) }), (i, p) => `${josa(residentName(p), '이', '가')} 새 일터를 얻었어요: "${i.workplaces.at(-1)?.name}"`),
+  'POST /api/life/workplace/note': async ({ url, body }) => {
+    try {
+      return setWorkplaceNote(residentFrom(url, body), String(body?.id ?? ''), body?.note)
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+  'POST /api/life/workplace/reveal': async ({ url, body }) => {
+    try {
+      return await revealWorkplace(residentFrom(url, body), String(body?.id ?? ''))
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
   'POST /api/life/workplace/remove': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => removeWorkplace(p, SHARED, String(body?.id ?? ''))),
   'POST /api/life/workplace/mode': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => setWorkplaceMode(p, SHARED, String(body?.id ?? ''), body?.mode)),
   'POST /api/life/alias': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => setAlias(p, body?.name ? String(body.name) : null), (i, p) => (i.alias ? `${josa(residentName(p), '은', '는')} 이제 터미널에서 "${i.alias}"${particle(i.alias, '이라고', '라고')} 부르면 와요.` : null)),

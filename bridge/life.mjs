@@ -100,6 +100,7 @@ export function lifeInfo(profile) {
     ladder: RULES.slice(2),
     workplaces: life.workplaces.map((w) => ({ ...w, missing: !existsSync(w.path), inside: `${CONTAINER_WORK}/${w.id}` })),
     alias: life.alias,
+    workBase: WORK_BASE,
     aliasOnPath: (process.env.PATH ?? '').split(':').includes(join(HOME, '.local', 'bin')),
     log: life.log.slice(0, 20),
   }
@@ -144,6 +145,42 @@ export async function setWorkplaceMode(profile, shared, id, mode) {
   return lifeInfo(profile)
 }
 
+/** 새 일터 폴더를 만드는 곳 — 문서 폴더 안에 모아 둔다 */
+export const WORK_BASE = process.env.OMH_WORK_BASE ?? join(HOME, 'Documents', 'OhMyHermes')
+
+/** 📁 폴더를 새로 만들어 바로 일터로 연다 (화면·폰에서는 폴더를 못 만드니 브릿지가 대신) */
+export async function createWorkplace(profile, shared, { name, owner }) {
+  const clean = String(name ?? '').trim().replace(/\s+/g, ' ')
+  if (!clean || clean.length > 40 || /^[.]|[\/:,"\n]/.test(clean)) throw new Error('폴더 이름은 40자 안쪽으로, / : , " 없이 적어 주세요')
+  const dir = join(WORK_BASE, String(owner || profile).replace(/[\/:,"\n]/g, ''), clean)
+  if (existsSync(dir)) throw new Error('같은 이름의 폴더가 이미 있어요')
+  // 열 수 있는 자리인지 먼저 확인하고 만든다
+  const rules = rulesFor(stageOf(profile))
+  const life = readLife(profile)
+  if (!rules.workplaces) throw new Error('아직 어려서 일터를 가질 수 없어요. 사춘기가 되면 열려요')
+  if (life.workplaces.length >= rules.workplaces) throw new Error(`지금은 일터를 ${rules.workplaces}곳까지 가질 수 있어요`)
+  mkdirSync(dir, { recursive: true })
+  // 주민을 위해 새로 만든 빈 폴더라, 쓸 수 있는 나이면 쓰게 연다
+  return addWorkplace(profile, shared, { path: dir, mode: rules.write ? 'rw' : 'ro' })
+}
+
+/** 📝 이 일터에서 지킬 것 — 일을 맡길 때마다 주민에게 함께 전한다 */
+export function setWorkplaceNote(profile, id, note) {
+  const life = readLife(profile)
+  if (!life.workplaces.some((w) => w.id === id)) throw new Error('그런 일터가 없어요')
+  const text = String(note ?? '').replace(/\r/g, '').trim().slice(0, 600)
+  writeLife(profile, { ...life, workplaces: life.workplaces.map((w) => (w.id === id ? { ...w, note: text } : w)) }, { type: 'note', path: life.workplaces.find((w) => w.id === id).path })
+  return lifeInfo(profile)
+}
+
+/** Finder에서 일터 열기 */
+export async function revealWorkplace(profile, id) {
+  const w = readLife(profile).workplaces.find((x) => x.id === id)
+  if (!w || !existsSync(w.path)) throw new Error('폴더를 찾을 수 없어요')
+  await sh('/usr/bin/open', [w.path])
+  return { ok: true }
+}
+
 const sh = (cmd, args, timeout = 30_000) =>
   new Promise((resolve) => execFile(cmd, args, { timeout }, (error, stdout, stderr) => resolve({ code: error ? (error.code ?? 1) : 0, stdout: String(stdout), stderr: String(stderr) })))
 
@@ -181,7 +218,7 @@ export function workplaceGuide(profile) {
   if (!places.length) return ''
   return `
 [일터 — 보호자가 열어 준 이 컴퓨터의 진짜 폴더]
-${places.map((w) => `- ${CONTAINER_WORK}/${w.id} = "${w.name}" (${w.mode === 'rw' ? '읽고 쓸 수 있음' : '읽기만'})`).join('\n')}
+${places.map((w) => `- ${CONTAINER_WORK}/${w.id} = "${w.name}" (${w.mode === 'rw' ? '읽고 쓸 수 있음' : '읽기만'})${w.note ? `\n  보호자가 이 폴더에 일러둔 말: ${w.note.replace(/\n/g, ' / ')}` : ''}`).join('\n')}
 규칙: 이 일에 필요할 때만 들여다본다. 읽기만 되는 곳은 고치려 하지 않는다. 쓸 수 있는 곳이라도 있던 파일을 지우거나 덮어쓰지 말고 새 파일로 만든다 — 꼭 고쳐야 하면 무엇을 왜 바꿨는지 결과 메모에 적는다. 열쇠·비밀번호처럼 보이는 내용은 옮겨 적지 않는다.
 `
 }

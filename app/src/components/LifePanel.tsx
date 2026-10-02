@@ -6,16 +6,18 @@ import { josa } from '../game/josa'
 import { Intro, Modal } from './ui'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const LOG: Record<string, string> = { open: '일터를 열어 줌', close: '일터를 닫음', mode: '권한을 바꿈', alias: '터미널 이름을 줌', 'alias-off': '터미널 이름을 거둠' }
+const LOG: Record<string, string> = { open: '일터를 열어 줌', close: '일터를 닫음', mode: '권한을 바꿈', alias: '터미널 이름을 줌', 'alias-off': '터미널 이름을 거둠', note: '일러두기를 고침' }
 
 /**
  * 🎓 독립 — 다 큰 주민은 게임 밖, 이 컴퓨터에서 진짜로 일한다.
  * 사춘기부터 보호자가 열어 준 폴더(일터)를 읽고, 청년이 되면 쓰고, 터미널에서 이름으로 불린다.
  */
-export function LifePanel({ game, onClose }: { game: GameState; onClose: () => void }) {
+export function LifePanel({ game, onClose, onGiveWork }: { game: GameState; onClose: () => void; onGiveWork: () => void }) {
   const [info, setInfo] = useState<LifeInfo>()
   const [path, setPath] = useState('')
   const [alias, setAlias] = useState('')
+  const [newName, setNewName] = useState('')
+  const [notes, setNotes] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const name = game.name
@@ -55,6 +57,11 @@ export function LifePanel({ game, onClose }: { game: GameState; onClose: () => v
       setError(message(e))
     }
   }
+
+  const create = async () => {
+    if (await act(() => bridge.createWorkplace(game.profile, newName.trim()))) setNewName('')
+  }
+  const noteOf = (w: LifeInfo['workplaces'][number]) => notes[w.id] ?? w.note ?? ''
 
   const open = async () => {
     if (!path.trim()) return
@@ -104,6 +111,21 @@ export function LifePanel({ game, onClose }: { game: GameState; onClose: () => v
                   <small>{w.path}</small>
                   {w.missing && <small className="error">폴더가 없어졌어요</small>}
                 </div>
+                <label className="life-note">
+                  <span>이 폴더에서 지킬 것 (일을 맡길 때마다 함께 전해요)</span>
+                  <textarea
+                    rows={2}
+                    maxLength={600}
+                    value={noteOf(w)}
+                    placeholder="예: 초안은 drafts 폴더에 날짜를 붙여 저장해. 말투는 담백하게."
+                    onChange={(e) => setNotes((n) => ({ ...n, [w.id]: e.target.value }))}
+                  />
+                  {noteOf(w) !== (w.note ?? '') && (
+                    <button className="btn small primary" disabled={busy} onClick={() => void act(() => bridge.setWorkplaceNote(game.profile, w.id, noteOf(w))).then((ok) => ok && setNotes((n) => ({ ...n, [w.id]: undefined as unknown as string })))}>
+                      일러두기 저장
+                    </button>
+                  )}
+                </label>
                 <div className="life-actions">
                   <select
                     aria-label={`${w.name} 권한`}
@@ -121,6 +143,9 @@ export function LifePanel({ game, onClose }: { game: GameState; onClose: () => v
                       읽고 쓰기{r.write ? '' : ' (청년부터)'}
                     </option>
                   </select>
+                  <button className="btn small ghost" onClick={() => void bridge.revealWorkplace(game.profile, w.id).catch((e) => setError(message(e)))}>
+                    Finder에서 열기
+                  </button>
                   <button className="btn small ghost" disabled={busy} onClick={() => window.confirm(`"${w.name}" 일터를 닫을까요? 폴더는 그대로 남아요.`) && void act(() => bridge.removeWorkplace(game.profile, w.id))}>
                     닫기
                   </button>
@@ -129,9 +154,27 @@ export function LifePanel({ game, onClose }: { game: GameState; onClose: () => v
             ))}
           </ul>
         )}
+        {!!info.workplaces.length && (
+          <p className="hint">
+            일을 시킬 때는{' '}
+            <button className="link" onClick={onGiveWork}>
+              📣 부르기
+            </button>
+            에서 평소처럼 말하면 돼요. {josa(name, '은', '는')} 열어 준 일터와 일러둔 말을 알고 시작해요.
+          </p>
+        )}
         {!!r.workplaces && info.workplaces.length < r.workplaces && (
           <div className="life-add">
-            <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="예: ~/Documents/블로그" aria-label="열어 줄 폴더 경로" />
+            <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="새 폴더 이름 (예: 블로그 초안)" aria-label="새 폴더 이름" maxLength={40} />
+            <button className="btn small primary" disabled={busy || !newName.trim()} onClick={() => void create()}>
+              새 폴더 만들어 열기
+            </button>
+            <small className="life-where">{info.workBase} 안에 만들어요</small>
+          </div>
+        )}
+        {!!r.workplaces && info.workplaces.length < r.workplaces && (
+          <div className="life-add">
+            <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="이미 있는 폴더 열기 (예: ~/Documents/블로그)" aria-label="열어 줄 폴더 경로" />
             <button className="btn small ghost" onClick={() => void choose()}>
               폴더 고르기
             </button>

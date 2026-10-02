@@ -585,7 +585,7 @@ export default function App() {
       {modal === 'courier' && <CourierBoard game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'studio' && <Studio game={game} running={!!game.activeJobId} onClose={() => setModal(null)} />}
       {modal === 'summon' && <Summon onClose={() => setModal(null)} />}
-      {modal === 'life' && <LifePanel game={game} onClose={() => setModal(null)} />}
+      {modal === 'life' && <LifePanel game={game} onClose={() => setModal(null)} onGiveWork={() => setModal('summon')} />}
       {modal === 'schedule' && <ScheduleBoard game={game} onClose={() => { setModal(null); void loadToday() }} />}
       {menuOpen && (
         <AllMenu
