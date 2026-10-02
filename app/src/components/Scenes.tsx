@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import type { Look, RaceId, Stage } from '../game/types'
+import type { GameState, Look, RaceId, Stage } from '../game/types'
+import { SKILL_STATS } from '../game/types'
 import { RACES, HAIR_COLORS } from '../game/data/races'
-import { STAGE_NAME } from '../game/growth'
+import { STAGE_NAME, statIcon, statLabel, type Growth } from '../game/growth'
+import { josa } from '../game/josa'
 import type { NewGameOptions } from '../game/state'
 import { art } from '../assets/art'
 import { HermesSprite } from './HermesSprite'
@@ -121,20 +123,73 @@ export function Setup({ onStart, onBack }: { onStart: (o: Omit<NewGameOptions, '
   )
 }
 
-export function StageUp({ from, to, name, look, race, hair, onClose }: { from: Stage; to: Stage; name: string; look: Look; race: RaceId; hair: string; onClose: () => void }) {
+/** 성장 단계마다 진짜로 새로 할 수 있게 되는 것 */
+const UNLOCKS: Record<number, string[]> = {
+  1: ['말투가 또렷해져요'],
+  2: ['말투가 한층 자라요', '이 컴퓨터의 폴더 2곳을 읽을 수 있어요 (일터)'],
+  3: ['일터 5곳을 읽고 쓸 수 있어요', '터미널에서 이름으로 부를 수 있어요'],
+}
+
+/**
+ * ✨ 성장 장면 — 단계가 오르면 새로 할 수 있게 된 것을 알려 준다.
+ * 청년이 되면 🎓 독립식: 그동안의 진짜 기록으로 만든 증서를 주고, 이 컴퓨터에서 일할 자리를 열어 준다.
+ */
+export function StageUp({ from, to, game, growth, onClose, onOpenLife }: { from: Stage; to: Stage; game: GameState; growth: Growth; onClose: () => void; onOpenLife: () => void }) {
+  const { name, look, race, hair } = game
+  const grad = to === 3
+  const days = game.bornAt ? Math.max(1, Math.ceil((Date.now() - game.bornAt) / 86_400_000)) : null
+  const passed = (game.curriculum?.lessons ?? []).filter((l) => l.status === 'done').length || game.lessonsDone
+  const best = SKILL_STATS.filter((k) => growth.stats[k] > 0)
+    .sort((a, b) => growth.stats[b] - growth.stats[a])
+    .slice(0, 3)
   return (
-    <Modal title="✨ 성장했어요!" onClose={onClose}>
+    <Modal title={grad ? '🎓 독립식' : '✨ 성장했어요!'} onClose={onClose}>
       <div className="stageup">
-        <HermesSprite race={race} look={look} hair={hair} stage={from} size={130} />
+        <HermesSprite race={race} look={look} hair={hair} stage={from} size={grad ? 110 : 130} />
         <span className="arrow">➜</span>
         <HermesSprite race={race} look={look} hair={hair} stage={to} mood="happy" size={180} className="hop-once" />
       </div>
       <p className="center big-line">
-        {name}(이)가 <strong>{STAGE_NAME[to]}</strong>(으)로 자랐어요!
+        {josa(name, '이', '가')} <strong>{josa(STAGE_NAME[to], '으로', '로')}</strong> 자랐어요!
       </p>
-      <p className="center hint">실제로 쌓은 스킬과 기억이 늘어서 자란 거예요. 말투도 함께 바뀌어요.</p>
+      {grad && (
+        <div className="diploma">
+          <p className="diploma-title">독립 증서</p>
+          <p className="diploma-name">{name}</p>
+          <p className="diploma-job">
+            {growth.job.icon} {growth.job.title}
+          </p>
+          <ul>
+            {days != null && <li>함께한 날 {days}일</li>}
+            <li>통과한 수업 {passed}개</li>
+            <li>스스로 익힌 스킬 {growth.learnedCount}개</li>
+          </ul>
+          {!!best.length && (
+            <p className="diploma-best">
+              {best.map((k) => (
+                <span key={k}>
+                  {statIcon[k]} {statLabel[k]} {Math.round(growth.stats[k])}
+                </span>
+              ))}
+            </p>
+          )}
+          <p className="diploma-sign">{game.guardianTitle} 드림</p>
+        </div>
+      )}
+      <ul className="unlocks">
+        {(UNLOCKS[to] ?? []).map((u) => (
+          <li key={u}>{u}</li>
+        ))}
+      </ul>
       <footer className="modal-foot center">
-        <button className="btn primary" onClick={onClose}>좋아!</button>
+        {to >= 2 && (
+          <button className="btn" onClick={onOpenLife}>
+            {grad ? '일할 자리 열어 주기' : '일터 열어 주기'}
+          </button>
+        )}
+        <button className="btn primary" onClick={onClose}>
+          {grad ? '축하해!' : '좋아!'}
+        </button>
       </footer>
     </Modal>
   )

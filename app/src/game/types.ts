@@ -333,6 +333,8 @@ export interface GameState {
   chat: ChatMessage[]
   lastSnapshot?: Snapshot
   seenStage: Stage
+  /** 태어난 날 (게임을 시작한 때) */
+  bornAt?: number
   lessonsDone: number
   lessonsFailed: number
   activeJobId?: string

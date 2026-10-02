@@ -10,9 +10,11 @@ interface Props {
   snapshot?: Snapshot
   refreshing: boolean
   onRefresh: () => void
+  /** 청년이면 독립 증서를 다시 볼 수 있다 */
+  onDiploma?: () => void
 }
 
-export function GrowthPanel({ game, growth, snapshot, refreshing, onRefresh }: Props) {
+export function GrowthPanel({ game, growth, snapshot, refreshing, onRefresh, onDiploma }: Props) {
   const span = (growth.nextStageXp ?? growth.xp + 1) - growth.stageFloor
   // 해 본 적 있는 능력만 막대로, 0인 것은 한 줄로 접는다 (빈 막대 7개가 늘어서지 않게)
   const tried = SKILL_STATS.filter((k) => growth.stats[k] > 0 || growth.verified[k])
@@ -37,8 +39,21 @@ export function GrowthPanel({ game, growth, snapshot, refreshing, onRefresh }: P
       )}
 
       <div className="stage-line">
-        <b>{STAGE_NAME[growth.stage]}</b>
-        <small>{growth.nextStageXp ? `다음 성장까지 ${growth.nextStageXp - growth.xp}` : '다 자랐어요'}</small>
+        <b>
+          {STAGE_NAME[growth.stage]}
+          {game.bornAt && <small className="age"> · 태어난 지 {Math.max(1, Math.ceil((Date.now() - game.bornAt) / 86_400_000))}일째</small>}
+        </b>
+        <small>
+          {growth.nextStageXp ? (
+            `다음 성장까지 ${growth.nextStageXp - growth.xp}`
+          ) : onDiploma ? (
+            <button className="link" onClick={onDiploma}>
+              🎓 독립 증서
+            </button>
+          ) : (
+            '다 자랐어요'
+          )}
+        </small>
       </div>
       <Bar value={growth.xp - growth.stageFloor} max={span} tone="xp" />
 

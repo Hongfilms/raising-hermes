@@ -34,6 +34,8 @@ interface Props {
   onEditDone?: () => void
   /** 수업이 끝났을 때 떠오르는 "+N" 같은 알림 */
   floaters?: { key: string; text: string; tone: 'stat' | 'gold' | 'stage' }[]
+  /** 지금 하는 일 — 주민이 그 가구 앞으로 가서 한다 (책상에서 수업, 칠판에서 시험, 이젤에서 그림) */
+  activity?: { item: string; text: string }
 }
 
 /**
@@ -41,7 +43,7 @@ interface Props {
  * 책상 = 수업, 칠판 = 시험·연습, 책장 = 기록, 우편함 = 일 시키기, 안락의자 = 집사, 이젤 = 작품, 시계 = 체력, 옷장 = 설정,
  * 창문 = 마을로, 주민 = 대화.
  */
-export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onStore, onPlace, onResetLayout, onEditDone, floaters = [] }: Props) {
+export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onStore, onPlace, onResetLayout, onEditDone, floaters = [], activity }: Props) {
   const wp = wallpaperById(game.wallpaper)
   const bg = art(`room/${wp.id}.png`)
   const [menu, setMenu] = useState<string | null>(null)
@@ -73,6 +75,14 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
     onMove?.(drag.id, drag.x, drag.y)
     setDrag(null)
   }
+
+  // 일하는 중이면 그 가구 옆에 선다 (가구를 치웠으면 제자리에서)
+  const busyItem = activity && placed.has(activity.item) ? roomItem(activity.item) : undefined
+  const busyAt = busyItem && !editing ? (() => {
+    const p = posOf(busyItem.id)
+    const side = p.x > 50 ? -1 : 1
+    return { x: Math.min(88, Math.max(12, p.x + side * (busyItem.w / 2 + 3))), bottom: Math.max(1, 100 - Math.max(p.y, 92)) }
+  })() : null
 
   const pick = (item: RoomItem) => {
     if (!item.actions.length) return
@@ -194,9 +204,20 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
         </div>
       )}
 
-      <button className={`room-hero ${bounce ? 'hop' : ''} ${editing ? 'faded' : ''}`} onClick={editing ? undefined : onTalk} aria-label={`${game.name}에게 말 걸기`}>
-        <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={stage} mood={mood} size={200} className="idle" />
-        <span className="furn-label">말 걸기</span>
+      <button
+        className={`room-hero ${bounce ? 'hop' : ''} ${editing ? 'faded' : ''} ${busyAt ? 'busy' : ''}`}
+        style={busyAt ? { left: `${busyAt.x}%`, bottom: `${busyAt.bottom}%` } : undefined}
+        onClick={editing ? undefined : activity ? () => onAction?.('lessons') : onTalk}
+        aria-label={activity ? `${game.name} — ${activity.text}` : `${game.name}에게 말 걸기`}
+      >
+        {activity && !editing && (
+          <span className="hero-bubble">
+            {activity.text}
+            <i className="dots" />
+          </span>
+        )}
+        <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={stage} mood={mood} size={busyAt ? 150 : 200} className="idle" />
+        {!activity && <span className="furn-label">말 걸기</span>}
       </button>
     </div>
   )

@@ -21,6 +21,7 @@ import { GrowthBook } from './components/GrowthBook'
 import { SettingsPanel } from './components/SettingsPanel'
 import { BrainSection } from './components/BrainSection'
 import { LifePanel } from './components/LifePanel'
+import { ResultScene, type ResultSceneData } from './components/ResultScene'
 import { Village } from './components/Village'
 import { Gallery } from './components/Gallery'
 import { WorkBoard } from './components/WorkBoard'
@@ -76,6 +77,24 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [runVisible, setRunVisible] = useState(true)
   const [stageUp, setStageUp] = useState<{ from: Stage; to: Stage }>()
+  const [scene, setScene] = useState<ResultSceneData>()
+  // 지금 돌고 있는 수업·일·시험 (방 안에서 어디에 서 있을지 정한다)
+  const [activeLesson, setActiveLesson] = useState<Pick<Lesson, 'source' | 'domain'>>()
+  const activeJobId = game?.activeJobId
+  useEffect(() => {
+    setActiveLesson(undefined)
+    if (!activeJobId) return
+    let live = true
+    bridge
+      .job(activeJobId)
+      .then((j) => live && j.status === 'running' && setActiveLesson({ source: j.lesson.source, domain: j.lesson.domain }))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [activeJobId])
+  // 방금 끝난 수업·일·시험 — 능력치가 다시 계산되면 결과 장면으로 보여 준다
+  const pendingScene = useRef<Pick<ResultSceneData, 'kind' | 'title' | 'success' | 'score'> | null>(null)
   const soulSent = useRef('')
   const metaSent = useRef('')
 
@@ -106,13 +125,29 @@ export default function App() {
 
   // 📈 수업·시험이 끝나 능력·골드·성장 단계가 오르면 방 위에 "+N"이 떠오른다
   const floaterTimer = useRef<number | undefined>(undefined)
-  const before = useRef<{ profile: string; stats: Record<string, number>; gold: number; stage: number } | null>(null)
+  const before = useRef<{ profile: string; stats: Record<string, number>; gold: number; stage: number; xp: number } | null>(null)
   useEffect(() => {
     if (!game || !growth) return
-    const now = { profile: game.profile, stats: { ...growth.stats } as Record<string, number>, gold: game.gold, stage: growth.stage }
+    const now = { profile: game.profile, stats: { ...growth.stats } as Record<string, number>, gold: game.gold, stage: growth.stage, xp: growth.xp }
     const prev = before.current
     before.current = now
-    if (!prev || prev.profile !== now.profile) return
+    if (!prev || prev.profile !== now.profile) {
+      pendingScene.current = null
+      return
+    }
+    // 🎬 방금 끝난 수업·일·시험이 있으면 "+N"이 떠오르는 대신 결과 장면을 연다
+    if (pendingScene.current) {
+      const head = pendingScene.current
+      pendingScene.current = null
+      setScene({
+        ...head,
+        gold: Math.max(0, now.gold - prev.gold),
+        stats: SKILL_STATS.map((k) => ({ key: k, from: prev.stats[k], to: now.stats[k] })).filter((s) => Math.round(s.to) !== Math.round(s.from)),
+        xp: { from: Math.max(prev.xp, growth.stageFloor), to: now.xp, floor: growth.stageFloor, next: growth.nextStageXp },
+        stage: growth.stage,
+      })
+      return
+    }
     const out: { key: string; text: string; tone: 'stat' | 'gold' | 'stage' }[] = []
     if (now.stage > prev.stage) out.push({ key: `stage-${Date.now()}`, text: `🌟 ${josa(STAGE_NAME[growth.stage], '이', '가')} 됐어요!`, tone: 'stage' })
     for (const k of SKILL_STATS) {
@@ -249,6 +284,8 @@ export default function App() {
 
   // 성장 단계가 오르면 연출
   useEffect(() => {
+    // 🎂 태어난 날 — 처음 한 번만 정한다 (기록이 남아 있으면 가장 오래된 날)
+    if (game && !game.bornAt) update((g) => ({ ...g, bornAt: Math.min(Date.now(), ...g.log.map((l) => l.at).filter((t) => t > 0)) }))
     if (!game || !growth || growth.stage <= game.seenStage) return
     setStageUp({ from: game.seenStage, to: growth.stage })
     update((g) => ({ ...g, seenStage: growth.stage }))
@@ -371,6 +408,12 @@ export default function App() {
       return
     }
     const after = trainedAfter ?? job.result.after
+    pendingScene.current = {
+      kind: job.lesson.source === 'exam' ? 'exam' : job.lesson.source === 'work' ? 'work' : 'lesson',
+      title: job.lesson.title,
+      success: job.lesson.source === 'work' && review ? review.verdict === 'good' : !!job.result.success,
+      score: job.result.grade?.score ?? null,
+    }
     update((g) => {
       const next = applyLessonResult(g, job.lesson.id, { ...job.result!, guardian: review })
       if (!after) return next
@@ -430,6 +473,15 @@ export default function App() {
   const staminaLeft = stamina?.account.available ? (stamina.account.stamina ?? null) : null
   const tired = staminaLeft != null && staminaLeft < (stamina?.tiredAt ?? 15)
   const mood = tired ? 'tired' : growth.stats.mood >= 75 ? 'happy' : growth.stats.mood < 35 ? 'upset' : 'normal'
+  // 지금 하는 일 → 방 안 어디에서 하는지 (그림은 이젤, 시험·연습은 칠판, 맡긴 일은 우편함 옆, 나머지는 책상)
+  const runningLesson = game.activeJobId ? activeLesson : undefined
+  const activity = !game.activeJobId
+    ? undefined
+    : runningLesson?.source === 'exam'
+      ? { item: 'chalkboard', text: '시험 보는 중' }
+      : runningLesson?.source === 'work'
+        ? { item: runningLesson.domain === 'art' ? 'easel' : 'desk', text: '맡은 일 하는 중' }
+        : { item: runningLesson?.domain === 'art' ? 'easel' : 'desk', text: runningLesson?.domain === 'art' ? '그림 그리는 중' : '수업 듣는 중' }
   const greeting = tired && !game.activeJobId
     ? `헉헉… ${game.guardianTitle}, 조금 지쳤어요. 체력이 ${staminaLeft}%밖에 없어서 큰 일은 쉬었다 할래요.`
     : game.activeJobId
@@ -515,6 +567,7 @@ export default function App() {
               onResetLayout={() => update((g) => resetLayout(g))}
               onEditDone={() => setEditing(false)}
               floaters={floaters}
+              activity={activity}
             />
             <div className="dialogue">
               <span className="name-tag">{game.name}</span>
@@ -540,7 +593,7 @@ export default function App() {
             </button>
           </nav>
         </section>
-        <GrowthPanel game={game} growth={growth} snapshot={game.lastSnapshot} refreshing={refreshing} onRefresh={() => void refresh(profile)} />
+        <GrowthPanel game={game} growth={growth} snapshot={game.lastSnapshot} refreshing={refreshing} onRefresh={() => void refresh(profile)} onDiploma={growth.stage === 3 ? () => setStageUp({ from: 2, to: 3 }) : undefined} />
       </main>
       )}
 
@@ -636,7 +689,19 @@ export default function App() {
           <BackupSection game={game} beforeBackup={() => flushSave(profile)} onRestored={(p) => void switchResident(p)} />
         </SettingsPanel>
       )}
-      {stageUp && <StageUp {...stageUp} name={game.name} look={game.look} race={game.race} hair={game.hair} onClose={() => setStageUp(undefined)} />}
+      {scene && <ResultScene game={game} data={scene} onClose={() => setScene(undefined)} />}
+      {stageUp && !scene && (
+        <StageUp
+          {...stageUp}
+          game={game}
+          growth={growth}
+          onClose={() => setStageUp(undefined)}
+          onOpenLife={() => {
+            setStageUp(undefined)
+            setModal('life')
+          }}
+        />
+      )}
     </div>
   )
 }
