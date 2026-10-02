@@ -640,7 +640,7 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 /* ── 🏠 방이 곧 화면 ── */
 .room .furn { position: absolute; transform: translateX(-50%); z-index: 1; }
 .room .furn.wall { z-index: 0; }
-.room .furn img { display: block; width: 100%; height: auto; pointer-events: none; filter: drop-shadow(0 6px 5px rgba(40, 24, 10, 0.28)); user-select: none; }
+.room .furn img { display: block; width: 100%; height: auto; pointer-events: none; filter: var(--room-grade); user-select: none; }
 .room .furn.deco { pointer-events: none; }
 .room .furn-hit { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; position: relative; }
 .room .furn-hit:hover img, .room .furn-hit:focus-visible img, .room .furn.open img { filter: drop-shadow(0 0 6px rgba(255, 236, 170, 0.95)) drop-shadow(0 6px 5px rgba(40, 24, 10, 0.3)); transform: translateY(-2px); }
@@ -958,6 +958,19 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 /* 🔮 두뇌 수정 — 색은 어느 두뇌인지, 밝기는 남은 한도·예산 */
 .furn .brain-glow { position: absolute; left: 50%; top: 34%; width: 150%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, var(--brain, #9be7c4) 0%, transparent 62%); opacity: var(--brain-light, 0.6); pointer-events: none; mix-blend-mode: screen; animation: brain-pulse 3.2s ease-in-out infinite; }
 .furn.thinking .brain-glow { animation-duration: 0.9s; }
-.furn img.brain-img { filter: drop-shadow(0 0 6px var(--brain, #9be7c4)) drop-shadow(0 6px 5px rgba(40, 24, 10, 0.3)); }
+.furn img.brain-img { filter: var(--room-grade) drop-shadow(0 0 6px var(--brain, #9be7c4)); }
 @keyframes brain-pulse { 50% { transform: translate(-50%, -50%) scale(1.15); opacity: calc(var(--brain-light, 0.6) * 0.65); } }
 @media (prefers-reduced-motion: reduce) { .furn .brain-glow { animation: none; } }
+
+/* 🏠 방이 한 장의 그림처럼 보이게 — 가구를 방의 빛에 맞추고, 바닥에 그림자를 붙이고, 창에서 드는 빛으로 묶는다 */
+.room { --room-grade: saturate(0.88) sepia(0.16) brightness(0.95) contrast(1.03); }
+.room .furn:not(.wall):not(.flat):not(.edit)::before { content: ''; position: absolute; left: 4%; right: 4%; bottom: -3%; height: 0; padding-bottom: 13%; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(45, 22, 8, 0.5) 0%, rgba(45, 22, 8, 0.22) 45%, transparent 70%); z-index: -1; pointer-events: none; }
+.room .furn.wall img { filter: var(--room-grade) drop-shadow(2px 4px 3px rgba(45, 22, 8, 0.35)); }
+.room-hero::before { content: ''; position: absolute; left: 22%; right: 22%; bottom: 1%; height: 0; padding-bottom: 9%; border-radius: 50%; background: radial-gradient(ellipse at center, rgba(45, 22, 8, 0.5), transparent 70%); z-index: -1; pointer-events: none; }
+.room-hero .sprite-img, .room-hero svg { filter: saturate(0.94) sepia(0.08) brightness(0.98); }
+.room::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 4; border-radius: inherit;
+  background:
+    linear-gradient(118deg, transparent 38%, rgba(255, 232, 180, 0.16) 47%, rgba(255, 232, 180, 0.05) 58%, transparent 66%),
+    radial-gradient(ellipse 60% 55% at 52% 30%, rgba(255, 240, 205, 0.16), transparent 70%),
+    radial-gradient(ellipse 85% 80% at 50% 48%, transparent 58%, rgba(38, 18, 30, 0.26) 100%); }
+.room.editing::after { opacity: 0.4; }

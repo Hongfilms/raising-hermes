@@ -9,6 +9,9 @@ import { josa } from '../game/josa'
 
 type Mood = 'happy' | 'normal' | 'tired' | 'upset'
 
+/** 바닥의 깊이감 — 뒤(y 62)는 0.8배, 맨 앞(y 100)은 1배 */
+const depth = (y: number) => 0.8 + 0.2 * Math.min(1, Math.max(0, (y - 62) / 38))
+
 interface Props {
   game: GameState
   stage: Stage
@@ -118,14 +121,16 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
 
       {items.map((item) => {
         const p = posOf(item.id)
-        const style = item.wall ? { left: `${p.x}%`, top: `${p.y}%`, width: `${item.w}%` } : { left: `${p.x}%`, bottom: `${100 - p.y}%`, width: `${item.w}%` }
+        // 멀리(위쪽) 놓으면 조금 작게, 앞으로 당기면 조금 크게 — 원래 자리에서의 크기를 기준으로
+        const w = item.wall || item.flat ? item.w : Math.round(item.w * (depth(p.y) / depth(item.y)) * 10) / 10
+        const style = item.wall ? { left: `${p.x}%`, top: `${p.y}%`, width: `${w}%` } : { left: `${p.x}%`, bottom: `${100 - p.y}%`, width: `${w}%` }
         const interactive = item.actions.length > 0
         const badge = badges[item.id]
         if (editing) {
           // 꾸미기 중에는 transform을 쓰지 않는다 — 가구마다 쌓임 맥락이 생기면 뒤 가구의 ✕·이름표가 앞 가구에 묻힌다
-          const at = { ...style, left: `${p.x - item.w / 2}%` }
+          const at = { ...style, left: `${p.x - w / 2}%` }
           return (
-            <div key={item.id} className={`furn ${item.wall ? 'wall' : ''} edit ${drag?.id === item.id ? 'dragging' : ''}`} style={at} onPointerDown={(e) => startDrag(e, item)}>
+            <div key={item.id} className={`furn ${item.wall ? 'wall' : ''} ${item.flat ? 'flat' : ''} edit ${drag?.id === item.id ? 'dragging' : ''}`} style={at} onPointerDown={(e) => startDrag(e, item)}>
               <img src={art(item.art)} alt="" draggable={false} />
               <span className="furn-label show">{item.name}</span>
               <button
@@ -143,7 +148,7 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
         return (
           <div
             key={item.id}
-            className={`furn ${item.wall ? 'wall' : ''} ${interactive ? 'live' : 'deco'} ${menu === item.id ? 'open' : ''} ${item.id === 'brain' && brain?.thinking ? 'thinking' : ''}`}
+            className={`furn ${item.wall ? 'wall' : ''} ${item.flat ? 'flat' : ''} ${interactive ? 'live' : 'deco'} ${menu === item.id ? 'open' : ''} ${item.id === 'brain' && brain?.thinking ? 'thinking' : ''}`}
             style={item.id === 'brain' && brain ? { ...style, ['--brain' as string]: brain.color, ['--brain-light' as string]: String(brain.light) } : style}
           >
             {item.id === 'brain' && <span className="brain-glow" aria-hidden />}
