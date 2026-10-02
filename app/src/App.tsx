@@ -1,9 +1,9 @@
-import { josa } from './game/josa'
+import { josa, particle } from './game/josa'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Domain, GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
 import { bridge, galleryImageUrl, type HermesStatus, type StaminaInfo } from './agent/bridge'
 import { computeGrowth, STAGE_NAME, statLabel } from './game/growth'
-import { moveItem, placeItem, resetLayout, storeItem } from './game/room'
+import { awardJobItem, moveItem, ownedItems, placeItem, resetLayout, storeItem } from './game/room'
 import { SKILL_STATS } from './game/types'
 import { buildSoul } from './game/persona'
 import { addExam, addLessons, addWork, applyLessonResult, applyQuestReward, claimMilestones, newGame, reviewWork, type NewGameOptions } from './game/state'
@@ -20,6 +20,8 @@ import { Shop } from './components/ShopAndRoom'
 import { GrowthBook } from './components/GrowthBook'
 import { SettingsPanel } from './components/SettingsPanel'
 import { BrainSection } from './components/BrainSection'
+import { jobItem } from './game/data/roomItems'
+import { art } from './assets/art'
 import { LifePanel } from './components/LifePanel'
 import { WeekRecap } from './components/WeekRecap'
 import { ContestPanel } from './components/ContestPanel'
@@ -313,6 +315,16 @@ export default function App() {
       if (game.seenRecap !== last) {
         update((g) => ({ ...g, seenRecap: last }))
         if (!recapFor(game, last).empty) setModal((m) => m ?? 'recap')
+      }
+    }
+    // 🎁 직업을 얻으면(견습을 떼면) 그 직업의 물건이 방에 놓인다 — 그림이 준비된 것만
+    if (game && growth?.jobStat) {
+      const item = jobItem(growth.jobStat)
+      if (item && art(item.art) && !ownedItems(game).includes(item.id)) {
+        const stat = growth.jobStat
+        const title = growth.job.title
+        update((g) => awardJobItem(g, stat, title))
+        setNotice(`🎁 ${josa(title, '이', '가')} 된 기념으로 「${item.name}」${particle(item.name, '이', '가')} 방에 놓였어요`)
       }
     }
     // 🎂 태어난 날 — 처음 한 번만 정한다 (기록이 남아 있으면 가장 오래된 날)

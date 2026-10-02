@@ -91,6 +91,8 @@ export interface Growth {
   learnedCount: number
   memoryCount: number
   job: Job
+  /** 채점·평가로 확인된 직업의 분야 (견습이면 null) */
+  jobStat: SkillStat | null
   topStat: SkillStat | null
   goalMatch: number | null
   traits: string[]
@@ -183,6 +185,7 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
     nextStageXp: stage < 3 ? STAGE_XP[stage + 1] : null,
     stats,
     verified,
+    jobStat: topStat && verified[topStat] ? topStat : null,
     learnedCount: learned.length,
     memoryCount,
     job,

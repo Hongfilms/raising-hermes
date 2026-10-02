@@ -4,6 +4,8 @@
  *   x = 가로 가운데, y = 바닥(물건 발끝) 또는 벽이면 위쪽, w = 폭.
  * 가구는 능력에 영향을 주지 않는다 — 기능으로 가는 문일 뿐이다.
  */
+import type { SkillStat } from '../types'
+
 export type RoomAction =
   | 'lessons'
   | 'exam'
@@ -39,6 +41,8 @@ export interface RoomItem {
   /** 상점에서 파는 가구 (골드) */
   price?: number
   desc?: string
+  /** 🎁 직업 물건 — 그 분야의 직업을 얻으면(견습을 떼면) 방에 놓인다. 사는 물건이 아니다 */
+  job?: SkillStat
 }
 
 export const ROOM_ITEMS: RoomItem[] = [
@@ -61,6 +65,13 @@ export const ROOM_ITEMS: RoomItem[] = [
   { id: 'aquarium', name: '어항', art: 'furniture/aquarium.png', x: 36, y: 93, w: 8, actions: [], price: 300, desc: '금붕어가 뻐끔뻐끔' },
   { id: 'piano', name: '작은 피아노', art: 'furniture/piano.png', x: 23, y: 70, w: 15, actions: [], price: 380, desc: '언젠가 노래를 만들 날을 위해' },
   { id: 'fireplace', name: '벽난로', art: 'furniture/fireplace.png', x: 66, y: 66, w: 17, actions: [], price: 450, desc: '장작 타는 소리가 들려요' },
+  { id: 'job-coding', name: '개발자의 컴퓨터', art: 'furniture/job-coding.png', x: 60, y: 97, w: 13, actions: [], job: 'coding', desc: '개발 에이전트가 된 기념' },
+  { id: 'job-knowledge', name: '탐구자의 책더미', art: 'furniture/job-knowledge.png', x: 58, y: 97, w: 10, actions: [], job: 'knowledge', desc: '리서치 에이전트가 된 기념' },
+  { id: 'job-writing', name: '작가의 타자기', art: 'furniture/job-writing.png', x: 62, y: 97, w: 11, actions: [], job: 'writing', desc: '글쓰기 에이전트가 된 기념' },
+  { id: 'job-reasoning', name: '비서의 서류함', art: 'furniture/job-reasoning.png', x: 57, y: 97, w: 10, actions: [], job: 'reasoning', desc: '비서 에이전트가 된 기념' },
+  { id: 'job-empathy', name: '상담가의 찻상', art: 'furniture/job-empathy.png', x: 61, y: 98, w: 13, actions: [], job: 'empathy', desc: '대화 상담 에이전트가 된 기념' },
+  { id: 'job-trust', name: '집사의 열쇠함', art: 'furniture/job-trust.png', x: 59, y: 97, w: 9, actions: [], job: 'trust', desc: '신뢰받는 집사 에이전트가 된 기념' },
+  { id: 'job-art', name: '예술가의 물감 수레', art: 'furniture/job-art.png', x: 63, y: 97, w: 12, actions: [], job: 'art', desc: '예술가 에이전트가 된 기념' },
   { id: 'bed', name: '침대', art: 'furniture/bed.png', x: 17, y: 99, w: 32, starter: true, actions: [{ label: '하루 돌아보기', action: 'review' }] },
   { id: 'desk', name: '책상', art: 'furniture/desk.png', x: 85, y: 99, w: 28, starter: true, actions: [{ label: '수업', action: 'lessons' }] },
 ]
@@ -68,3 +79,4 @@ export const ROOM_ITEMS: RoomItem[] = [
 export const STARTER_ITEMS = ROOM_ITEMS.filter((i) => i.starter).map((i) => i.id)
 export const SHOP_ITEMS = ROOM_ITEMS.filter((i) => i.price != null)
 export const roomItem = (id: string) => ROOM_ITEMS.find((i) => i.id === id)
+export const jobItem = (stat: SkillStat) => ROOM_ITEMS.find((i) => i.job === stat)

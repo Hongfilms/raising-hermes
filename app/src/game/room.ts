@@ -3,7 +3,8 @@
  * 가구는 능력에 영향을 주지 않는다. 기능이 있는 가구를 치우면 그 기능은 "모든 메뉴"에서 연다.
  */
 import type { GameState } from './types'
-import { STARTER_ITEMS, roomItem } from './data/roomItems'
+import { STARTER_ITEMS, jobItem, roomItem } from './data/roomItems'
+import type { SkillStat } from './types'
 import { josa } from './josa'
 
 export const ownedItems = (g: GameState) => g.roomOwned ?? STARTER_ITEMS
@@ -46,4 +47,16 @@ export function moveItem(g: GameState, id: string, x: number, y: number): GameSt
 /** 처음 자리로 */
 export function resetLayout(g: GameState): GameState {
   return { ...g, roomLayout: {} }
+}
+
+/** 🎁 직업을 얻으면 그 직업의 물건이 방에 놓인다 (한 번만, 직업이 바뀌어도 받은 물건은 남는다) */
+export function awardJobItem(g: GameState, stat: SkillStat, jobTitle: string): GameState {
+  const item = jobItem(stat)
+  if (!item || ownedItems(g).includes(item.id)) return g
+  return {
+    ...g,
+    roomOwned: [...ownedItems(g), item.id],
+    roomItems: [...placedItems(g), item.id],
+    log: [...g.log, { at: Date.now(), text: `🎁 ${josa(jobTitle, '이', '가')} 된 기념으로 ${josa(item.name, '을', '를')} 받았다` }].slice(-200),
+  }
 }
