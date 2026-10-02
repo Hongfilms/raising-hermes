@@ -611,6 +611,7 @@ export const bridge = {
   addWorkplace: (profile: string, path: string, mode: 'ro' | 'rw') => call<LifeInfo>('life/workplace', { body: { profile, path, mode } }),
   createWorkplace: (profile: string, name: string) => call<LifeInfo>('life/workplace/create', { body: { profile, name } }),
   setWorkplaceNote: (profile: string, id: string, note: string) => call<LifeInfo>('life/workplace/note', { body: { profile, id, note } }),
+  importStudies: (profile: string, id: string) => call<LifeInfo & { imported: number; total: number }>('life/workplace/import', { body: { profile, id } }),
   revealWorkplace: (profile: string, id: string) => call<{ ok: boolean }>('life/workplace/reveal', { body: { profile, id } }),
   removeWorkplace: (profile: string, id: string) => call<LifeInfo>('life/workplace/remove', { body: { profile, id } }),
   setWorkplaceMode: (profile: string, id: string, mode: 'ro' | 'rw') => call<LifeInfo>('life/workplace/mode', { body: { profile, id, mode } }),

@@ -7,7 +7,7 @@
  * 일터는 주민의 격리 공간(Docker)에 /work/<id> 로 붙는다 — 열어 주지 않은 곳은 여전히 보이지 않는다.
  */
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join, sep } from 'node:path'
 import { CONTAINER_LESSONS, HERMES_ROOT, profileDir, run } from './hermes.mjs'
@@ -173,6 +173,41 @@ export function setWorkplaceNote(profile, id, note) {
   return lifeInfo(profile)
 }
 
+/**
+ * 📚 공부한 것 가져오기 — 수업에서 만든 결과물을 일터의 "공부한 것" 폴더로 복사한다.
+ * 수업 결과물은 Hermes 안쪽 폴더에 있어서 보호자 눈에 안 보이고 일의 재료로 쓰기도 어렵다. 복사는 브릿지가 하므로 읽기 전용 일터에도 넣을 수 있다.
+ * 이미 가져온 수업은 건너뛴다 (다시 누르면 새로 끝낸 수업만 온다).
+ */
+export function importStudies(profile, id) {
+  const life = readLife(profile)
+  const w = life.workplaces.find((x) => x.id === id)
+  if (!w || !existsSync(w.path)) throw new Error('폴더를 찾을 수 없어요')
+  let lessons = []
+  try {
+    const d = JSON.parse(readFileSync(join(profileDir(profile), 'omh', 'game.json'), 'utf8'))
+    lessons = ((d.game ?? d).curriculum?.lessons ?? []).filter((l) => l.status === 'done')
+  } catch {}
+  const dest = join(w.path, '공부한 것')
+  mkdirSync(dest, { recursive: true })
+  const taken = new Set(readdirSync(dest))
+  let added = 0
+  const rows = []
+  lessons.forEach((l, i) => {
+    const src = join(profileDir(profile), 'workspace', 'lessons', String(l.id).replace(/[^\w-]/g, ''))
+    if (!existsSync(src)) return
+    const title = String(l.title ?? '수업').replace(/[\/:,"\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50)
+    const name = `${String(i + 1).padStart(2, '0')} ${title}`
+    const score = l.result?.grade?.score
+    rows.push(`- ${name}${score != null ? ` (${score}점)` : ''}`)
+    if (taken.has(name)) return
+    cpSync(src, join(dest, name), { recursive: true, filter: (f) => !/(^|\/)(\.DS_Store|reference\.md)$/.test(f) })
+    added++
+  })
+  writeFileSync(join(dest, '읽어 보세요.md'), `# 공부한 것\n\n수업에서 직접 만든 결과물이에요. 일을 맡을 때 재료와 본보기로 써요.\n\n${rows.join('\n')}\n`)
+  if (added) writeLife(profile, life, { type: 'import', path: dest, name: `${added}개` })
+  return { ...lifeInfo(profile), imported: added, total: rows.length }
+}
+
 /** Finder에서 일터 열기 */
 export async function revealWorkplace(profile, id) {
   const w = readLife(profile).workplaces.find((x) => x.id === id)
@@ -219,6 +254,7 @@ export function workplaceGuide(profile) {
   return `
 [일터 — 보호자가 열어 준 이 컴퓨터의 진짜 폴더]
 ${places.map((w) => `- ${CONTAINER_WORK}/${w.id} = "${w.name}" (${w.mode === 'rw' ? '읽고 쓸 수 있음' : '읽기만'})${w.note ? `\n  보호자가 이 폴더에 일러둔 말: ${w.note.replace(/\n/g, ' / ')}` : ''}`).join('\n')}
+일터 안에 "공부한 것" 폴더가 있으면 네가 수업에서 만든 결과물이다 — 먼저 읽어 보고 재료와 본보기로 쓴다.
 규칙: 이 일에 필요할 때만 들여다본다. 읽기만 되는 곳은 고치려 하지 않는다. 쓸 수 있는 곳이라도 있던 파일을 지우거나 덮어쓰지 말고 새 파일로 만든다 — 꼭 고쳐야 하면 무엇을 왜 바꿨는지 결과 메모에 적는다. 열쇠·비밀번호처럼 보이는 내용은 옮겨 적지 않는다.
 `
 }

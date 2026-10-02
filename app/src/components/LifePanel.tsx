@@ -6,7 +6,7 @@ import { josa } from '../game/josa'
 import { Intro, Modal } from './ui'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const LOG: Record<string, string> = { open: '일터를 열어 줌', close: '일터를 닫음', mode: '권한을 바꿈', alias: '터미널 이름을 줌', 'alias-off': '터미널 이름을 거둠', note: '일러두기를 고침' }
+const LOG: Record<string, string> = { open: '일터를 열어 줌', close: '일터를 닫음', mode: '권한을 바꿈', alias: '터미널 이름을 줌', 'alias-off': '터미널 이름을 거둠', note: '일러두기를 고침', import: '공부한 것을 가져옴' }
 
 /**
  * 🎓 독립 — 다 큰 주민은 게임 밖, 이 컴퓨터에서 진짜로 일한다.
@@ -17,6 +17,7 @@ export function LifePanel({ game, onClose, onGiveWork }: { game: GameState; onCl
   const [path, setPath] = useState('')
   const [alias, setAlias] = useState('')
   const [newName, setNewName] = useState('')
+  const [done, setDone] = useState('')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -83,6 +84,7 @@ export function LifePanel({ game, onClose, onGiveWork }: { game: GameState; onCl
         키운 만큼 이 컴퓨터에서 손이 닿는 곳이 넓어져요.
       </Intro>
       {error && <p className="error">{error}</p>}
+      {done && <p className="ok-line">{done}</p>}
 
       <div className="life-ladder">
         {info.ladder.map((l) => (
@@ -143,6 +145,19 @@ export function LifePanel({ game, onClose, onGiveWork }: { game: GameState; onCl
                       읽고 쓰기{r.write ? '' : ' (청년부터)'}
                     </option>
                   </select>
+                  <button
+                    className="btn small"
+                    disabled={busy}
+                    onClick={() =>
+                      void act(async () => {
+                        const r = await bridge.importStudies(game.profile, w.id)
+                        setDone(r.imported ? `📚 수업 결과물 ${r.imported}개를 "공부한 것" 폴더에 넣었어요.` : r.total ? '새로 가져올 수업 결과물이 없어요. 이미 다 들어 있어요.' : '아직 끝낸 수업이 없어요.')
+                        return r
+                      })
+                    }
+                  >
+                    📚 공부한 것 가져오기
+                  </button>
                   <button className="btn small ghost" onClick={() => void bridge.revealWorkplace(game.profile, w.id).catch((e) => setError(message(e)))}>
                     Finder에서 열기
                   </button>

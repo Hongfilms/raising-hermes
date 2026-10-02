@@ -19,7 +19,7 @@ import { diff, snapshot } from './growth.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { OR_BRAINS, saveSettings, wallet } from './openrouter.mjs'
-import { addWorkplace, chooseFolder, createWorkplace, revealWorkplace, setWorkplaceNote, lifeInfo, removeWorkplace, setAlias, setWorkplaceMode, workplaceGuide } from './life.mjs'
+import { addWorkplace, chooseFolder, createWorkplace, importStudies, revealWorkplace, setWorkplaceNote, lifeInfo, removeWorkplace, setAlias, setWorkplaceMode, workplaceGuide } from './life.mjs'
 import { BRAIN_INFO, BRAINS, EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
 import { TIRED_AT, VILLAGE_RESERVE, accountStamina, forgetStamina, staminaDelta } from './stamina.mjs'
 import { CHAT_TOOLSETS, mergeSkills, skillCleanup } from './costs.mjs'
@@ -1515,6 +1515,13 @@ const routes = {
   'POST /api/life/workplace/note': async ({ url, body }) => {
     try {
       return setWorkplaceNote(residentFrom(url, body), String(body?.id ?? ''), body?.note)
+    } catch (error) {
+      throw new HttpError(400, error.message)
+    }
+  },
+  'POST /api/life/workplace/import': async ({ url, body }) => {
+    try {
+      return importStudies(residentFrom(url, body), String(body?.id ?? ''))
     } catch (error) {
       throw new HttpError(400, error.message)
     }
