@@ -195,7 +195,7 @@ small { color: var(--ink-soft); }
 .skill-line strong { color: var(--ink); }
 
 /* ── 모달 ── */
-.overlay { position: fixed; inset: 0; background: rgba(18, 12, 40, 0.62); display: grid; place-items: center; padding: 16px; z-index: 10; animation: fade 0.18s ease; }
+.overlay { position: fixed; inset: 0; background: rgba(18, 12, 40, 0.62); display: grid; place-items: center; padding: 16px; z-index: 100; animation: fade 0.18s ease; }
 .modal { width: min(640px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; animation: rise 0.22s ease; }
 .modal.wide { width: min(940px, 100%); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 0.8rem 1.1rem 0.4rem; }
@@ -551,7 +551,7 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .advanced summary { cursor: pointer; color: var(--ink-soft); font-size: 0.9rem; }
 .advanced[open] summary { margin-bottom: 0.4rem; }
 .toast {
-  position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 20;
+  position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 120;
   max-width: calc(100% - 32px); padding: 0.7rem 1.1rem; border-radius: 12px;
   background: var(--ink); color: var(--gold-hi); border: 2px solid var(--gold); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   animation: rise 0.25s ease;
@@ -1085,3 +1085,13 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .v-actor.tall { width: auto; height: 19%; }
 .v-actor.tall img { height: 100%; width: auto; }
 .v-actor.tall .v-dot { height: 60%; width: auto; }
+
+/* 📄 완성본 — 결과물의 대표 문서를 맨 위에 크게 보여 준다 (작업 파일은 그 아래) */
+.final-doc { border: 2px solid var(--gold); border-radius: 14px; overflow: hidden; background: #fff; margin-bottom: 0.8rem; }
+.final-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.55rem 0.8rem; background: linear-gradient(180deg, #fff6dc, #ffeebd); border-bottom: 1px solid #ecd9a3; }
+.final-head > span { flex: 1 1 10rem; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.final-head a.btn { text-decoration: none; }
+.final-frame { display: block; width: 100%; height: min(62vh, 560px); border: 0; background: #eceff4; }
+.final-make { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0.8rem; margin-bottom: 0.7rem; border: 1px dashed var(--gold); border-radius: 12px; background: #fffaf0; }
+.final-make small { flex-basis: 100%; opacity: 0.7; }
+.work-files { margin: 0.2rem 0 0.4rem; font-size: 0.9rem; opacity: 0.75; }

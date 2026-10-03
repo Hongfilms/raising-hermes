@@ -16,6 +16,7 @@ import { createServer } from 'node:http'
 import { basename, extname, join, resolve, sep } from 'node:path'
 import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
+import { FINAL_PREFIX, finishDeliverable } from './finish.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { OR_BRAINS, saveSettings, wallet } from './openrouter.mjs'
@@ -326,7 +327,7 @@ async function runLesson(job) {
       .map((p) => ({ id: p.id, title: String(p.title ?? '').slice(0, 60), dir: join(lessonsDir(profile), p.id) }))
       .filter((p) => existsSync(p.dir))
       .slice(-8)
-      .map((p) => ({ title: p.title, folder: docker ? `${CONTAINER_LESSONS}/${p.id}` : p.dir, files: listFiles(p.dir).filter((f) => f.text).map((f) => f.name).slice(0, 6) }))
+      .map((p) => ({ title: p.title, folder: docker ? `${CONTAINER_LESSONS}/${p.id}` : p.dir, files: listFiles(p.dir).filter((f) => f.text && !f.final).map((f) => f.name).slice(0, 6) }))
       .filter((p) => p.files.length)
     job.settings = { toolsets, reasoning, sandbox: job.sandbox, previousLessons: previous.length }
     if (isExam && BRAINS.includes(lesson.model)) job.settings.model = lesson.model
@@ -375,6 +376,15 @@ async function runLesson(job) {
     }
     const gradePassed = grade?.score == null || grade.score >= PASS_SCORE
     const success = reported && gradePassed
+    // 📄 글 조각(.md)으로 끝내지 않고, 보호자가 바로 쓸 수 있는 문서(HTML·PDF)로 만들어 둔다 — 모델 호출 없이 브릿지가 한다
+    let final = null
+    if (!res.failed) {
+      job.phase = '완성본으로 만드는 중'
+      final = await finishDeliverable(cwd, { report: res.text, author: residentName(profile), kind: isExam ? '실력 시험 답안' : isWork ? '맡긴 일 결과물' : '수업 결과물', fallbackTitle: lesson.title }).catch((error) => {
+        console.error('완성본 만들기 실패:', error?.message ?? error)
+        return null
+      })
+    }
     job.result = {
       success,
       grade,
@@ -386,6 +396,7 @@ async function runLesson(job) {
           (learnedNothing(learned) ? '과제를 실제로 수행하지 못했어요 (도구 사용·스킬 저장 없음). 도구를 잘 쓰는 두뇌(모델)가 필요할 수 있어요.' : '결과 보고(RESULT)가 없어요'),
       text: res.text.slice(-4000),
       files: existsSync(cwd) ? readdirSync(cwd) : [],
+      final,
       workdir: cwd,
       learned,
       usage: summarizeUsage(res.usage),
@@ -1610,6 +1621,35 @@ const routes = {
 
   'POST /api/lessons/reveal': async ({ url, body }) => reveal(lessonFolder(url, body)),
 
+  /** 📄 완성본 문서(HTML·PDF) 그대로 보기 — 스크립트는 실행되지 않고, 문서 안에 품은 그림만 보인다 */
+  'GET /api/lessons/doc': async ({ url }) => {
+    const dir = lessonFolder(url)
+    const name = url.searchParams.get('name') ?? ''
+    const full = resolve(dir, name)
+    const type = { '.html': 'text/html; charset=utf-8', '.pdf': 'application/pdf' }[extname(full).toLowerCase()]
+    if (!full.startsWith(dir + sep) || !type || !basename(full).startsWith(FINAL_PREFIX) || !existsSync(full) || !statSync(full).isFile()) throw new HttpError(404, '완성본을 찾을 수 없어요')
+    if (statSync(full).size > 40_000_000) throw new HttpError(413, '문서가 너무 커요. 폴더에서 열어 주세요.')
+    // PDF는 브라우저의 PDF 보기가 열어야 해서 내용 보안 머리말을 붙이지 않는다 (PDF 안에서는 스크립트가 돌지 않는다)
+    return { __raw: { type, buffer: readFileSync(full), csp: type.startsWith('text/html') ? "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:" : false } }
+  },
+
+  /** 완성본을 이 맥의 기본 앱으로 연다 (PDF는 미리보기, HTML은 브라우저) */
+  'POST /api/lessons/open': async ({ url, body }) => {
+    const dir = lessonFolder(url, body)
+    const full = resolve(dir, String(body?.name ?? ''))
+    if (!full.startsWith(dir + sep) || !basename(full).startsWith(FINAL_PREFIX) || !existsSync(full)) throw new HttpError(404, '완성본을 찾을 수 없어요')
+    return reveal(full)
+  },
+
+  /** 📄 예전 결과물도 완성본으로 — 이미 있는 글을 문서로 만들 뿐이라 한도를 쓰지 않는다 */
+  'POST /api/lessons/finish': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    const dir = lessonFolder(url, body)
+    const final = await finishDeliverable(dir, { author: residentName(profile), kind: '결과물', fallbackTitle: String(body?.title ?? '').slice(0, 80) })
+    if (!final) throw new HttpError(422, '문서로 만들 글(.md)이 없어요')
+    return { final, files: listFiles(dir) }
+  },
+
   /** 결과물 그림 보기 (SVG는 스크립트 실행 금지 헤더와 함께) */
   'GET /api/lessons/image': async ({ url }) => {
     const dir = lessonFolder(url)
@@ -1839,7 +1879,7 @@ async function handleApi(req, res, url) {
         'Content-Type': out.__raw.type,
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',
-        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+        ...(out.__raw.csp === false ? {} : { 'Content-Security-Policy': out.__raw.csp ?? "default-src 'none'; style-src 'unsafe-inline'" }),
       })
       return res.end(out.__raw.buffer)
     }

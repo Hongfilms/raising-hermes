@@ -28,7 +28,13 @@ export interface FileEntry {
   size: number
   text: boolean
   image?: boolean
+  /** 📄 완성본 — 브릿지가 대표 결과물로 만든 문서 */
+  final?: 'html' | 'pdf'
 }
+
+/** 완성본 문서 주소 (새 창이나 미리보기 틀에서 바로 연다) */
+export const lessonDocUrl = (profile: string, lessonId: string, name: string) =>
+  `/api/lessons/doc?profile=${encodeURIComponent(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`
 
 /** 결과물 그림 주소 (img 태그에 바로 쓴다) */
 export const lessonImageUrl = (profile: string, lessonId: string, name: string) =>
@@ -635,6 +641,10 @@ export const bridge = {
   lessonFile: (profile: string, lessonId: string, name: string) =>
     call<{ name: string; text: string }>(`lessons/file?${q(profile)}&lesson=${encodeURIComponent(lessonId)}&name=${encodeURIComponent(name)}`),
   revealLesson: (profile: string, lessonId: string) => call<{ ok: boolean }>('lessons/reveal', { body: { profile, lesson: lessonId } }),
+  /** 📄 이미 있는 글을 완성본 문서로 만든다 (한도를 쓰지 않는다) */
+  finishLesson: (profile: string, lessonId: string, title?: string) =>
+    call<{ final: { html: string; pdf: string | null; title: string }; files: FileEntry[] }>('lessons/finish', { body: { profile, lesson: lessonId, title } }),
+  openLessonDoc: (profile: string, lessonId: string, name: string) => call<{ ok: boolean }>('lessons/open', { body: { profile, lesson: lessonId, name } }),
   exams: () => call<{ brains: string[]; exams: ExamInfo[] }>('exams'),
   brain: (profile: string) => call<BrainInfo>(`residents/brain?${q(profile)}`),
   setBrain: (profile: string, model: string) => call<BrainInfo>('residents/brain', { body: { profile, model } }),

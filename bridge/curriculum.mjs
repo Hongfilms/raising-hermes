@@ -159,6 +159,23 @@ export function artGuideFor(domain, imageEnabled, unit) {
 `
 }
 
+/**
+ * 📄 완성본 규칙 — 결과물이 시안(초안·개요·빈칸)으로 끝나지 않게 한다.
+ * 내용은 주민이 마크다운으로 쓰고, 모양은 브릿지가 문서(HTML·PDF)로 입힌다(finish.mjs).
+ */
+export const FINISH_RULES = `
+[완성본으로 내기]
+- 결과물은 받은 사람이 바로 쓸 수 있는 완성본이어야 해. 초안·개요·뼈대로 끝내지 마.
+- "[여기에 …]", "TODO", "(예시)", "추후 작성" 같은 빈칸과 자리 표시를 남기지 마. 모든 항목을 실제 내용으로 채워. 모르는 것은 지어내지 말고 "확인하지 못함"이라고 한 줄로 밝혀.
+- 글 결과물은 대표 파일 하나로 모아. 첫 줄은 "# 사람이 읽는 제목" (파일 이름·수업 이름 말고 내용의 제목).
+- 글은 마크다운으로 쓰면 돼. 저장하면 브릿지가 보기 좋은 문서(HTML·PDF)로 만들어 건넨다 — 그러니 모양 꾸미는 데 힘쓰지 말고 내용을 완성해.
+- 견줄 내용은 표로, 순서는 번호 목록으로 써. 그림을 만들었으면 본문에 ![설명](images/파일이름) 으로 넣어.
+- 조사 메모·중간 계산·연습 재료 같은 작업 기록은 notes/ 폴더에 따로 둬 (대표 파일에 섞지 않는다).
+- 작업 과정 이야기("먼저 검색했고…", "스킬을 저장했다")는 대표 파일에 쓰지 마. 그건 마지막 보고에만.
+- 코드가 결과물인 일은 실행되는 코드와 짧은 사용법이 완성본이야 (이때는 대표 글 파일이 없어도 된다).
+- 마지막 보고에 "FINAL: 대표 파일 이름" 한 줄을 적어.
+`
+
 export function lessonPrompt(lesson, goal, workdir, previous = [], { imageEnabled = false, hasReference = false } = {}) {
   const domain = DOMAINS[lesson.domain] ?? DOMAINS.planning
   const artGuide = artGuideFor(lesson.domain, imageEnabled, '수업')
@@ -182,7 +199,7 @@ ${previous.map((p) => `- "${p.title}": ${p.files.map((f) => `${p.folder}/${f}`).
   return `[오마이헤르메스 수업: ${lesson.title}] (분야: ${domain.label}, 난이도 ${lesson.difficulty})
 수업 폴더: ${workdir}
 모든 결과물 파일은 반드시 이 수업 폴더 안에 절대 경로로 저장해. 홈 폴더나 다른 곳에 만들지 마.
-${earlier}${given}${selfPrep}${artGuide}
+${earlier}${given}${selfPrep}${artGuide}${FINISH_RULES}
 ${goal?.summary ? `보호자가 바라는 너의 모습: ${goal.summary}\n` : ''}${goal?.principles?.length ? `지켜야 할 원칙: ${goal.principles.join(' / ')}\n` : ''}
 과제: ${lesson.task}
 
@@ -217,7 +234,7 @@ export function workPrompt(lesson, goal, workdir, { imageEnabled = false, hasRef
   return `[오마이헤르메스 · ${who}가 맡긴 진짜 일] (분야: ${domain.label})
 작업 폴더: ${workdir}
 모든 결과물 파일은 반드시 이 작업 폴더 안에 절대 경로로 저장해. 홈 폴더나 다른 곳에 만들지 마.
-${hasReference ? `${who}가 준 참고 자료: ${workdir}/reference.md — 먼저 읽고 시작해.\n` : ''}${artGuideFor(lesson.domain, imageEnabled, '작업')}
+${hasReference ? `${who}가 준 참고 자료: ${workdir}/reference.md — 먼저 읽고 시작해.\n` : ''}${artGuideFor(lesson.domain, imageEnabled, '작업')}${FINISH_RULES}
 ${goal?.principles?.length ? `지켜야 할 원칙: ${goal.principles.join(' / ')}\n` : ''}
 맡긴 일:
 ${lesson.task}

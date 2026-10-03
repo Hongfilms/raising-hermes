@@ -47,7 +47,9 @@ export function listFiles(dir, depth = 3) {
         if (level < depth) walk(full, `${rel}/`, level + 1)
       } else {
         const ext = extname(entry.name).toLowerCase()
-        out.push({ name: rel, size: statSync(full).size, text: TEXT_EXT.has(ext), image: IMAGE_EXT.has(ext) || ext === '.svg' })
+        // 📄 완성본(브릿지가 만든 문서)은 따로 표시한다 — 화면 맨 위에 올리고, 채점·다음 수업 재료에서는 뺀다(같은 내용이라)
+        const final = level === 1 && entry.name.startsWith('완성본 - ') && ['.html', '.pdf'].includes(ext)
+        out.push({ name: rel, size: statSync(full).size, text: TEXT_EXT.has(ext), image: IMAGE_EXT.has(ext) || ext === '.svg', ...(final ? { final: ext.slice(1) } : {}) })
       }
     }
   }
@@ -62,7 +64,7 @@ export function readOutputs(workdir, { perFile = 3000, total = 9000 } = {}) {
   let used = 0
   const walk = (dir, prefix = '') => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name.startsWith('.')) continue
+      if (entry.name.startsWith('.') || entry.name.startsWith('완성본 - ')) continue
       const full = join(dir, entry.name)
       const rel = prefix + entry.name
       if (entry.isDirectory()) {

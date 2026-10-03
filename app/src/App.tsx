@@ -119,7 +119,12 @@ export default function App() {
         .job(activeJobId)
         .then((j) => {
           if (!live) return
-          if (j.status !== 'running') return setActiveLesson(undefined)
+          if (j.status !== 'running') {
+            // 창을 닫아 둔 사이에 끝났으면 결과 창을 다시 띄운다 (안 그러면 방 안에서는 계속 "수업 듣는 중"으로 보인다)
+            setActiveLesson(undefined)
+            setRunVisible(true)
+            return
+          }
           const f = j.live?.files[0]
           setActiveLesson({ source: j.lesson.source, domain: j.lesson.domain, phase: j.phase, file: f?.name.split('/').pop(), fresh: !!f && Date.now() - f.at < 20_000 })
         })
@@ -526,6 +531,13 @@ export default function App() {
     if (target && target !== profile) await switchResident(target)
     setModal(action)
   }
+
+  // 알림 띠는 읽을 만큼 떠 있다가 스스로 사라진다 (눌러서 바로 닫을 수도 있다)
+  useEffect(() => {
+    if (!notice) return
+    const t = window.setTimeout(() => setNotice(''), 9000)
+    return () => window.clearTimeout(t)
+  }, [notice])
 
   const toast = notice && (
     <button className="toast" onClick={() => setNotice('')}>
