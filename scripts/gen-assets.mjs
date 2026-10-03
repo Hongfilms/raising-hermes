@@ -5,6 +5,7 @@
  * 사용법:
  *   node scripts/gen-assets.mjs codex [--only chars|rooms|title] [--match 이름] [--limit N] [--dry-run]
  *     → Codex CLI의 ChatGPT 로그인으로 생성 (API 키 불필요, ChatGPT 요금제 사용량에서 차감)
+ *       도구를 부르는 모델은 가장 가벼운 gpt-5.6-luna (바꾸려면 OMH_CODEX_MODEL)
  *   node scripts/gen-assets.mjs <model> [--quality low|medium|high] [...같은 옵션]
  *     → model: gpt-image-2.5-flare | gpt-image-2.5-sunburst | gpt-image-2 (OPENAI_API_KEY 필요)
  * 이미 있는 파일은 건너뛴다. 결과물은 app/src/assets/ 에 PNG로 저장되고 게임이 자동으로 사용한다.
@@ -24,6 +25,7 @@ if (!MODELS.includes(model)) {
   process.exit(1)
 }
 const viaCodex = model === 'codex'
+const CODEX_MODEL = process.env.OMH_CODEX_MODEL ?? 'gpt-5.6-luna'
 const flag = (name) => {
   const i = args.indexOf(name)
   return i >= 0 ? args[i + 1] : undefined
@@ -148,7 +150,8 @@ function runCodex(j) {
   ]
     .filter((line) => line !== '')
     .join('\n')
-  const cli = ['exec', '--skip-git-repo-check', '--ephemeral', '-s', 'workspace-write', '-C', root]
+  // 그림은 이미지 도구가 그린다 — 도구를 부르기만 하는 모델은 가장 가벼운 것으로 (한도 아끼기)
+  const cli = ['exec', '--skip-git-repo-check', '--ephemeral', '-s', 'workspace-write', '-C', root, '-m', CODEX_MODEL, '-c', 'model_reasoning_effort="low"']
   if (j.ref) cli.push('-i', refPath(j.ref))
   cli.push('-') // 프롬프트는 stdin으로 (-i 가 여러 파일을 받는 옵션이라 인자로 넘기면 섞인다)
   return spawnSync('codex', cli, { input: prompt, stdio: ['pipe', 'inherit', 'inherit'] })
