@@ -254,6 +254,7 @@ export function LessonRun({ game, jobId, onFinish, onHide }: Props) {
                     ⚡ 체력 {Object.entries(result.quota).map(([k, v]) => `${k === 'weekly' ? '이번 주' : '5시간'} -${v}%`).join(' · ')}
                   </span>
                 )}
+                {result.web && <span title="웹 조사 경계 안에서 얼마나 썼는지 주민이 스스로 적은 것">🌐 웹: {result.web}</span>}
                 {result.settings?.model && <span>🧠 {result.settings.model}</span>}
                 {result.settings && (
                   <span>

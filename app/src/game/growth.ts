@@ -93,12 +93,21 @@ export interface Growth {
   job: Job
   /** 채점·평가로 확인된 직업의 분야 (견습이면 null) */
   jobStat: SkillStat | null
+  /** 지금 직업을 따라오는 다른 분야 — 아직 직업을 바꾸기에는 모자라다 (없으면 null) */
+  rival: { stat: SkillStat; verified: number; lead: number } | null
   topStat: SkillStat | null
   goalMatch: number | null
   traits: string[]
 }
 
 const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v))
+
+/**
+ * 💼 직업은 쉽게 뒤집히지 않는다.
+ * 수업 한 번의 점수로 "비서 → 리서치"가 되면 옷·움직임·방 안 물건까지 다 바뀌어 버린다 (실제로 겪은 일).
+ * 다른 분야가 직업을 넘겨받으려면 채점·평가로 이만큼 확인되고(verified), 지금 직업 분야보다 이만큼 앞서야 한다(lead).
+ */
+export const CAREER_SWITCH = { verified: 3, lead: 10 }
 
 export function computeGrowth(game: GameState, snap: Snapshot | undefined): Growth {
   const learned = snap?.learnedSkills ?? []
@@ -161,10 +170,18 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
 
   const ranked = [...SKILL_STATS].sort((a, b) => stats[b] - stats[a])
   const topStat = stats[ranked[0]] >= 20 ? ranked[0] : null
-  const job = !topStat
-    ? { title: '견습 헤르메스', icon: '🪽', desc: '아직 무엇이 될지 몰라요. 수업을 들으며 찾아가는 중이에요.' }
-    : verified[topStat]
-      ? JOBS[topStat]
+  // 지금 직업: 저장된 직업 → (예전 저장이면) 처음 받은 직업 물건의 분야. 그 분야가 여전히 확인된 실력이어야 한다
+  const proven = (k: SkillStat) => stats[k] >= 20 && verified[k] > 0
+  const firstItem = (game.roomOwned ?? []).map((id) => SKILL_STATS.find((k) => id === `job-${k}`)).find((k) => !!k)
+  const held = [game.career, firstItem].find((k): k is SkillStat => !!k && proven(k)) ?? null
+  const challenger = topStat && verified[topStat] ? topStat : null
+  const takesOver = !!held && !!challenger && challenger !== held && verified[challenger] >= CAREER_SWITCH.verified && stats[challenger] >= stats[held] + CAREER_SWITCH.lead
+  const jobStat = held ? (takesOver ? challenger : held) : challenger
+  const rival = held && challenger && challenger !== held && !takesOver ? { stat: challenger, verified: verified[challenger], lead: stats[challenger] - stats[held] } : null
+  const job = jobStat
+    ? JOBS[jobStat]
+    : !topStat
+      ? { title: '견습 헤르메스', icon: '🪽', desc: '아직 무엇이 될지 몰라요. 수업을 들으며 찾아가는 중이에요.' }
       : { ...JOBS[topStat], title: `견습 ${JOBS[topStat].title}`, desc: `${JOBS[topStat].desc} 채점을 거친 수업이나 보호자가 평가한 맡긴 일이 있으면 견습을 뗄 수 있어요.` }
 
   // 집사와 정한 목표(수업 분야 분포)와 실제 성장 분포가 얼마나 닮았는지
@@ -185,7 +202,8 @@ export function computeGrowth(game: GameState, snap: Snapshot | undefined): Grow
     nextStageXp: stage < 3 ? STAGE_XP[stage + 1] : null,
     stats,
     verified,
-    jobStat: topStat && verified[topStat] ? topStat : null,
+    jobStat,
+    rival,
     learnedCount: learned.length,
     memoryCount,
     job,

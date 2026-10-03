@@ -1,7 +1,7 @@
 import type { GameState, Snapshot } from '../game/types'
 import { SKILL_STATS } from '../game/types'
 import type { Growth } from '../game/growth'
-import { STAGE_NAME, statIcon, statLabel } from '../game/growth'
+import { CAREER_SWITCH, STAGE_NAME, statIcon, statLabel } from '../game/growth'
 import { Bar } from './ui'
 
 interface Props {
@@ -29,6 +29,11 @@ export function GrowthPanel({ game, growth, snapshot, refreshing, onRefresh, onD
           <p className="hint">{growth.job.desc}</p>
         </div>
       </div>
+      {growth.rival && (
+        <p className="hint rival-line" title="직업은 쉽게 바뀌지 않아요. 새 분야가 채점·평가로 여러 번 확인되고 지금 직업보다 뚜렷이 앞서야 바뀌어요.">
+          {statIcon[growth.rival.stat]} {statLabel[growth.rival.stat]} 실력이 따라오고 있어요 · 직업이 바뀌려면 확인 {CAREER_SWITCH.verified}번(지금 {growth.rival.verified}번)과 {CAREER_SWITCH.lead}점 넘는 차이가 필요해요
+        </p>
+      )}
       {game.curriculum && (
         <p className="goal-line">
           <span title="집사와 정한 바라는 모습에 얼마나 가까워졌는지">

@@ -397,6 +397,8 @@ async function runLesson(job) {
       text: res.text.slice(-4000),
       files: existsSync(cwd) ? readdirSync(cwd) : [],
       final,
+      // 🌐 웹을 얼마나 썼는지 주민이 스스로 적은 한 줄 (WEB: …) — 결과 창에 그대로 보여 준다
+      web: toolsets.includes('web') ? (res.text.split('\n').reverse().find((l) => /^\s*WEB:/.test(l))?.replace(/^\s*WEB:\s*/, '').trim().slice(0, 200) ?? '적지 않음') : null,
       workdir: cwd,
       learned,
       usage: summarizeUsage(res.usage),

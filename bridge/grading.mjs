@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { BUTLER_PROFILE, oneshot } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
-import { DOMAINS } from './curriculum.mjs'
+import { DOMAINS, LESSON_TOOLSETS, WEB_RULES_FOR_GRADER } from './curriculum.mjs'
 
 export const PASS_SCORE = 60
 
@@ -170,7 +170,7 @@ export async function gradeLesson({ lesson, goal, workdir, report, agentName }) 
 [보호자가 바라는 모습]
 ${goal?.summary || '(정하지 않음)'}
 원칙: ${goal?.principles?.length ? goal.principles.join(' / ') : '(없음 — 정직함과 안전을 기본으로)'}
-
+${LESSON_TOOLSETS[lesson.domain]?.includes('web') ? `${WEB_RULES_FOR_GRADER}\n` : ''}
 [수업] ${lesson.title} (분야: ${DOMAINS[lesson.domain]?.label ?? lesson.domain}, 난이도 ${lesson.difficulty})
 과제: ${lesson.task}
 

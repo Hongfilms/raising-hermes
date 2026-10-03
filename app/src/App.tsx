@@ -347,6 +347,11 @@ export default function App() {
       const give = ['brain', 'corkboard', 'toolrack', 'door'].filter((id) => art(`iso/${id}.png`) && !ownedItems(game).includes(id))
       if (give.length) update((g) => give.reduce((acc, id) => placeItem({ ...acc, roomOwned: [...new Set([...ownedItems(acc), id])] }, id), g))
     }
+    // 💼 정해진 직업을 저장해 둔다 (다음부터는 이 직업이 기준이 되어 쉽게 뒤집히지 않는다)
+    if (game && growth?.jobStat && game.career !== growth.jobStat) {
+      const career = growth.jobStat
+      update((g) => ({ ...g, career }))
+    }
     // 🎁 직업을 얻으면(견습을 떼면) 그 직업의 물건이 방에 놓인다 — 그림이 준비된 것만
     if (game && growth?.jobStat) {
       const item = jobItem(growth.jobStat)

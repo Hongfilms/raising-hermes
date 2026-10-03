@@ -141,6 +141,10 @@ export interface GuardianReview {
 }
 
 export interface LessonResult {
+  /** 🌐 웹을 얼마나 썼는지 주민이 적은 한 줄 (웹이 허용된 수업·일에서만) */
+  web?: string | null
+  /** 📄 브릿지가 만든 완성본 문서 */
+  final?: { source: string; html: string; pdf: string | null; title: string } | null
   /** 실행 전후 실제 체력(사용 한도 %) 차이 */
   quota?: { session?: number; weekly?: number }
   success: boolean
@@ -324,6 +328,8 @@ export interface GameState {
   isoLayout?: Record<string, { i?: number; j?: number; flip?: boolean; x?: number; y?: number }>
   /** 배치 규칙의 판 번호 — 규칙이 바뀌면 그 전에 옮긴 자리는 한 번 처음 자리로 (2: 가구가 차지하는 칸 수를 다시 잼) */
   isoGrid?: number
+  /** 💼 지금 직업의 분야 — 한 번 정해지면 다른 분야가 충분히 앞서기 전에는 바뀌지 않는다 (growth.ts CAREER_SWITCH) */
+  career?: SkillStat
   wallpaper: string
   ownedWallpapers: string[]
   butlerChat: ChatMessage[]
