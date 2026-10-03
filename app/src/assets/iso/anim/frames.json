@@ -1,4 +1,12 @@
 {
+  "char-demon-boy-2-art": {
+    "frames": 4,
+    "scale": 1.102
+  },
+  "char-human-girl-2-reasoning": {
+    "frames": 4,
+    "scale": 1.076
+  },
   "char-spirit-girl-3-reasoning": {
     "frames": 4,
     "scale": 1.073
