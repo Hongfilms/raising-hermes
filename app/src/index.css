@@ -1006,6 +1006,11 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .room-hero.iso { transition: left 2.4s linear, bottom 2.4s linear; }
 .room-hero.iso .chibi-wrap { display: block; transition: transform 0.25s ease; }
 .room-hero.iso .chibi { transform-origin: 50% 100%; animation: breathe 3.4s ease-in-out infinite; }
+/* 🎞️ 움직임 프레임 — 네 장을 같은 자리에 겹쳐 두고 한 장만 보이게 한다 (바꿔 끼우면 깜빡거려서) */
+.room-hero.iso .chibi-anim { position: relative; }
+.room-hero.iso .chibi-anim img { display: block; width: 100%; height: auto; opacity: 0; pointer-events: none; user-select: none; }
+.room-hero.iso .chibi-anim img + img { position: absolute; inset: 0; }
+.room-hero.iso .chibi-anim img.on { opacity: 1; }
 .room-hero.iso.walking .chibi { animation: walk-bob 0.42s ease-in-out infinite; }
 .room-hero.iso.busy .chibi { animation: busy-bob 1.6s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.018, 0.982); } }

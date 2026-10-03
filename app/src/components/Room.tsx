@@ -3,7 +3,7 @@ import type { GameState, Stage } from '../game/types'
 import { wallpaperById } from '../game/data/furniture'
 import { GRID, ROOM_ITEMS, cellCenter, floorOf, isoAt, roomItem, type RoomAction, type RoomItem } from '../game/data/roomItems'
 import { cellUnder, freeCell, itemCell, itemPos, occupied, placedItems, storedItems } from '../game/room'
-import { art } from '../assets/art'
+import { animOf, art } from '../assets/art'
 import { HermesSprite } from './HermesSprite'
 import { josa } from '../game/josa'
 
@@ -151,9 +151,45 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
     return { x: p.x + side * (p.w / 2 + 2), y: Math.min(96, p.y + 1) }
   })() : spot
   // 그 주민의 지금 단계에 맞춰 그린 모습(같은 얼굴)이 있으면 그것을, 없으면 종족·성별의 기본 모습을 단계 크기로 줄여 쓴다
-  const own = (job ? art(`iso/char-${game.race}-${game.look}-${stage}-${job}.png`) : undefined) ?? art(`iso/char-${game.race}-${game.look}-${stage}.png`)
+  const stageName = `char-${game.race}-${game.look}-${stage}`
+  const ownName = job && art(`iso/${stageName}-${job}.png`) ? `${stageName}-${job}` : stageName
+  const own = art(`iso/${ownName}.png`)
   const chibi = own ?? art(`iso/char-${game.race}-${game.look}.png`)
-  const heroW = (own ? 12 * Math.max(0.8, STAGE_SCALE[stage]) : 12 * STAGE_SCALE[stage]) * (floor.halfW / 46)
+  // 🎞️ 움직임 프레임이 있으면 눈을 깜빡이고 날갯짓을 한다
+  const anim = own ? animOf(ownName) : undefined
+  const animKey = anim?.frames[0]
+  const [frame, setFrame] = useState(0)
+  useEffect(() => {
+    if (!animKey || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    // 날갯짓: 기본 → 올림 → 기본 → 내림을 천천히 되풀이하고, 몇 초에 한 번 눈을 깜빡인다
+    const seq = [0, 2, 0, 3]
+    let k = 0
+    let blinking = false
+    const flap = window.setInterval(() => {
+      k = (k + 1) % seq.length
+      if (!blinking) setFrame(seq[k])
+    }, 440)
+    let wait = 0
+    let open = 0
+    const blink = () => {
+      wait = window.setTimeout(() => {
+        blinking = true
+        setFrame(1)
+        open = window.setTimeout(() => {
+          blinking = false
+          setFrame(seq[k])
+        }, 170)
+        blink()
+      }, 2600 + Math.random() * 3400)
+    }
+    blink()
+    return () => {
+      window.clearInterval(flap)
+      window.clearTimeout(wait)
+      window.clearTimeout(open)
+    }
+  }, [animKey])
+  const heroW = (own ? 12 * Math.max(0.8, STAGE_SCALE[stage]) : 12 * STAGE_SCALE[stage]) * (floor.halfW / 46) * (anim?.scale ?? 1)
 
   const pick = (item: RoomItem) => {
     if (!item.actions.length) return
@@ -194,7 +230,15 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
       )}
       {chibi ? (
         <span className="chibi-wrap" style={{ transform: `scaleX(${facing})` }}>
-          <img src={chibi} alt="" draggable={false} className="chibi" />
+          {anim ? (
+            <span className="chibi chibi-anim">
+              {anim.frames.map((src, k) => (
+                <img key={src} src={src} alt="" draggable={false} className={k === frame ? 'on' : undefined} />
+              ))}
+            </span>
+          ) : (
+            <img src={chibi} alt="" draggable={false} className="chibi" />
+          )}
         </span>
       ) : <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={stage} mood={mood} size={120} className="idle" />}
       {!activity && <span className="furn-label">말 걸기</span>}
