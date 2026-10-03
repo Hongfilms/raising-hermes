@@ -619,7 +619,7 @@ export default function App() {
       {outside ? (
         inPlace && placeReady(inPlace) ? (
           <PlaceScene place={inPlace as 'library'} guardianTitle={game.guardianTitle} onLeave={() => setInPlace(null)} onOpen={(action, target) => void openFromVillage(action, target)} />
-        ) : art('village/ground.png') ? (
+        ) : art('village/ground.png') && art('village/b-house.png') && art('village/b-library.png') ? (
           <IsoVillage game={game} onGoHome={() => travel(false)} onOpen={(action, target) => void openFromVillage(action, target)} onEnter={(p) => (placeReady(p) ? setInPlace(p) : undefined)} />
         ) : (
           <VillageMap game={game} onGoHome={() => travel(false)} onOpen={(action, target) => void openFromVillage(action, target)} />
