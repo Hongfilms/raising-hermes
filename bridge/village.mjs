@@ -45,10 +45,17 @@ function configOf(profile) {
   return readText(join(profileDir(profile), 'config.yaml'))
 }
 
+/**
+ * 두뇌 회사마다 요청을 보내는 주소가 다르다.
+ * 회사(provider)만 바꾸고 주소를 그대로 두면 OpenRouter 열쇠가 ChatGPT 주소로 가서 거절된다 (실제로 겪은 일: 화면에는 "GLM"인데 OpenRouter 사용량 0).
+ */
+export const BRAIN_URL = { 'openai-codex': 'https://chatgpt.com/backend-api/codex', openrouter: 'https://openrouter.ai/api/v1' }
+
 export function residentInfo(profile) {
   const config = configOf(profile)
   const model = config.match(/^model:\n(?:[ \t]+.*\n)*?[ \t]+default:\s*(\S+)/m)?.[1] ?? null
   const provider = config.match(/^model:\n(?:[ \t]+.*\n)*?[ \t]+provider:\s*(\S+)/m)?.[1] ?? null
+  const baseUrl = config.match(/^model:\n(?:[ \t]+.*\n)*?[ \t]+base_url:\s*(\S+)/m)?.[1] ?? null
   const needsOAuth = provider === 'openai-codex'
   const meta = readJson(META_FILE, {})[profile] ?? {}
   const plugins = config.match(/^plugins:\n((?:[ \t]+.*\n?)*)/m)?.[1] ?? ''
@@ -56,6 +63,8 @@ export function residentInfo(profile) {
     profile,
     model,
     provider,
+    // 두뇌 회사와 요청 주소가 서로 맞는가 (어긋나 있으면 그 두뇌는 실제로는 답하지 못한다)
+    brainUrlOk: !BRAIN_URL[provider] || !baseUrl || baseUrl.replace(/\/+$/, '') === BRAIN_URL[provider],
     loggedIn: provider === 'openrouter' ? hasKey() : !needsOAuth || existsSync(join(profileDir(profile), 'auth.json')),
     imageEnabled: /image_gen\/openai-codex/.test(plugins) && /^image_gen:\n(?:[ \t]+.*\n)*?[ \t]+provider:\s*openai-codex/m.test(config),
     meta,
@@ -88,20 +97,43 @@ export async function setBrain(profile, model, allowed) {
   if (!['openai-codex', 'openrouter'].includes(info.provider)) throw new Error('이 주민의 두뇌는 화면에서 바꿀 수 없어요')
   if (provider === 'openrouter' && !hasKey()) throw new Error('OpenRouter 열쇠가 아직 없어요')
   if (provider === 'openai-codex' && !existsSync(join(profileDir(profile), 'auth.json'))) throw new Error('이 주민은 ChatGPT 로그인이 없어요')
-  if (info.model === model && info.provider === provider) return info
-  // 회사를 옮길 때는 provider 먼저. 중간에 실패하면 원래대로 되돌린다
-  if (info.provider !== provider) {
-    const p = await run(['-p', profile, 'config', 'set', 'model.provider', provider], { timeoutMs: 60_000 })
-    if (p.code !== 0) throw new Error('두뇌를 바꾸지 못했어요')
+  if (info.model === model && info.provider === provider && info.brainUrlOk) return info
+  const set = (key, value) => run(['-p', profile, 'config', 'set', key, value], { timeoutMs: 60_000 })
+  const put = async (prov, mod) => {
+    // 회사 → 그 회사의 주소 → 모델 순서로 바꾼다
+    const a = await set('model.provider', prov)
+    const b = await set('model.base_url', BRAIN_URL[prov])
+    const c = mod ? await set('model.default', mod) : { code: 0 }
+    return a.code === 0 && b.code === 0 && c.code === 0
   }
-  const res = await run(['-p', profile, 'config', 'set', 'model.default', model], { timeoutMs: 60_000 })
+  const back = () => put(info.provider, info.model)
+  const ok = await put(provider, model)
   const after = residentInfo(profile)
-  if (res.code !== 0 || after.model !== model || after.provider !== provider) {
-    if (info.provider !== provider) await run(['-p', profile, 'config', 'set', 'model.provider', info.provider], { timeoutMs: 60_000 })
-    if (info.model) await run(['-p', profile, 'config', 'set', 'model.default', info.model], { timeoutMs: 60_000 })
+  if (!ok || after.model !== model || after.provider !== provider || !after.brainUrlOk) {
+    await back()
     throw new Error('두뇌를 바꾸지 못해 원래대로 되돌렸어요')
   }
+  // 💸 돈이 드는 두뇌(OpenRouter)는 "바꿨다"고 말하기 전에 정말 답하는지 한 번 불러 본다 — 화면만 바뀌고 실제로는 딴 곳으로 가는 일을 막는다
+  if (provider === 'openrouter') {
+    const ping = await oneshot(profile, '준비됐으면 "네" 한 글자만 답해.', { toolsets: ['memory'], timeoutMs: 90_000 })
+    if (ping.failed) {
+      await back()
+      throw new Error(`새 두뇌가 답하지 않아서 원래대로 되돌렸어요 — ${String(ping.error ?? '').slice(0, 160)}`)
+    }
+  }
   return after
+}
+
+/** 🩹 두뇌 회사와 주소가 어긋난 주민을 바로잡는다 (예전의 두뇌 바꾸기가 주소를 안 바꿨다). 바로잡은 주민 이름을 돌려준다 */
+export async function repairBrains() {
+  const fixed = []
+  for (const profile of residentProfiles()) {
+    const info = residentInfo(profile)
+    if (info.brainUrlOk || !BRAIN_URL[info.provider]) continue
+    const res = await run(['-p', profile, 'config', 'set', 'model.base_url', BRAIN_URL[info.provider]], { timeoutMs: 60_000 })
+    if (res.code === 0 && residentInfo(profile).brainUrlOk) fixed.push(profile)
+  }
+  return fixed
 }
 
 export function saveMeta(profile, meta) {

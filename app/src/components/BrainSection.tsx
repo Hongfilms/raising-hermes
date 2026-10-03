@@ -64,6 +64,10 @@ export function BrainSection({ profile, name }: { profile: string; name: string 
         </Intro>
       )}
 
+      {info?.ok === false && (
+        <p className="error">지금 고른 두뇌의 설정이 어긋나 있어서 실제로는 답하지 못해요. 아래에서 같은 두뇌를 한 번 더 눌러 바로잡아 주세요.</p>
+      )}
+
       {info && !!info.options.length && (
         <>
           <h4 className="brain-group">ChatGPT 로그인 · 구독 한도</h4>
@@ -71,7 +75,7 @@ export function BrainSection({ profile, name }: { profile: string; name: string 
             {info.options.map((o) => {
               const on = info.provider === 'openai-codex' && o.id === info.model
               return (
-                <button key={o.id} className={`brain-option ${on ? 'on' : ''}`} disabled={busy || on} onClick={() => void pick(o.id, o.label, false)}>
+                <button key={o.id} className={`brain-option ${on ? 'on' : ''}`} disabled={busy || (on && info.ok !== false)} onClick={() => void pick(o.id, o.label, false)}>
                   <b>{o.label}</b>
                   <small>{o.note}</small>
                   <em>{on ? '지금 두뇌' : `한도 ×${o.cost}`}</em>
@@ -116,7 +120,7 @@ export function BrainSection({ profile, name }: { profile: string; name: string 
                 {or.brains.map((o) => {
                   const on = info?.provider === 'openrouter' && o.id === info.model
                   return (
-                    <button key={o.id} className={`brain-option ${on ? 'on' : ''}`} disabled={busy || on} onClick={() => void pick(o.id, o.label, !o.free)}>
+                    <button key={o.id} className={`brain-option ${on ? 'on' : ''}`} disabled={busy || (on && info.ok !== false)} onClick={() => void pick(o.id, o.label, !o.free)}>
                       <b>{o.label}</b>
                       <small>
                         {o.maker} · {o.note}

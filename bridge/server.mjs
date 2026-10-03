@@ -38,7 +38,7 @@ import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemot
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import { readSave, writeSave } from './saves.mjs'
 import { BACKUP_DIR, createBackup, listBackups, restoreBackup } from './backup.mjs'
-import { addNews, CONTAINER_VILLAGE, createResident, isResident, josa, news, particle, QUEST_ROLES, questDir, readQuestFile, RESEARCH_DEPTHS, residentInfo, residentName, residentProfiles, runQuest, saveMeta, setBrain, setImageTool, SHARED_DIR, VILLAGE_DIR } from './village.mjs'
+import { addNews, CONTAINER_VILLAGE, createResident, isResident, josa, news, particle, QUEST_ROLES, questDir, readQuestFile, RESEARCH_DEPTHS, residentInfo, residentName, repairBrains, residentProfiles, runQuest, saveMeta, setBrain, setImageTool, SHARED_DIR, VILLAGE_DIR } from './village.mjs'
 import {
   STEP_ESTIMATE,
   cancelBoardItem,
@@ -187,6 +187,8 @@ async function brainInfo(profile) {
   return {
     model: info.model,
     provider: info.provider,
+    // 두뇌 회사와 요청 주소가 어긋나 있으면 화면에 알린다 (그 두뇌는 실제로는 답하지 못한다)
+    ok: info.brainUrlOk,
     options: codexLogin ? BRAINS.map((id) => ({ id, ...BRAIN_INFO[id] })) : [],
     openrouter: { brains: OR_BRAINS, wallet: await wallet() },
   }
@@ -994,7 +996,12 @@ const routes = {
     }
 
     const sessionFile = join(profileDir(profile), 'workspace', CHAT_SESSION_FILE)
-    const resume = readText(sessionFile).trim() || undefined
+    // 이어가던 대화는 시작할 때의 두뇌에 묶여 있다 → 두뇌가 바뀌었으면 이어가지 않고 새 대화로 시작한다
+    // (안 그러면 화면에는 새 두뇌인데 실제로는 예전 두뇌가 계속 답한다. 기억과 스킬은 그대로 남는다)
+    const brainNow = (({ provider, model }) => `${provider}/${model}`)(residentInfo(profile))
+    const brainFile = `${sessionFile}-brain`
+    const brainThen = readText(brainFile).trim() || (brainNow.startsWith('openai-codex/') ? brainNow : '')
+    const resume = brainThen === brainNow ? readText(sessionFile).trim() || undefined : undefined
     const imagesBefore = new Set(galleryItems(profile).map((i) => i.id))
     // 대화는 가벼운 도구만 켠다 (도구 설명서가 매 호출 비용의 대부분) — 파일을 만드는 큰 일은 📮 일 맡기기로
     const toolsets = [...CHAT_TOOLSETS, ...(residentInfo(profile).imageEnabled ? ['image_gen'] : [])]
@@ -1009,7 +1016,10 @@ const routes = {
       if (text) return { text: `${text}\n\n(지금은 진짜 두뇌를 쓸 수 없어서 이 컴퓨터의 두뇌로 답했어요. 일은 아직 못 해요 — ${friendlyError(res)})`, images: [], via: 'local', why: 'fallback', usage: { total_tokens: 0 } }
       throw new HttpError(502, friendlyError(res))
     }
-    if (res.usage?.session_id) writeFileSync(sessionFile, res.usage.session_id)
+    if (res.usage?.session_id) {
+      writeFileSync(sessionFile, res.usage.session_id)
+      writeFileSync(brainFile, brainNow)
+    }
     // 대화 중에 그린 그림은 답과 함께 돌려준다 (작품실에도 자동으로 모인다)
     const images = galleryItems(profile).filter((i) => !imagesBefore.has(i.id)).map((i) => i.id).slice(0, 6)
     return { text: res.text, images, via: 'hermes', usage: summarizeUsage(res.usage) }
@@ -1844,6 +1854,16 @@ createServer(async (req, res) => {
   await handleApi(req, res, new URL(req.url, 'http://x'))
 }).listen(PORT, '127.0.0.1', () => {
   void startRemoteIfEnabled(handleApi).catch((error) => console.error(`📱 폰 접속 창구를 열지 못했어요: ${error.message}`))
+  // 🩹 두뇌 회사와 주소가 어긋난 주민을 켤 때 한 번 바로잡는다 (시험용 브리지는 건드리지 않는다)
+  if (process.env.OMH_NO_TIMERS !== '1') {
+    void repairBrains()
+      .then((fixed) => {
+        if (!fixed.length) return
+        console.log(`🩹 두뇌 주소를 바로잡았어요: ${fixed.join(', ')}`)
+        addNews(fixed.map((profile) => ({ icon: '🩹', profile, text: `${residentName(profile)}의 두뇌 주소가 어긋나 있어서 바로잡았어요. 이제 고른 두뇌가 실제로 답해요.` })))
+      })
+      .catch((error) => console.error('두뇌 주소 점검 실패:', error?.message ?? error))
+  }
   const schedule = getSchedule()
   console.log(
     `오마이헤르메스 브릿지: http://127.0.0.1:${PORT}  (주민: ${residentProfiles().join(', ')} · 마을 시간 ${schedule.enabled ? schedule.wakeTimes.join('/') : '꺼짐'})`,

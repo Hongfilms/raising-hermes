@@ -483,6 +483,8 @@ export interface HermesStatus {
 export interface BrainInfo {
   model: string | null
   provider: string | null
+  /** 두뇌 회사와 요청 주소가 맞는가 — false면 그 두뇌는 실제로는 답하지 못한다 */
+  ok?: boolean
   /** ChatGPT 로그인으로 쓰는 두뇌 (구독 한도) */
   options: { id: string; label: string; cost: number; note: string }[]
   /** OpenRouter로 쓰는 두뇌 (쓴 만큼 크레딧) */
