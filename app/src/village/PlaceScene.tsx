@@ -22,9 +22,18 @@ interface Prop {
   label?: string
 }
 
-/** 바닥 마름모 (방 그림 기준 %) — 집 방과 같은 틀 */
-const FLOOR = { cx: 50, top: 47, halfW: 46, halfH: 24.5 }
-const at = (u: number, v: number) => ({ x: FLOOR.cx + (u - v) * FLOOR.halfW, y: FLOOR.top + (u + v) * FLOOR.halfH })
+/** 방 그림마다 잰 바닥 마름모 (방 그림 기준 %)와 그림의 가로세로 비 */
+const FLOORS: Record<string, { top: number; halfH: number; aspect: number }> = {
+  library: { top: 49, halfH: 23, aspect: 1.131 },
+  cafe: { top: 47.4, halfH: 24.5, aspect: 1.069 },
+  workshop: { top: 44.5, halfH: 26.5, aspect: 1.107 },
+  training: { top: 35, halfH: 31, aspect: 1.27 },
+  shop: { top: 40.6, halfH: 27.5, aspect: 1.157 },
+}
+const floorAt = (place: string) => {
+  const f = FLOORS[place] ?? { top: 47, halfH: 24.5, aspect: 1.16 }
+  return (u: number, v: number) => ({ x: 50 + (u - v) * 46, y: f.top + (u + v) * f.halfH })
+}
 
 /**
  * 🏛️ 마을 속 공간 — 건물 안에 들어가면 그 공간의 물건이 기능을 연다.
@@ -93,10 +102,13 @@ export const PLACES: Record<PlaceId, { name: string; npc: string; about: string;
   },
 }
 
+const PLACE_NPC_NAME: Record<PlaceId, string> = { library: '루미', workshop: '볼트', training: '세이지', cafe: '모카', shop: '도토리' }
+
 export const placeReady = (id: string) => !!PLACES[id as PlaceId] && !!art(PLACES[id as PlaceId].room)
 
 export function PlaceScene({ place, guardianTitle, onLeave, onOpen }: { place: PlaceId; guardianTitle: string; onLeave: () => void; onOpen: (action: VillageAction, profile?: string) => void }) {
   const info = PLACES[place]
+  const at = floorAt(place)
   const [world, setWorld] = useState<WorldInfo | null>(null)
   useEffect(() => {
     bridge.world().then(setWorld).catch(() => undefined)
@@ -118,7 +130,8 @@ export function PlaceScene({ place, guardianTitle, onLeave, onOpen }: { place: P
   const nodes: Node[] = info.props.map((p) => {
     const q = at(p.u, p.v)
     const src = art(p.art)
-    const style = { left: `${q.x}%`, bottom: `${100 - q.y}%`, width: `${p.w}%` }
+    // 건물 안 방 그림은 벽이 높게 그려져서, 물건을 집 방보다 조금 크게 놓는다
+    const style = { left: `${q.x}%`, bottom: `${100 - q.y}%`, width: `${p.w * 1.35}%` }
     const img = <img src={src} alt="" draggable={false} style={p.flip ? { transform: 'scaleX(-1)' } : undefined} />
     return {
       key: p.id,
@@ -140,7 +153,8 @@ export function PlaceScene({ place, guardianTitle, onLeave, onOpen }: { place: P
       ),
     }
   })
-  const people: WorldActor[] = [npc as WorldActor, ...here]
+  // 그림이 아직 없는 마을 사람은 세우지 않는다 (말은 위쪽 단추로 건다)
+  const people: WorldActor[] = [...(actorArt(npc as WorldActor) ? [npc as WorldActor] : []), ...here]
   people.forEach((a, i) => {
     const q = at(0.45 + i * 0.12, 0.38 + (i % 2) * 0.12)
     const src = actorArt(a)
@@ -148,7 +162,7 @@ export function PlaceScene({ place, guardianTitle, onLeave, onOpen }: { place: P
       key: a.id,
       y: q.y,
       el: (
-        <button key={a.id} className={`v-actor ${a.kind}`} style={{ left: `${q.x}%`, bottom: `${100 - q.y}%`, width: '9%' }} onClick={() => speak(a)} aria-label={a.name}>
+        <button key={a.id} className={`v-actor ${a.kind}`} style={{ left: `${q.x}%`, bottom: `${100 - q.y}%`, width: '11%' }} onClick={() => speak(a)} aria-label={a.name}>
           {src ? <img src={src} alt="" draggable={false} /> : <span className="v-dot">{a.name.slice(0, 1)}</span>}
           <span className="v-name">{a.name}</span>
         </button>
@@ -159,7 +173,7 @@ export function PlaceScene({ place, guardianTitle, onLeave, onOpen }: { place: P
 
   return (
     <div className="room iso place">
-      <div className="iso-stage">
+      <div className="iso-stage" style={{ aspectRatio: String(FLOORS[place]?.aspect ?? 1.16) }}>
         <img className="iso-room" src={art(info.room)} alt="" draggable={false} />
         {nodes.map((n) => n.el)}
       </div>
@@ -170,6 +184,9 @@ export function PlaceScene({ place, guardianTitle, onLeave, onOpen }: { place: P
         <span className="pill">
           {info.name} · {info.about}
         </span>
+        <button className="btn small" onClick={() => speak(npc as WorldActor)}>
+          💬 {PLACE_NPC_NAME[place]}에게 말 걸기
+        </button>
       </div>
       {talk && (
         <div className="v-dialog frame">
