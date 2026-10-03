@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameState, Stage } from '../game/types'
 import { wallpaperById } from '../game/data/furniture'
-import { GRID, ROOM_ITEMS, cellOf, cellPos, iso, roomItem, type RoomAction, type RoomItem } from '../game/data/roomItems'
-import { freeCell, itemPos, placedItems, storedItems } from '../game/room'
+import { GRID, ROOM_ITEMS, cellCenter, floorOf, isoAt, roomItem, type RoomAction, type RoomItem } from '../game/data/roomItems'
+import { cellUnder, freeCell, itemCell, itemPos, occupied, placedItems, storedItems } from '../game/room'
 import { art } from '../assets/art'
 import { HermesSprite } from './HermesSprite'
 import { josa } from '../game/josa'
@@ -30,7 +30,8 @@ interface Props {
   badges?: Partial<Record<string, number>>
   /** ✏️ 꾸미기 중 — 가구를 끌어서 옮기고, 돌리고, 보관하고, 꺼내 놓는다 */
   editing?: boolean
-  onMove?: (id: string, x: number, y: number) => void
+  /** 가구를 칸 (i, j)로 옮긴다 */
+  onMove?: (id: string, i: number, j: number) => void
   onFlip?: (id: string) => void
   onStore?: (id: string) => void
   onPlace?: (id: string) => void
@@ -58,6 +59,8 @@ interface Props {
 export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onFlip, onStore, onPlace, onResetLayout, onEditDone, onEdit, floaters = [], activity, knock, brain, job }: Props) {
   const wp = wallpaperById(game.wallpaper)
   const bg = art(`iso/room-${wp.id}.png`) ?? art('iso/room-cottage.png')
+  // 방 그림마다 바닥의 자리와 크기가 다르다
+  const floor = floorOf(game.wallpaper)
   const [menu, setMenu] = useState<string | null>(null)
   // ✏️ 꾸미기 중 고른 가구 — 그 가구에만 돌리기·보관 단추를 띄운다
   const [picked, setPicked] = useState<string | null>(null)
@@ -65,14 +68,10 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
   const [drag, setDrag] = useState<{ id: string; px: number; py: number; sx: number; sy: number; x: number; y: number } | null>(null)
   const placed = new Set(placedItems(game))
   // 끄는 동안에는 놓일 칸에 딱 맞춰 보여 준다 (다른 가구가 있으면 옆 빈 칸)
-  const dropCell = drag ? (() => {
-    const s = roomItem(drag.id)?.size ?? 1
-    const c = freeCell(game, drag.id, cellOf(drag.x, drag.y, s))
-    return { ...c, s }
-  })() : null
-  const posOf = (id: string) => (drag?.id === id && dropCell ? { ...itemPos(game, id), ...cellPos(dropCell.i, dropCell.j, dropCell.s) } : itemPos(game, id))
+  const dropCell = drag ? { ...freeCell(game, drag.id, cellUnder(game, drag.id, drag.x, drag.y)), n: itemCell(game, drag.id).n, m: itemCell(game, drag.id).m } : null
+  const posOf = (id: string) => itemPos(game, id, drag?.id === id && dropCell ? dropCell : undefined)
   // 바닥에 까는 것 먼저, 그다음은 뒤(위쪽)에 있는 것부터 그린다
-  const items = ROOM_ITEMS.filter((i) => placed.has(i.id) && art(i.art)).sort((a, b) => Number(!!b.flat) - Number(!!a.flat) || posOf(a.id).y - posOf(b.id).y)
+  const items = ROOM_ITEMS.filter((i) => placed.has(i.id) && art(i.art)).sort((a, b) => posOf(a.id).depth - posOf(b.id).depth)
   const stored = storedItems(game)
     .map((id) => roomItem(id))
     .filter((i): i is RoomItem => !!i && !!art(i.art))
@@ -86,7 +85,9 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
       /* 포인터를 잡지 못해도 끌기는 된다 */
     }
     setPicked(item.id)
-    const p = itemPos(game, item.id)
+    // 끄는 점은 가구가 차지한 칸들의 가운데
+    const c = itemCell(game, item.id)
+    const p = isoAt(floor, (c.i + c.n / 2) / GRID, (c.j + c.m / 2) / GRID)
     setDrag({ id: item.id, px: e.clientX, py: e.clientY, sx: p.x, sy: p.y, x: p.x, y: p.y })
   }
   const moveDrag = (e: React.PointerEvent) => {
@@ -96,27 +97,27 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
   }
   const endDrag = () => {
     if (!drag) return
-    onMove?.(drag.id, drag.x, drag.y)
+    if (dropCell) onMove?.(drag.id, dropCell.i, dropCell.j)
     setDrag(null)
   }
 
   // 🚶 한가할 때는 방 안을 천천히 걸어 다니고, 가끔 두리번거린다 (가구와 겹치지 않는 빈 바닥으로)
-  const [spot, setSpot] = useState({ x: 50, y: 82 })
+  const [spot, setSpot] = useState(() => cellCenter(floor, 5, 6))
   const [facing, setFacing] = useState<1 | -1>(1)
   const [walking, setWalking] = useState(false)
   const busyItem = activity && placed.has(activity.item) ? roomItem(activity.item) : undefined
   const idle = !activity && !editing && !menu
-  const furnSpots = items.filter((i) => !i.flat).map((i) => ({ ...posOf(i.id), r: i.w / 2 + 3 }))
-  const furnKey = furnSpots.map((f) => `${f.x},${f.y}`).join('|')
+  const takenKey = [...occupied(game)].sort().join('|') + game.wallpaper
   useEffect(() => {
     if (!idle) return
     let alive = true
     let timer = 0
+    // 가구가 차지하지 않은 칸의 가운데로만 걷는다 (벽에 붙은 맨 뒷줄은 빼고)
+    const taken = occupied(game)
     const free: { x: number; y: number }[] = []
-    for (let u = 0.15; u <= 0.86; u += 0.1) for (let v = 0.15; v <= 0.86; v += 0.1) {
-      const p = iso(u, v)
-      if (furnSpots.every((f) => Math.hypot((p.x - f.x) * 0.9, (p.y - f.y) * 1.6) > f.r)) free.push(p)
-    }
+    for (let i = 1; i < GRID; i++) for (let j = 1; j < GRID; j++) if (!taken.has(`${i},${j}`)) free.push(cellCenter(floor, i, j))
+    // 방이 바뀌었거나 서 있던 자리에 가구가 놓였으면 빈 칸으로 비킨다
+    if (free.length) setSpot((cur) => (free.some((f) => f.x === cur.x && f.y === cur.y) ? cur : free[Math.floor(free.length / 2)]))
     const step = () => {
       timer = window.setTimeout(() => {
         if (!alive) return
@@ -140,17 +141,17 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
       window.clearTimeout(timer)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idle, furnKey])
+  }, [idle, takenKey])
   // 주민이 서는 자리: 일하는 중이면 그 가구 앞(조금 앞쪽), 아니면 걸어 다니는 자리
   const heroAt = busyItem && !editing ? (() => {
     const p = posOf(busyItem.id)
     const side = p.x > 50 ? -1 : 1
-    return { x: p.x + side * (busyItem.w / 2 + 2), y: Math.min(94, p.y + 4) }
+    return { x: p.x + side * (p.w / 2 + 2), y: Math.min(96, p.y + 1) }
   })() : spot
   // 그 주민의 지금 단계에 맞춰 그린 모습(같은 얼굴)이 있으면 그것을, 없으면 종족·성별의 기본 모습을 단계 크기로 줄여 쓴다
   const own = (job ? art(`iso/char-${game.race}-${game.look}-${stage}-${job}.png`) : undefined) ?? art(`iso/char-${game.race}-${game.look}-${stage}.png`)
   const chibi = own ?? art(`iso/char-${game.race}-${game.look}.png`)
-  const heroW = own ? 12 * Math.max(0.8, STAGE_SCALE[stage]) : 12 * STAGE_SCALE[stage]
+  const heroW = (own ? 12 * Math.max(0.8, STAGE_SCALE[stage]) : 12 * STAGE_SCALE[stage]) * (floor.halfW / 46)
 
   const pick = (item: RoomItem) => {
     if (!item.actions.length) return
@@ -163,7 +164,7 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
   }
 
   // 주민도 가구와 같은 순서로 그린다 (뒤에 있으면 가구에 가려진다)
-  const heroIndex = items.filter((i) => !i.flat && posOf(i.id).y <= heroAt.y).length + items.filter((i) => i.flat).length
+  const heroIndex = items.filter((i) => i.flat || posOf(i.id).depth <= heroAt.y).length
 
   const hero = (
     <button
@@ -200,14 +201,14 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
 
   const nodes = items.map((item) => {
     const p = posOf(item.id)
-    const style = { left: `${p.x}%`, bottom: `${100 - p.y}%`, width: `${item.w}%` }
+    const style = { left: `${p.x}%`, bottom: `${100 - p.y}%`, width: `${p.w}%` }
     const interactive = item.actions.length > 0
     const badge = badges[item.id]
     const img = <img src={art(item.art)} alt="" draggable={false} className={item.id === 'brain' ? 'brain-img' : undefined} style={p.flip ? { transform: 'scaleX(-1)' } : undefined} />
     if (editing) {
       // 꾸미기 중에는 transform을 쓰지 않는다 — 가구마다 쌓임 맥락이 생기면 뒤 가구의 단추·이름표가 앞 가구에 묻힌다
       return (
-        <div key={item.id} className={`furn ${item.flat ? 'flat' : ''} edit ${drag?.id === item.id ? 'dragging' : ''} ${picked === item.id ? 'picked' : ''}`} style={{ ...style, left: `${p.x - item.w / 2}%` }} onPointerDown={(e) => startDrag(e, item)}>
+        <div key={item.id} className={`furn ${item.flat ? 'flat' : ''} edit ${drag?.id === item.id ? 'dragging' : ''} ${picked === item.id ? 'picked' : ''}`} style={{ ...style, left: `${p.x - p.w / 2}%` }} onPointerDown={(e) => startDrag(e, item)}>
           {img}
           {picked === item.id && <span className="furn-label show">{item.name}</span>}
           {picked === item.id && <><button className="furn-flip" onPointerDown={(e) => e.stopPropagation()} onClick={() => onFlip?.(item.id)} aria-label={`${item.name} 좌우로 돌리기`} title="방향 돌리기">
@@ -273,10 +274,10 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
         {editing && (
           <svg className="floor-grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
             {Array.from({ length: GRID + 1 }, (_, k) => {
-              const a = iso(k / GRID, 0)
-              const b = iso(k / GRID, 1)
-              const c = iso(0, k / GRID)
-              const d = iso(1, k / GRID)
+              const a = isoAt(floor, k / GRID, 0)
+              const b = isoAt(floor, k / GRID, 1)
+              const c = isoAt(floor, 0, k / GRID)
+              const d = isoAt(floor, 1, k / GRID)
               return (
                 <g key={k}>
                   <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
@@ -285,15 +286,15 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
               )
             })}
             {dropCell && (() => {
-              const { i, j, s } = dropCell
-              const p = [iso(i / GRID, j / GRID), iso((i + s) / GRID, j / GRID), iso((i + s) / GRID, (j + s) / GRID), iso(i / GRID, (j + s) / GRID)]
+              const { i, j, n, m } = dropCell
+              const p = [isoAt(floor, i / GRID, j / GRID), isoAt(floor, (i + n) / GRID, j / GRID), isoAt(floor, (i + n) / GRID, (j + m) / GRID), isoAt(floor, i / GRID, (j + m) / GRID)]
               return <polygon className="drop" points={p.map((q) => `${q.x},${q.y}`).join(' ')} />
             })()}
           </svg>
         )}
 
         {onGoOutside && (
-          <button className="room-window-spot" onClick={onGoOutside} aria-label="창밖으로 — 마을로 나가기">
+          <button className="room-window-spot" style={{ left: `${floor.win[0]}%`, top: `${floor.win[1]}%` }} onClick={onGoOutside} aria-label="창밖으로 — 마을로 나가기">
             <span className="furn-label">창밖 · 마을로</span>
           </button>
         )}

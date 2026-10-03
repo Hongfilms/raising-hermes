@@ -4,14 +4,42 @@
     {
       "name": "oh-my-hermes",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "app", "run", "dev", "--", "--port", "5173", "--strictPort"],
+      "runtimeArgs": [
+        "--prefix",
+        "app",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
       "port": 5173
     },
     {
       "name": "omh-bridge",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["bridge/server.mjs"],
+      "runtimeArgs": [
+        "bridge/server.mjs"
+      ],
       "port": 8787
+    },
+    {
+      "name": "omh-test",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "OMH_BRIDGE_PORT=8797",
+        "npm",
+        "--prefix",
+        "app",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5199",
+        "--strictPort"
+      ],
+      "port": 5199
     }
   ]
 }

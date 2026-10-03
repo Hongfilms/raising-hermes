@@ -320,9 +320,9 @@ export interface GameState {
   roomOwned?: string[]
   /** 꾸미기에서 옮긴 자리 (방 그림 기준 %) */
   roomLayout?: Record<string, { x: number; y: number }>
-  /** 🧊 아이소메트릭 방에서 옮긴 자리와 좌우 뒤집기 (예전 방의 roomLayout은 쓰지 않는다) */
-  isoLayout?: Record<string, { x?: number; y?: number; flip?: boolean }>
-  /** 바닥 격자 배치로 바꾼 뒤인지 (그 전에 자유롭게 옮긴 자리는 한 번 처음 자리로) */
+  /** 🧊 아이소메트릭 방에서 옮긴 칸(i, j)과 좌우 뒤집기 (예전 방의 roomLayout, 예전의 x·y는 쓰지 않는다) */
+  isoLayout?: Record<string, { i?: number; j?: number; flip?: boolean; x?: number; y?: number }>
+  /** 배치 규칙의 판 번호 — 규칙이 바뀌면 그 전에 옮긴 자리는 한 번 처음 자리로 (2: 가구가 차지하는 칸 수를 다시 잼) */
   isoGrid?: number
   wallpaper: string
   ownedWallpapers: string[]

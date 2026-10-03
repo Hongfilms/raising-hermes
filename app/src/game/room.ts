@@ -3,7 +3,7 @@
  * 가구는 능력에 영향을 주지 않는다. 기능이 있는 가구를 치우면 그 기능은 "모든 메뉴"에서 연다.
  */
 import type { GameState } from './types'
-import { GRID, STARTER_ITEMS, cellOf, cellPos, jobItem, roomItem } from './data/roomItems'
+import { GRID, STARTER_ITEMS, drawPos, floorOf, jobItem, roomItem, spanOf, uvAt } from './data/roomItems'
 import type { SkillStat } from './types'
 import { josa } from './josa'
 
@@ -11,45 +11,64 @@ export const ownedItems = (g: GameState) => g.roomOwned ?? STARTER_ITEMS
 export const placedItems = (g: GameState) => g.roomItems ?? STARTER_ITEMS
 export const storedItems = (g: GameState) => ownedItems(g).filter((id) => !placedItems(g).includes(id))
 
-/** 가구의 지금 자리와 방향 (옮기거나 돌린 적 있으면 그대로) */
-export function itemPos(g: GameState, id: string) {
+/** 가구가 놓인 칸과 방향 (옮기거나 돌린 적 있으면 그대로, 아니면 그 방의 처음 자리) */
+export function itemCell(g: GameState, id: string) {
   const item = roomItem(id)
   const moved = g.isoLayout?.[id]
-  return { x: moved?.x ?? item?.x ?? 50, y: moved?.y ?? item?.y ?? 80, flip: moved?.flip ?? item?.flip ?? false }
+  const flip = moved?.flip ?? item?.flip ?? false
+  const [n, m] = item ? spanOf(item, flip) : [1, 1]
+  const first = floorOf(g.wallpaper).cells?.[id] ?? item?.cell ?? [5, 5]
+  const fit = (v: number, s: number) => Math.min(GRID - s, Math.max(0, Math.round(v)))
+  return { i: fit(moved?.i ?? first[0], n), j: fit(moved?.j ?? first[1], m), flip, n, m }
 }
 
-/** 지금 가구들이 차지한 칸 (깔개처럼 납작한 것은 빼고, 옮기는 가구도 뺀다) */
-function occupied(g: GameState, except: string) {
-  const taken = new Set<string>()
+/** 가구 그림을 그릴 자리 (방 그림 기준 %) */
+export function itemPos(g: GameState, id: string, at?: { i: number; j: number }) {
+  const item = roomItem(id)
+  const c = itemCell(g, id)
+  if (!item) return { x: 50, y: 80, w: 8, depth: 80, flip: false }
+  return { ...drawPos(floorOf(g.wallpaper), item, at?.i ?? c.i, at?.j ?? c.j, c.flip), flip: c.flip }
+}
+
+/** 지금 가구들이 차지한 칸 (깔개처럼 납작한 것은 빼고, 옮기는 가구도 뺀다) + 방 그림에 막힌 칸 */
+export function occupied(g: GameState, except?: string) {
+  const taken = new Set<string>(floorOf(g.wallpaper).blocked ?? [])
   for (const id of placedItems(g)) {
     const it = roomItem(id)
     if (!it || it.flat || id === except) continue
-    const s = it.size ?? 1
-    const p = itemPos(g, id)
-    const c = cellOf(p.x, p.y, s)
-    for (let di = 0; di < s; di++) for (let dj = 0; dj < s; dj++) taken.add(`${c.i + di},${c.j + dj}`)
+    const c = itemCell(g, id)
+    for (let di = 0; di < c.n; di++) for (let dj = 0; dj < c.m; dj++) taken.add(`${c.i + di},${c.j + dj}`)
   }
   return taken
 }
 
-/** 원하는 칸에서 가장 가까운 빈 칸 (가구 크기만큼 비어 있어야 한다) */
-export function freeCell(g: GameState, id: string, want: { i: number; j: number }) {
+/** 원하는 칸에서 가장 가까운 빈 칸 (가구가 차지하는 칸이 모두 비어 있어야 한다) */
+export function freeCell(g: GameState, id: string, want: { i: number; j: number }, flip?: boolean) {
   const it = roomItem(id)
-  const s = it?.size ?? 1
-  if (it?.flat) return want
+  if (!it) return want
+  const [n, m] = spanOf(it, flip ?? itemCell(g, id).flip)
+  const clamp = { i: Math.min(GRID - n, Math.max(0, want.i)), j: Math.min(GRID - m, Math.max(0, want.j)) }
+  if (it.flat) return clamp
   const taken = occupied(g, id)
   const fits = (i: number, j: number) => {
-    if (i < 0 || j < 0 || i + s > GRID || j + s > GRID) return false
-    for (let di = 0; di < s; di++) for (let dj = 0; dj < s; dj++) if (taken.has(`${i + di},${j + dj}`)) return false
+    if (i < 0 || j < 0 || i + n > GRID || j + m > GRID) return false
+    for (let di = 0; di < n; di++) for (let dj = 0; dj < m; dj++) if (taken.has(`${i + di},${j + dj}`)) return false
     return true
   }
   for (let r = 0; r < GRID * 2; r++) {
     for (let di = -r; di <= r; di++) for (let dj = -r; dj <= r; dj++) {
       if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue
-      if (fits(want.i + di, want.j + dj)) return { i: want.i + di, j: want.j + dj }
+      if (fits(clamp.i + di, clamp.j + dj)) return { i: clamp.i + di, j: clamp.j + dj }
     }
   }
-  return want
+  return clamp
+}
+
+/** 화면 자리(%) → 그 가구의 뒤 모서리 칸 (끄는 점은 가구가 차지한 칸들의 가운데) */
+export function cellUnder(g: GameState, id: string, x: number, y: number) {
+  const { n, m } = itemCell(g, id)
+  const { u, v } = uvAt(floorOf(g.wallpaper), x, y)
+  return { i: Math.min(GRID - n, Math.max(0, Math.round(u * GRID - n / 2))), j: Math.min(GRID - m, Math.max(0, Math.round(v * GRID - m / 2))) }
 }
 
 export function buyItem(g: GameState, id: string): GameState {
@@ -75,20 +94,21 @@ export const storeItem = (g: GameState, id: string): GameState => ({ ...g, roomO
 export function placeItem(g: GameState, id: string): GameState {
   if (!ownedItems(g).includes(id) || placedItems(g).includes(id)) return g
   const next = { ...g, roomOwned: ownedItems(g), roomItems: [...placedItems(g), id] }
-  const p = itemPos(next, id)
-  return moveItem(next, id, p.x, p.y)
+  const c = itemCell(next, id)
+  return moveItem(next, id, c.i, c.j)
 }
 
-/** 끌어다 놓으면 가장 가까운 칸에 딱 맞춰 놓인다 (다른 가구가 있으면 옆 빈 칸으로) */
-export function moveItem(g: GameState, id: string, x: number, y: number): GameState {
-  const s = roomItem(id)?.size ?? 1
-  const c = freeCell(g, id, cellOf(x, y, s))
-  return { ...g, isoLayout: { ...(g.isoLayout ?? {}), [id]: { ...(g.isoLayout?.[id] ?? {}), ...cellPos(c.i, c.j, s) } } }
+/** 끌어다 놓으면 그 칸에 딱 맞춰 놓인다 (다른 가구가 있으면 옆 빈 칸으로) */
+export function moveItem(g: GameState, id: string, i: number, j: number): GameState {
+  const c = freeCell(g, id, { i, j })
+  return { ...g, isoLayout: { ...(g.isoLayout ?? {}), [id]: { flip: itemCell(g, id).flip, i: c.i, j: c.j } } }
 }
 
-/** ↔ 가구를 좌우로 돌려 놓는다 */
+/** ↔ 가구를 좌우로 돌려 놓는다 — 차지하는 칸의 가로세로가 바뀌므로, 겹치면 옆 빈 칸으로 옮긴다 */
 export function flipItem(g: GameState, id: string): GameState {
-  return { ...g, isoLayout: { ...(g.isoLayout ?? {}), [id]: { ...(g.isoLayout?.[id] ?? {}), flip: !itemPos(g, id).flip } } }
+  const cur = itemCell(g, id)
+  const c = freeCell(g, id, { i: cur.i, j: cur.j }, !cur.flip)
+  return { ...g, isoLayout: { ...(g.isoLayout ?? {}), [id]: { flip: !cur.flip, i: c.i, j: c.j } } }
 }
 
 /** 처음 자리로 */

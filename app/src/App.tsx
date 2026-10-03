@@ -335,8 +335,8 @@ export default function App() {
         if (!recapFor(game, last).empty) setModal((m) => m ?? 'recap')
       }
     }
-    // 🧊 바닥 격자 배치로 바뀌기 전에 옮겨 둔 자리는 한 번 처음 자리로 (칸에 안 맞아서)
-    if (game && game.isoGrid !== 1) update((g) => ({ ...g, isoLayout: {}, isoGrid: 1 }))
+    // 🧊 배치 규칙이 바뀌기 전에 옮겨 둔 자리는 한 번 처음 자리로 (새 칸에 안 맞아서)
+    if (game && game.isoGrid !== 2) update((g) => ({ ...g, isoLayout: {}, isoGrid: 2 }))
     // 🔮📌🧰🚪 에이전트의 속을 보여 주는 물건 — 모든 주민의 방에 한 번씩 놓아 준다 (그림이 준비됐을 때)
     if (game) {
       const give = ['brain', 'corkboard', 'toolrack', 'door'].filter((id) => art(`iso/${id}.png`) && !ownedItems(game).includes(id))
@@ -642,7 +642,7 @@ export default function App() {
               onAction={(action) => (connected || action === 'settings' || action === 'book' ? setModal(action) : setError('브릿지에 연결되면 쓸 수 있어요'))}
               badges={{ shelf: reviewPending, mailbox: courierPending }}
               editing={editing}
-              onMove={(id, x, y) => update((g) => moveItem(g, id, x, y))}
+              onMove={(id, i, j) => update((g) => moveItem(g, id, i, j))}
               onFlip={(id) => update((g) => flipItem(g, id))}
               onStore={(id) => update((g) => storeItem(g, id))}
               onPlace={(id) => update((g) => placeItem(g, id))}

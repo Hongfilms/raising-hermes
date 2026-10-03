@@ -1066,7 +1066,9 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .room-edit-btn:hover { background: #fff3d6; }
 .furn-flip { width: 1.7rem; height: 1.7rem; font-size: 0.9rem; }
 
-.floor-grid line { stroke: rgba(70, 40, 15, 0.5); }
+/* 밝은 바닥(대리석)에도 어두운 바닥(마왕성·사이버)에도 보이게: 밝은 선 + 어두운 테두리 */
+.floor-grid line { stroke: rgba(255, 246, 214, 0.7); }
+.floor-grid { filter: drop-shadow(0 0 1px rgba(40, 20, 5, 0.95)); }
 .room .furn.edit img { outline: none; }
 .room .furn.edit:hover img, .room .furn.edit.picked img { outline: 2px dashed rgba(255, 236, 170, 0.95); outline-offset: 2px; }
 .room .furn.edit.picked { z-index: 30; }
