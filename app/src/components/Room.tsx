@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GameState, Stage } from '../game/types'
 import { wallpaperById } from '../game/data/furniture'
-import { ROOM_ITEMS, iso, roomItem, type RoomAction, type RoomItem } from '../game/data/roomItems'
-import { itemPos, placedItems, storedItems } from '../game/room'
+import { GRID, ROOM_ITEMS, cellOf, cellPos, iso, roomItem, type RoomAction, type RoomItem } from '../game/data/roomItems'
+import { freeCell, itemPos, placedItems, storedItems } from '../game/room'
 import { art } from '../assets/art'
 import { HermesSprite } from './HermesSprite'
 import { josa } from '../game/josa'
@@ -36,6 +36,8 @@ interface Props {
   onPlace?: (id: string) => void
   onResetLayout?: () => void
   onEditDone?: () => void
+  /** ✏️ 꾸미기 시작 */
+  onEdit?: () => void
   /** 수업이 끝났을 때 떠오르는 "+N" 같은 알림 */
   floaters?: { key: string; text: string; tone: 'stat' | 'gold' | 'stage' }[]
   /** 지금 하는 일 — 주민이 그 가구 앞으로 가서 한다 (책상에서 수업, 칠판에서 시험, 이젤에서 그림) */
@@ -53,14 +55,22 @@ interface Props {
  * 모든 가구와 주민을 같은 각도로 그려서 어디에 놓아도 한 장의 그림처럼 보인다 (대화 장면에서는 원래 그림체의 큰 그림이 나온다).
  * 책상 = 수업, 칠판 = 시험·연습, 책장 = 스킬·기록, 우편함 = 일 시키기, 안락의자 = 집사, 이젤 = 작품, 시계 = 체력, 옷장 = 설정, 창문 = 마을로, 주민 = 대화.
  */
-export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onFlip, onStore, onPlace, onResetLayout, onEditDone, floaters = [], activity, knock, brain, job }: Props) {
+export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onFlip, onStore, onPlace, onResetLayout, onEditDone, onEdit, floaters = [], activity, knock, brain, job }: Props) {
   const wp = wallpaperById(game.wallpaper)
   const bg = art(`iso/room-${wp.id}.png`) ?? art('iso/room-cottage.png')
   const [menu, setMenu] = useState<string | null>(null)
+  // ✏️ 꾸미기 중 고른 가구 — 그 가구에만 돌리기·보관 단추를 띄운다
+  const [picked, setPicked] = useState<string | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<{ id: string; px: number; py: number; sx: number; sy: number; x: number; y: number } | null>(null)
   const placed = new Set(placedItems(game))
-  const posOf = (id: string) => (drag?.id === id ? { ...itemPos(game, id), x: drag.x, y: drag.y } : itemPos(game, id))
+  // 끄는 동안에는 놓일 칸에 딱 맞춰 보여 준다 (다른 가구가 있으면 옆 빈 칸)
+  const dropCell = drag ? (() => {
+    const s = roomItem(drag.id)?.size ?? 1
+    const c = freeCell(game, drag.id, cellOf(drag.x, drag.y, s))
+    return { ...c, s }
+  })() : null
+  const posOf = (id: string) => (drag?.id === id && dropCell ? { ...itemPos(game, id), ...cellPos(dropCell.i, dropCell.j, dropCell.s) } : itemPos(game, id))
   // 바닥에 까는 것 먼저, 그다음은 뒤(위쪽)에 있는 것부터 그린다
   const items = ROOM_ITEMS.filter((i) => placed.has(i.id) && art(i.art)).sort((a, b) => Number(!!b.flat) - Number(!!a.flat) || posOf(a.id).y - posOf(b.id).y)
   const stored = storedItems(game)
@@ -70,7 +80,12 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
   const startDrag = (e: React.PointerEvent, item: RoomItem) => {
     if (!editing) return
     e.preventDefault()
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    try {
+      ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    } catch {
+      /* 포인터를 잡지 못해도 끌기는 된다 */
+    }
+    setPicked(item.id)
     const p = itemPos(game, item.id)
     setDrag({ id: item.id, px: e.clientX, py: e.clientY, sx: p.x, sy: p.y, x: p.x, y: p.y })
   }
@@ -192,10 +207,10 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
     if (editing) {
       // 꾸미기 중에는 transform을 쓰지 않는다 — 가구마다 쌓임 맥락이 생기면 뒤 가구의 단추·이름표가 앞 가구에 묻힌다
       return (
-        <div key={item.id} className={`furn ${item.flat ? 'flat' : ''} edit ${drag?.id === item.id ? 'dragging' : ''}`} style={{ ...style, left: `${p.x - item.w / 2}%` }} onPointerDown={(e) => startDrag(e, item)}>
+        <div key={item.id} className={`furn ${item.flat ? 'flat' : ''} edit ${drag?.id === item.id ? 'dragging' : ''} ${picked === item.id ? 'picked' : ''}`} style={{ ...style, left: `${p.x - item.w / 2}%` }} onPointerDown={(e) => startDrag(e, item)}>
           {img}
-          <span className="furn-label show">{item.name}</span>
-          <button className="furn-flip" onPointerDown={(e) => e.stopPropagation()} onClick={() => onFlip?.(item.id)} aria-label={`${item.name} 좌우로 돌리기`} title="좌우로 돌리기">
+          {picked === item.id && <span className="furn-label show">{item.name}</span>}
+          {picked === item.id && <><button className="furn-flip" onPointerDown={(e) => e.stopPropagation()} onClick={() => onFlip?.(item.id)} aria-label={`${item.name} 좌우로 돌리기`} title="방향 돌리기">
             ⇄
           </button>
           <button
@@ -206,7 +221,7 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
             title={interactive ? `보관하면 ${josa(item.actions.map((a) => a.label).join('·'), '은', '는')} "모든 메뉴"에서 열어요` : '보관하기'}
           >
             ✕
-          </button>
+          </button></>}
         </div>
       )
     }
@@ -255,6 +270,28 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
       <div ref={stageRef} className="iso-stage" onClick={(e) => e.target === e.currentTarget && setMenu(null)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
         {bg && <img className="iso-room" src={bg} alt="" draggable={false} />}
 
+        {editing && (
+          <svg className="floor-grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+            {Array.from({ length: GRID + 1 }, (_, k) => {
+              const a = iso(k / GRID, 0)
+              const b = iso(k / GRID, 1)
+              const c = iso(0, k / GRID)
+              const d = iso(1, k / GRID)
+              return (
+                <g key={k}>
+                  <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+                  <line x1={c.x} y1={c.y} x2={d.x} y2={d.y} />
+                </g>
+              )
+            })}
+            {dropCell && (() => {
+              const { i, j, s } = dropCell
+              const p = [iso(i / GRID, j / GRID), iso((i + s) / GRID, j / GRID), iso((i + s) / GRID, (j + s) / GRID), iso(i / GRID, (j + s) / GRID)]
+              return <polygon className="drop" points={p.map((q) => `${q.x},${q.y}`).join(' ')} />
+            })()}
+          </svg>
+        )}
+
         {onGoOutside && (
           <button className="room-window-spot" onClick={onGoOutside} aria-label="창밖으로 — 마을로 나가기">
             <span className="furn-label">창밖 · 마을로</span>
@@ -282,9 +319,14 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
         ))}
       </div>
 
+      {!editing && onEdit && (
+        <button className="room-edit-btn" onClick={onEdit} title="가구 옮기기·돌리기">
+          ✏️ 꾸미기
+        </button>
+      )}
       {editing && (
         <div className="edit-bar">
-          <span>끌어서 옮겨요 · ⇄ 돌리기 · ✕ 보관</span>
+          <span>끌면 칸에 맞춰 놓여요 · ⇄ 방향 돌리기 · ✕ 보관</span>
           <button className="btn small ghost" onClick={onResetLayout}>
             처음 자리로
           </button>

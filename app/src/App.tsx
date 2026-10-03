@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Domain, GameState, GuardianReview, Lesson, LessonJob, QuestOutcome, Snapshot, Stage } from './game/types'
 import { bridge, galleryImageUrl, type HermesStatus, type StaminaInfo } from './agent/bridge'
 import { computeGrowth, STAGE_NAME, statLabel } from './game/growth'
-import { awardJobItem, flipItem, moveItem, ownedItems, placedItems, placeItem, resetLayout, storeItem } from './game/room'
+import { awardJobItem, flipItem, moveItem, ownedItems, placeItem, resetLayout, storeItem } from './game/room'
 import { SKILL_STATS } from './game/types'
 import { buildSoul } from './game/persona'
 import { addExam, addLessons, addWork, applyLessonResult, applyQuestReward, claimMilestones, newGame, reviewWork, type NewGameOptions } from './game/state'
@@ -335,10 +335,12 @@ export default function App() {
         if (!recapFor(game, last).empty) setModal((m) => m ?? 'recap')
       }
     }
+    // 🧊 바닥 격자 배치로 바뀌기 전에 옮겨 둔 자리는 한 번 처음 자리로 (칸에 안 맞아서)
+    if (game && game.isoGrid !== 1) update((g) => ({ ...g, isoLayout: {}, isoGrid: 1 }))
     // 🔮📌🧰🚪 에이전트의 속을 보여 주는 물건 — 모든 주민의 방에 한 번씩 놓아 준다 (그림이 준비됐을 때)
     if (game) {
       const give = ['brain', 'corkboard', 'toolrack', 'door'].filter((id) => art(`iso/${id}.png`) && !ownedItems(game).includes(id))
-      if (give.length) update((g) => ({ ...g, roomOwned: [...new Set([...ownedItems(g), ...give])], roomItems: [...new Set([...placedItems(g), ...give])] }))
+      if (give.length) update((g) => give.reduce((acc, id) => placeItem({ ...acc, roomOwned: [...new Set([...ownedItems(acc), id])] }, id), g))
     }
     // 🎁 직업을 얻으면(견습을 떼면) 그 직업의 물건이 방에 놓인다 — 그림이 준비된 것만
     if (game && growth?.jobStat) {
@@ -646,6 +648,7 @@ export default function App() {
               onPlace={(id) => update((g) => placeItem(g, id))}
               onResetLayout={() => update((g) => resetLayout(g))}
               onEditDone={() => setEditing(false)}
+              onEdit={() => setEditing(true)}
               floaters={floaters}
               activity={activity}
               job={growth.jobStat}

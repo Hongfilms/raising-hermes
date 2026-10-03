@@ -322,6 +322,8 @@ export interface GameState {
   roomLayout?: Record<string, { x: number; y: number }>
   /** 🧊 아이소메트릭 방에서 옮긴 자리와 좌우 뒤집기 (예전 방의 roomLayout은 쓰지 않는다) */
   isoLayout?: Record<string, { x?: number; y?: number; flip?: boolean }>
+  /** 바닥 격자 배치로 바꾼 뒤인지 (그 전에 자유롭게 옮긴 자리는 한 번 처음 자리로) */
+  isoGrid?: number
   wallpaper: string
   ownedWallpapers: string[]
   butlerChat: ChatMessage[]
