@@ -169,7 +169,8 @@ export function IsoVillage({ game, onGoHome, onOpen, onEnter }: { game: GameStat
   }
 
   const ground = art('village/ground.png')
-  const actors = [...(world?.residents ?? []).filter((r) => !(r.activity === 'sleep' && r.place === 'home')), ...(world?.npcs ?? [])]
+  // 그림이 아직 없는 마을 사람은 세우지 않는다 (흰 동그라미로 서 있지 않게)
+  const actors = [...(world?.residents ?? []).filter((r) => !(r.activity === 'sleep' && r.place === 'home')), ...(world?.npcs ?? []).filter((n) => actorArt(n))]
   // 같은 곳에 여럿이면 옆으로 나란히
   const slot = new Map<string, number>()
   type Node = { key: string; y: number; el: React.ReactNode }

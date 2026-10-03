@@ -1013,11 +1013,11 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 @media (prefers-reduced-motion: reduce) { .room-hero.iso { transition: none; } .room-hero.iso .chibi { animation: none !important; } }
 
 /* 🏘️ 아이소메트릭 마을 · 마을 속 공간 */
-.iso-village { position: relative; aspect-ratio: 1.32; border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #a8d8ff 0%, #79b7ef 55%, #5d93d6 100%); }
+.iso-village { position: relative; aspect-ratio: 1.6; border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #a8d8ff 0%, #79b7ef 55%, #5d93d6 100%); }
 .iso-village.evening { background: radial-gradient(ellipse at 50% 45%, #ffcf9a 0%, #f39a6b 55%, #8a5a8f 100%); }
 .iso-village.night { background: radial-gradient(ellipse at 50% 45%, #3b4a8a 0%, #252d63 60%, #171c43 100%); }
 .iso-village.dawn { background: radial-gradient(ellipse at 50% 45%, #ffe2c2 0%, #c8b6e8 60%, #8f8fcf 100%); }
-.iso-village-stage { position: absolute; top: 4%; bottom: 4%; left: 50%; aspect-ratio: 1.52; transform: translateX(-50%); }
+.iso-village-stage { position: absolute; top: 10%; bottom: 1%; left: 50%; aspect-ratio: 1.52; transform: translateX(-50%); }
 .v-building, .v-actor { position: absolute; transform: translateX(-50%); border: 0; background: none; padding: 0; cursor: pointer; }
 .v-building img, .v-decor { display: block; width: 100%; height: auto; pointer-events: none; user-select: none; }
 .v-decor { position: absolute; transform: translateX(-50%); }
