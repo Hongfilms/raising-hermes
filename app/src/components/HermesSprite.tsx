@@ -11,6 +11,8 @@ interface Props {
   mood?: Mood
   size?: number
   className?: string
+  /** 👔 직업 옷 — 그 직업 옷을 입은 그림이 있으면 그것 */
+  job?: string | null
 }
 
 const SKIN: Record<RaceId, string> = { human: '#ffe0c7', demon: '#ecd7f7', spirit: '#fff0e8', automata: '#f3eee6' }
@@ -30,8 +32,8 @@ const WING = 'M0,0 q-20,-12 -30,-3 q12,2 14,6 q-14,0 -19,9 q14,-2 18,2 q-9,7 -9,
  * 생성 이미지(src/assets/char/*)가 있으면 그것을, 없으면 SVG 치비 캐릭터를 그린다.
  */
 export function HermesSprite(props: Props) {
-  const { race, look, stage, size = 220, className } = props
-  const src = art(`char/${race}-${look}-${stage}.png`)
+  const { race, look, stage, size = 220, className, job } = props
+  const src = (job ? art(`char/${race}-${look}-${stage}-${job}.png`) : undefined) ?? art(`char/${race}-${look}-${stage}.png`)
   if (!src) return <SvgHermes {...props} size={size} className={className} />
   return <img src={src} alt="" width={size} height={size * 1.2} className={`sprite-img ${className ?? ''}`} style={{ objectFit: 'contain' }} />
 }

@@ -44,6 +44,8 @@ interface Props {
   brain?: { color: string; light: number; thinking: boolean }
   /** 🚪 손님이 찾아왔다 — 누르면 맞이한다 */
   knock?: { name: string; onOpen: () => void }
+  /** 👔 직업 (직업 옷 그림이 있으면 그것을 입는다) */
+  job?: string | null
 }
 
 /**
@@ -51,7 +53,7 @@ interface Props {
  * 모든 가구와 주민을 같은 각도로 그려서 어디에 놓아도 한 장의 그림처럼 보인다 (대화 장면에서는 원래 그림체의 큰 그림이 나온다).
  * 책상 = 수업, 칠판 = 시험·연습, 책장 = 스킬·기록, 우편함 = 일 시키기, 안락의자 = 집사, 이젤 = 작품, 시계 = 체력, 옷장 = 설정, 창문 = 마을로, 주민 = 대화.
  */
-export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onFlip, onStore, onPlace, onResetLayout, onEditDone, floaters = [], activity, knock, brain }: Props) {
+export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutside, onAction, onTalk, badges = {}, editing = false, onMove, onFlip, onStore, onPlace, onResetLayout, onEditDone, floaters = [], activity, knock, brain, job }: Props) {
   const wp = wallpaperById(game.wallpaper)
   const bg = art(`iso/room-${wp.id}.png`) ?? art('iso/room-cottage.png')
   const [menu, setMenu] = useState<string | null>(null)
@@ -131,7 +133,7 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
     return { x: p.x + side * (busyItem.w / 2 + 2), y: Math.min(94, p.y + 4) }
   })() : spot
   // 그 주민의 지금 단계에 맞춰 그린 모습(같은 얼굴)이 있으면 그것을, 없으면 종족·성별의 기본 모습을 단계 크기로 줄여 쓴다
-  const own = art(`iso/char-${game.race}-${game.look}-${stage}.png`)
+  const own = (job ? art(`iso/char-${game.race}-${game.look}-${stage}-${job}.png`) : undefined) ?? art(`iso/char-${game.race}-${game.look}-${stage}.png`)
   const chibi = own ?? art(`iso/char-${game.race}-${game.look}.png`)
   const heroW = own ? 12 * Math.max(0.8, STAGE_SCALE[stage]) : 12 * STAGE_SCALE[stage]
 

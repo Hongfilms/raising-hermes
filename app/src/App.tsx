@@ -648,13 +648,14 @@ export default function App() {
               onEditDone={() => setEditing(false)}
               floaters={floaters}
               activity={activity}
+              job={growth.jobStat}
               brain={{ color: stamina?.account.plan === 'OpenRouter' ? '#c39bff' : stamina?.account.supported ? '#8ee6c0' : '#ffd27a', light: staminaLeft == null ? 0.45 : 0.25 + (staminaLeft / 100) * 0.6, thinking: !!game.activeJobId }}
               knock={visit && !visiting ? { name: visit.visitor.name, onOpen: () => setVisiting(visit) } : undefined}
             />
             <div className="dialogue with-face">
               {/* 대화 장면에서는 원래 그림체의 얼굴이 나온다 (방 안에서는 작은 아이소메트릭 모습) */}
               <button className="dialogue-face" onClick={() => (connected && !loginNeeded ? setModal('talk') : undefined)} aria-label={`${game.name}에게 말 걸기`}>
-                <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={growth.stage} mood={mood} size={150} />
+                <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={growth.stage} mood={mood} size={150} job={growth.jobStat} />
               </button>
               <span className="name-tag">{game.name}</span>
               <p>{greeting}</p>

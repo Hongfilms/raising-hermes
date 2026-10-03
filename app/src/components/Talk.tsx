@@ -53,7 +53,7 @@ export function Talk({ game, growth, onUpdate, onClose }: { game: GameState; gro
     <Modal title={`💬 ${josa(game.name, '과', '와')} 대화하기`} onClose={onClose} wide>
       <div className="talk">
         <div className="talk-side">
-          <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={growth.stage} mood="happy" size={150} className="idle" />
+          <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={growth.stage} mood="happy" size={150} className="idle" job={growth.jobStat} />
           <p className="conn on">🟢 내 헤르메스 (전용 프로필)</p>
           {routing && (
             <label className="via-toggle" title="인사·안부 같은 가벼운 말만 이 컴퓨터의 두뇌가 받아요. 도구가 필요한 말은 언제나 진짜 에이전트가 해요.">
