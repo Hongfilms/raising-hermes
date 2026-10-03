@@ -9,23 +9,27 @@ cd "$(dirname "$0")"
 listening() { lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1; }
 responds() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$1" 2>/dev/null; }
 
-# 오마이헤르메스가 띄운 프로세스만 끈다 (같은 포트를 쓰는 다른 프로그램은 건드리지 않는다)
+# 오마이헤르메스가 띄운 프로세스만 끈다 (같은 포트를 쓰는 다른 프로그램·다른 프로젝트의 화면은 건드리지 않는다)
+HERE=$(pwd -P)
+cwd_of() { lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1; }
 stop_ours() {
   for port in 8787 5173; do
     pid=$(listening "$port")
     [ -z "$pid" ] && continue
     cmd=$(ps -o command= -p "$pid" 2>/dev/null || true)
-    case "$cmd" in
-      *bridge/server.mjs*|*vite*)
-        echo "⏹  포트 $port 끄는 중 ($cmd)"
-        kill "$pid" 2>/dev/null || true
-        ;;
-      *)
-        echo "⚠️  포트 $port 를 다른 프로그램이 쓰고 있어요: $cmd"
-        echo "    그 프로그램을 먼저 끈 뒤 다시 실행해 주세요."
-        exit 1
-        ;;
-    esac
+    dir=$(cwd_of "$pid")
+    # 이름만 보면 다른 프로젝트의 vite까지 끄게 된다 → 이 폴더에서 띄운 것인지도 본다
+    case "$cmd" in *bridge/server.mjs*|*vite*) ours=1 ;; *) ours=0 ;; esac
+    case "$dir" in "$HERE"|"$HERE"/*) ;; *) ours=0 ;; esac
+    if [ "$ours" = 1 ]; then
+      echo "⏹  포트 $port 끄는 중 ($cmd)"
+      kill "$pid" 2>/dev/null || true
+    else
+      echo "⚠️  포트 $port 를 다른 프로그램이 쓰고 있어요: $cmd"
+      echo "    (실행 위치: ${dir:-알 수 없음})"
+      echo "    그 프로그램을 먼저 끈 뒤 다시 실행해 주세요. 오마이헤르메스는 그것을 끄지 않아요."
+      exit 1
+    fi
   done
   for _ in $(seq 1 20); do
     [ -z "$(listening 8787)" ] && [ -z "$(listening 5173)" ] && return

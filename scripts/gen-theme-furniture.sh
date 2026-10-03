@@ -2,11 +2,12 @@
 # 🎨 방 테마별 가구 — 방 배경(마왕성·사이버·대리석·숲)에 어울리는 가구를 이 맥의 Z-Image로 그린다. (돈·한도를 쓰지 않는다, 한 장에 2분쯤)
 # 사용법: scripts/gen-theme-furniture.sh [테마 ...]   (없으면 demon cyber marble forest 전부)
 #         ONLY="bed shelf" scripts/gen-theme-furniture.sh demon   ← 일부 가구만
-# 이미 그린 것은 건너뛰므로, 끊겨도(재부팅해도) 다시 실행하면 이어서 한다.
+# 이미 그린 것은 건너뛰므로, 끊겨도(재부팅해도) 다시 실행하면 이어서 한다. (같은 것을 두 번 띄우지 않도록, 이미 돌고 있으면 그만둔다)
 # 원본: art-src/iso/<테마>/<가구>.png → 게임용: app/src/assets/iso/<테마>/<가구>.webp (scripts/iso-cutout.sh가 만든다)
 # 오래 걸리니 이렇게 돌린다:  nohup caffeinate -i scripts/gen-theme-furniture.sh > art-src/theme-furniture.log 2>&1 &
 cd "$(dirname "$0")/.."
 themes=("$@"); [[ ${#themes} -eq 0 ]] && themes=(demon cyber marble forest)
+if [[ $(pgrep -f "zsh.*gen-theme-furniture.sh" | grep -v "^$$\$" | wc -l) -gt 0 ]]; then echo "이미 그리는 중이에요 — 끝난 뒤에 다시 실행해 주세요."; exit 0; fi
 
 ISO="isometric view, 30 degree isometric projection, cute cozy game asset, soft anime illustration style, warm lighting, painterly, clean silhouette"
 OBJ="single object only, isolated on a plain pure white background, $ISO"
@@ -49,5 +50,23 @@ for t in $themes; do
   gen $t mailbox    31 "a mailbox on a short post made of $M, with a small bell and a letter sticking out"
   gen $t plant      31 "$P"
   gen $t rug        31 "$R lying flat"
+  # 두뇌 수정 · 상점 가구 · 직업 물건
+  gen $t brain      31 "a large clear glowing crystal floating above a small pedestal made of $M"
+  gen $t lamp       31 "a tall floor lamp made of $M with a warm glowing shade"
+  gen $t flowers    31 "a vase of pastel wildflowers on a small round stool made of $M"
+  gen $t globe      31 "an antique standing globe on a carved stand made of $M"
+  gen $t beanbag    31 "a big squishy beanbag chair covered in $C"
+  gen $t catbed     31 "a fluffy orange cat curled up asleep on a round cushion covered in $C"
+  gen $t telescope  31 "a brass telescope on a tripod made of $M"
+  gen $t aquarium   31 "a round glass fish bowl with goldfish on a short stand made of $M"
+  gen $t piano      31 "a small upright piano made of $M"
+  gen $t fireplace  31 "a cozy fireplace made of $M with a warm crackling fire inside"
+  gen $t job-coding    31 "a small desk made of $M with a chunky retro computer with a glowing green screen and a keyboard"
+  gen $t job-knowledge 31 "a tall stack of old leather books with a brass magnifying glass and a rolled map on top, resting on a low plinth made of $M"
+  gen $t job-writing   31 "a vintage typewriter with a sheet of paper on a small writing stand made of $M"
+  gen $t job-reasoning 31 "a neat filing cabinet made of $M with three drawers and paper folders sticking out of the top"
+  gen $t job-empathy   31 "a low round tea table made of $M with a teapot, two cups and a folded cloth"
+  gen $t job-trust     31 "a small open key cabinet made of $M with rows of hanging brass keys and a silver bell on top"
+  gen $t job-art       31 "a painter's cart made of $M holding paint tubes, brushes and a wooden palette"
 done
 echo "끝"
