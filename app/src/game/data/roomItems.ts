@@ -23,6 +23,9 @@ export type RoomAction =
   | 'recap'
   | 'skills'
   | 'brain'
+  | 'memory'
+  | 'tools'
+  | 'life'
 
 export interface RoomItem {
   id: string
@@ -83,6 +86,9 @@ export const ROOM_ITEMS: RoomItem[] = [
   { id: 'easel', name: '이젤', art: 'iso/easel.png', ...at(0.93, 0.12, 9), starter: true, actions: [{ label: '작품실', action: 'gallery' }] },
   { id: 'armchair', name: '안락의자', art: 'iso/armchair.png', ...at(0.22, 0.82, 14), starter: true, actions: [{ label: '집사와 상담', action: 'butler' }] },
   { id: 'mailbox', name: '우편함', art: 'iso/mailbox.png', ...at(0.06, 0.93, 7), starter: true, actions: [{ label: '이름 불러 일 시키기', action: 'summon' }, { label: '일 맡기기', action: 'work' }, { label: '전령 (받는곳·결과함)', action: 'courier' }] },
+  { id: 'corkboard', name: '기억 쪽지판', art: 'iso/corkboard.png', ...at(0.06, 0.2, 9), flip: true, starter: true, actions: [{ label: '기억 쪽지판', action: 'memory' }] },
+  { id: 'toolrack', name: '도구 걸이', art: 'iso/toolrack.png', ...at(0.68, 0.06, 9), starter: true, actions: [{ label: '도구 걸이', action: 'tools' }] },
+  { id: 'door', name: '일터 문', art: 'iso/door.png', ...at(0.04, 0.62, 8), flip: true, starter: true, actions: [{ label: '일터와 터미널 이름', action: 'life' }] },
   { id: 'brain', name: '두뇌 수정', art: 'iso/brain.png', ...at(0.9, 0.6, 6), actions: [{ label: '두뇌 바꾸기', action: 'brain' }], desc: '색은 지금 두뇌, 밝기는 남은 힘' },
   { id: 'lamp', name: '스탠드', art: 'iso/lamp.png', ...at(0.03, 0.3, 6), actions: [], price: 120, desc: '밤에도 방이 따뜻해요' },
   { id: 'flowers', name: '들꽃 화병', art: 'iso/flowers.png', ...at(0.3, 0.2, 6), actions: [], price: 90, desc: '창가에 두면 향긋해요' },

@@ -6,7 +6,7 @@ import { BOARD, BUILDINGS, COLS, FIELD, ROWS, TILE, buildMap, findPath, placeSpo
 import { GUARDIAN_LOOK, NPC_LOOKS, drawBuilding, drawCharacter, drawTile, loadSheet, residentLook, sheetReady, type Dir, type Look } from './sprites'
 
 /** 마을에서 열 수 있는 기존 기능 창 */
-export type VillageAction = 'talk' | 'work' | 'exam' | 'learning' | 'lessons' | 'stamina' | 'village' | 'shop' | 'room'
+export type VillageAction = 'talk' | 'work' | 'exam' | 'learning' | 'lessons' | 'stamina' | 'village' | 'shop' | 'room' | 'studio' | 'contest' | 'skills' | 'courier' | 'recap'
 
 interface Props {
   game: GameState

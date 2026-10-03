@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GameState, Stage } from '../game/types'
 import { wallpaperById } from '../game/data/furniture'
-import { ROOM_ITEMS, roomItem, type RoomAction, type RoomItem } from '../game/data/roomItems'
+import { ROOM_ITEMS, iso, roomItem, type RoomAction, type RoomItem } from '../game/data/roomItems'
 import { itemPos, placedItems, storedItems } from '../game/room'
 import { art } from '../assets/art'
 import { HermesSprite } from './HermesSprite'
@@ -83,13 +83,53 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
     setDrag(null)
   }
 
-  // 주민이 서는 자리: 일하는 중이면 그 가구 앞(조금 앞쪽), 아니면 방 가운데
+  // 🚶 한가할 때는 방 안을 천천히 걸어 다니고, 가끔 두리번거린다 (가구와 겹치지 않는 빈 바닥으로)
+  const [spot, setSpot] = useState({ x: 50, y: 82 })
+  const [facing, setFacing] = useState<1 | -1>(1)
+  const [walking, setWalking] = useState(false)
   const busyItem = activity && placed.has(activity.item) ? roomItem(activity.item) : undefined
+  const idle = !activity && !editing && !menu
+  const furnSpots = items.filter((i) => !i.flat).map((i) => ({ ...posOf(i.id), r: i.w / 2 + 3 }))
+  const furnKey = furnSpots.map((f) => `${f.x},${f.y}`).join('|')
+  useEffect(() => {
+    if (!idle) return
+    let alive = true
+    let timer = 0
+    const free: { x: number; y: number }[] = []
+    for (let u = 0.15; u <= 0.86; u += 0.1) for (let v = 0.15; v <= 0.86; v += 0.1) {
+      const p = iso(u, v)
+      if (furnSpots.every((f) => Math.hypot((p.x - f.x) * 0.9, (p.y - f.y) * 1.6) > f.r)) free.push(p)
+    }
+    const step = () => {
+      timer = window.setTimeout(() => {
+        if (!alive) return
+        if (Math.random() < 0.3 || !free.length) {
+          setFacing((f) => (f === 1 ? -1 : 1)) // 두리번
+        } else {
+          const next = free[Math.floor(Math.random() * free.length)]
+          setSpot((cur) => {
+            setFacing(next.x < cur.x ? -1 : 1)
+            return next
+          })
+          setWalking(true)
+          window.setTimeout(() => alive && setWalking(false), 2400)
+        }
+        step()
+      }, 6000 + Math.random() * 7000)
+    }
+    step()
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idle, furnKey])
+  // 주민이 서는 자리: 일하는 중이면 그 가구 앞(조금 앞쪽), 아니면 걸어 다니는 자리
   const heroAt = busyItem && !editing ? (() => {
     const p = posOf(busyItem.id)
     const side = p.x > 50 ? -1 : 1
     return { x: p.x + side * (busyItem.w / 2 + 2), y: Math.min(94, p.y + 4) }
-  })() : { x: 50, y: 82 }
+  })() : spot
   // 그 주민의 지금 단계에 맞춰 그린 모습(같은 얼굴)이 있으면 그것을, 없으면 종족·성별의 기본 모습을 단계 크기로 줄여 쓴다
   const own = art(`iso/char-${game.race}-${game.look}-${stage}.png`)
   const chibi = own ?? art(`iso/char-${game.race}-${game.look}.png`)
@@ -111,7 +151,7 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
   const hero = (
     <button
       key="hero"
-      className={`room-hero iso ${bounce ? 'hop' : ''} ${editing ? 'faded' : ''} ${activity ? 'busy' : ''}`}
+      className={`room-hero iso ${bounce ? 'hop' : ''} ${editing ? 'faded' : ''} ${activity ? 'busy' : ''} ${walking ? 'walking' : ''}`}
       style={{ left: `${heroAt.x}%`, bottom: `${100 - heroAt.y}%`, width: `${heroW}%` }}
       onClick={editing ? undefined : activity ? () => onAction?.('lessons') : onTalk}
       aria-label={activity ? `${game.name} — ${activity.text}` : `${game.name}에게 말 걸기`}
@@ -132,7 +172,11 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
           <i />
         </span>
       )}
-      {chibi ? <img src={chibi} alt="" draggable={false} className="idle chibi" /> : <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={stage} mood={mood} size={120} className="idle" />}
+      {chibi ? (
+        <span className="chibi-wrap" style={{ transform: `scaleX(${facing})` }}>
+          <img src={chibi} alt="" draggable={false} className="chibi" />
+        </span>
+      ) : <HermesSprite race={game.race} look={game.look} hair={game.hair} stage={stage} mood={mood} size={120} className="idle" />}
       {!activity && <span className="furn-label">말 걸기</span>}
     </button>
   )

@@ -1001,3 +1001,58 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .dialogue-face { position: absolute; left: 0.5rem; bottom: 0; width: 5.4rem; height: 6.2rem; overflow: hidden; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 0 0 0 10px; }
 .dialogue-face img, .dialogue-face svg { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 150px; height: auto; }
 .room.iso { aspect-ratio: 1.32; }
+
+/* 🚶 방 안의 주민 — 숨쉬기, 걷기, 두리번 */
+.room-hero.iso { transition: left 2.4s linear, bottom 2.4s linear; }
+.room-hero.iso .chibi-wrap { display: block; transition: transform 0.25s ease; }
+.room-hero.iso .chibi { transform-origin: 50% 100%; animation: breathe 3.4s ease-in-out infinite; }
+.room-hero.iso.walking .chibi { animation: walk-bob 0.42s ease-in-out infinite; }
+.room-hero.iso.busy .chibi { animation: busy-bob 1.6s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.018, 0.982); } }
+@keyframes walk-bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-4%) rotate(2deg); } }
+@media (prefers-reduced-motion: reduce) { .room-hero.iso { transition: none; } .room-hero.iso .chibi { animation: none !important; } }
+
+/* 🏘️ 아이소메트릭 마을 · 마을 속 공간 */
+.iso-village { position: relative; aspect-ratio: 1.32; border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #a8d8ff 0%, #79b7ef 55%, #5d93d6 100%); }
+.iso-village.evening { background: radial-gradient(ellipse at 50% 45%, #ffcf9a 0%, #f39a6b 55%, #8a5a8f 100%); }
+.iso-village.night { background: radial-gradient(ellipse at 50% 45%, #3b4a8a 0%, #252d63 60%, #171c43 100%); }
+.iso-village.dawn { background: radial-gradient(ellipse at 50% 45%, #ffe2c2 0%, #c8b6e8 60%, #8f8fcf 100%); }
+.iso-village-stage { position: absolute; top: 4%; bottom: 4%; left: 50%; aspect-ratio: 1.52; transform: translateX(-50%); }
+.v-building, .v-actor { position: absolute; transform: translateX(-50%); border: 0; background: none; padding: 0; cursor: pointer; }
+.v-building img, .v-decor { display: block; width: 100%; height: auto; pointer-events: none; user-select: none; }
+.v-decor { position: absolute; transform: translateX(-50%); }
+.v-building:hover img { filter: brightness(1.08) drop-shadow(0 0 6px rgba(255, 236, 170, 0.9)); }
+.v-building:hover .furn-label, .v-actor:hover .v-name { opacity: 1; }
+.v-actor { width: 5.2%; transition: left 3.5s ease, bottom 3.5s ease; }
+.v-actor img { display: block; width: 100%; height: auto; transform-origin: 50% 100%; animation: breathe 3.4s ease-in-out infinite; pointer-events: none; }
+.v-actor.busy img { animation: busy-bob 1.6s ease-in-out infinite; }
+.v-actor::before { content: ''; position: absolute; left: 14%; right: 14%; bottom: -2%; padding-bottom: 18%; border-radius: 50%; background: radial-gradient(ellipse, rgba(30, 40, 20, 0.4), transparent 70%); z-index: -1; }
+.v-name { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 2px); white-space: nowrap; font-family: 'Jua', sans-serif; font-size: 0.72rem; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); opacity: 0.85; pointer-events: none; }
+.v-actor.npc .v-name { color: #ffe9a8; }
+.v-dot { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 50%; background: #fff; font-family: 'Jua', sans-serif; }
+.v-actor .hero-bubble { white-space: normal; width: max-content; max-width: 14rem; font-size: 0.8rem; }
+.v-top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 0.5rem; align-items: center; z-index: 20; }
+.v-dialog { position: absolute; left: 3%; right: 3%; bottom: 3%; z-index: 30; padding: 1.1rem 1.1rem 0.8rem 7rem; background: #fffaf0; min-height: 6.5rem; }
+.v-dialog .visit-name { left: 7rem; }
+.v-dialog p { margin: 0 0 0.6rem; font-size: 1rem; line-height: 1.55; }
+.v-dialog-face { position: absolute; left: 0.6rem; bottom: 0.4rem; width: 5.8rem; height: auto; max-height: 9rem; object-fit: contain; object-position: bottom; }
+.v-choices { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.room.iso.place .iso-stage { top: 6%; }
+.v-here { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); margin: 0; background: rgba(255, 250, 240, 0.9); border-radius: 999px; padding: 0.2rem 0.8rem; font-size: 0.8rem; z-index: 20; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .v-actor { transition: none; } .v-actor img { animation: none; } }
+
+/* 📌 기억 쪽지판 */
+.corkboard { display: flex; flex-wrap: wrap; gap: 0.9rem; padding: 1.1rem; border-radius: 10px; background: #b98a57 radial-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 1.5px) 0 0 / 6px 6px; border: 10px solid #7a5530; box-shadow: inset 0 0 18px rgba(60, 30, 10, 0.4); min-height: 12rem; }
+.note { position: relative; width: 11rem; min-height: 6rem; padding: 0.9rem 0.7rem 0.6rem; background: #fff7c9; color: #3b2f22; font-size: 0.82rem; line-height: 1.45; text-align: left; transform: rotate(var(--tilt, 0deg)); box-shadow: 0 6px 10px rgba(40, 20, 5, 0.3); border: 0; overflow-wrap: anywhere; display: grid; align-content: start; gap: 0.3rem; }
+.note small { font-size: 0.68rem; color: #9b5b2b; font-family: 'Jua', sans-serif; }
+.note .pin { position: absolute; top: -6px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff8a8a, #c0392b); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35); }
+.note.pending { background: #ffffff; outline: 2px dashed #e0a030; cursor: pointer; animation: note-wiggle 2.4s ease-in-out infinite; }
+@keyframes note-wiggle { 0%, 100% { transform: rotate(var(--tilt)); } 50% { transform: rotate(calc(var(--tilt) * -1)); } }
+/* 🧰 도구 걸이 */
+.tool-rack { list-style: none; margin: 0; padding: 0.8rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: 0.5rem; background: linear-gradient(#8a6238, #6b4a2c); border-radius: 12px; }
+.tool-rack li { display: grid; grid-template-columns: 2rem 1fr; column-gap: 0.4rem; align-items: center; background: rgba(255, 250, 240, 0.55); border-radius: 10px; padding: 0.45rem 0.6rem; opacity: 0.55; filter: grayscale(0.7); }
+.tool-rack li.on { opacity: 1; filter: none; background: #fffaf0; box-shadow: 0 0 0 2px #f5d77a, 0 0 14px rgba(255, 215, 120, 0.6); }
+.tool-rack .tool-icon { grid-row: span 2; font-size: 1.4rem; text-align: center; }
+.tool-rack b { font-family: 'Jua', sans-serif; font-weight: 400; font-size: 0.95rem; }
+.tool-rack small { font-size: 0.72rem; color: var(--ink-soft); }
+@media (prefers-reduced-motion: reduce) { .note.pending { animation: none; } }

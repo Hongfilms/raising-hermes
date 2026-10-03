@@ -25,6 +25,8 @@ import { art } from './assets/art'
 import { HermesSprite } from './components/HermesSprite'
 import { LifePanel } from './components/LifePanel'
 import { SkillShelf } from './components/SkillShelf'
+import { MemoryBoard } from './components/MemoryBoard'
+import { ToolRack } from './components/ToolRack'
 import { WeekRecap } from './components/WeekRecap'
 import { ContestPanel } from './components/ContestPanel'
 import { VisitScene, type VisitorLook } from './components/VisitScene'
@@ -45,12 +47,14 @@ import { RemoteSection } from './components/RemoteSection'
 import { StaminaPanel } from './components/StaminaPanel'
 import { LearningPanel } from './components/LearningPanel'
 import { VillageMap, type VillageAction } from './village/VillageMap'
+import { IsoVillage } from './village/IsoVillage'
+import { PlaceScene, placeReady } from './village/PlaceScene'
 import { BackupSection } from './components/BackupSection'
 import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life' | 'recap' | 'contest' | 'skills' | 'brain'
+type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life' | 'recap' | 'contest' | 'skills' | 'brain' | 'memory' | 'tools'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -87,6 +91,8 @@ export default function App() {
   const [runVisible, setRunVisible] = useState(true)
   const [stageUp, setStageUp] = useState<{ from: Stage; to: Stage }>()
   const [scene, setScene] = useState<ResultSceneData>()
+  // 🏛️ 마을 속 공간에 들어가 있으면 그곳 (도서관·작업실·훈련장·카페·잡화점)
+  const [inPlace, setInPlace] = useState<string | null>(null)
   // 🚪 방문 — 마을 소식(친구의 취미 작품, 대회 결과)을 받아 두고, 오늘 올 손님을 정한다
   const [facts, setFacts] = useState<VillageFacts & { looks?: Record<string, VisitorLook> }>({})
   const [visiting, setVisiting] = useState<Visit>()
@@ -329,9 +335,10 @@ export default function App() {
         if (!recapFor(game, last).empty) setModal((m) => m ?? 'recap')
       }
     }
-    // 🔮 두뇌 수정 — 모든 주민의 방에 한 번 놓아 준다 (그림이 준비됐을 때)
-    if (game && art('iso/brain.png') && !ownedItems(game).includes('brain')) {
-      update((g) => (ownedItems(g).includes('brain') ? g : { ...g, roomOwned: [...ownedItems(g), 'brain'], roomItems: [...placedItems(g), 'brain'] }))
+    // 🔮📌🧰🚪 에이전트의 속을 보여 주는 물건 — 모든 주민의 방에 한 번씩 놓아 준다 (그림이 준비됐을 때)
+    if (game) {
+      const give = ['brain', 'corkboard', 'toolrack', 'door'].filter((id) => art(`iso/${id}.png`) && !ownedItems(game).includes(id))
+      if (give.length) update((g) => ({ ...g, roomOwned: [...new Set([...ownedItems(g), ...give])], roomItems: [...new Set([...placedItems(g), ...give])] }))
     }
     // 🎁 직업을 얻으면(견습을 떼면) 그 직업의 물건이 방에 놓인다 — 그림이 준비된 것만
     if (game && growth?.jobStat) {
@@ -610,7 +617,13 @@ export default function App() {
       )}
 
       {outside ? (
-        <VillageMap game={game} onGoHome={() => travel(false)} onOpen={(action, target) => void openFromVillage(action, target)} />
+        inPlace && placeReady(inPlace) ? (
+          <PlaceScene place={inPlace as 'library'} guardianTitle={game.guardianTitle} onLeave={() => setInPlace(null)} onOpen={(action, target) => void openFromVillage(action, target)} />
+        ) : art('village/ground.png') ? (
+          <IsoVillage game={game} onGoHome={() => travel(false)} onOpen={(action, target) => void openFromVillage(action, target)} onEnter={(p) => (placeReady(p) ? setInPlace(p) : undefined)} />
+        ) : (
+          <VillageMap game={game} onGoHome={() => travel(false)} onOpen={(action, target) => void openFromVillage(action, target)} />
+        )
       ) : (
       <main className="main-grid">
         <section className="stage-col">
@@ -744,6 +757,8 @@ export default function App() {
           onClose={() => setModal(null)}
         />
       )}
+      {modal === 'memory' && <MemoryBoard game={game} onReview={() => setModal('review')} onClose={() => setModal(null)} />}
+      {modal === 'tools' && <ToolRack game={game} imageEnabled={imageEnabled} onClose={() => setModal(null)} />}
       {modal === 'skills' && <SkillShelf game={game} onClose={() => setModal(null)} />}
       {modal === 'brain' && (
         <Modal title="🔮 두뇌 수정" onClose={() => setModal(null)}>
