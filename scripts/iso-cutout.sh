@@ -48,7 +48,8 @@ def front(img):
 
 # 테마 가구: 나무 가구와 같은 벽을 등지게 (배치 규칙이 그 방향에 맞춰져 있다)
 import os
-if "/" in name and os.path.exists(base):
+# (책상은 의자 다리가 가장 아래라 이 재기가 안 맞는다 — 눈으로 보고 정한다)
+if "/" in name and os.path.exists(base) and not name.endswith("/desk"):
     a, b = front(im), front(Image.open(base))
     if abs(a - 0.5) > 0.06 and abs(b - 0.5) > 0.06 and (a < 0.5) != (b < 0.5):
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
