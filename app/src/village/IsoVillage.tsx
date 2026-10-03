@@ -50,7 +50,7 @@ const DECOR: { art: string; u: number; v: number; w: number }[] = [
 ]
 /** 장소마다 사람이 서는 자리 (건물 앞) */
 const STAND: Record<PlaceId, { u: number; v: number }> = {
-  plaza: { u: 0.5, v: 0.5 },
+  plaza: { u: 0.62, v: 0.62 },
   library: { u: 0.3, v: 0.3 },
   workshop: { u: 0.7, v: 0.28 },
   cafe: { u: 0.3, v: 0.68 },
