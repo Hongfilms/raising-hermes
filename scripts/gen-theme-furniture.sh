@@ -29,7 +29,7 @@ for t in $themes; do
     cyber)  M="sleek dark gunmetal with glowing cyan and magenta neon light strips"; C="dark padded synthetic fabric"; L="a glowing cyan neon tube"
             P="a small bonsai tree under a glowing glass dome on a dark metal base"; R="a round dark rug with glowing cyan circuit line patterns" ;;
     marble) M="polished white marble with gold trim and small Greek column details"; C="soft white linen with gold embroidery"; L="a golden oil lamp"
-            P="a small laurel tree in a white marble urn with gold bands"; R="a round white and sky blue rug with a gold Greek key border" ;;
+            P="a small laurel tree in a white marble urn with gold bands"; R="a round royal blue rug with a gold Greek key border" ;;
     forest) M="rustic living wood made of twisting branches with green leaves and moss"; C="a soft leaf-green woven blanket"; L="a glowing firefly jar"
             P="a big fern with tiny glowing mushrooms in a hollow tree stump"; R="a round rug woven from green moss and tiny wildflowers" ;;
     *) echo "모르는 테마: $t"; continue ;;
