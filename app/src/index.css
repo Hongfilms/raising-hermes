@@ -1017,7 +1017,7 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .iso-village.evening { background: radial-gradient(ellipse at 50% 45%, #ffcf9a 0%, #f39a6b 55%, #8a5a8f 100%); }
 .iso-village.night { background: radial-gradient(ellipse at 50% 45%, #3b4a8a 0%, #252d63 60%, #171c43 100%); }
 .iso-village.dawn { background: radial-gradient(ellipse at 50% 45%, #ffe2c2 0%, #c8b6e8 60%, #8f8fcf 100%); }
-.iso-village-stage { position: absolute; top: 10%; bottom: 1%; left: 50%; aspect-ratio: 1.52; transform: translateX(-50%); }
+.iso-village-stage { position: absolute; top: 14%; bottom: 1%; left: 50%; aspect-ratio: 1.52; transform: translateX(-50%); }
 .v-building, .v-actor { position: absolute; transform: translateX(-50%); border: 0; background: none; padding: 0; cursor: pointer; }
 .v-building img, .v-decor { display: block; width: 100%; height: auto; pointer-events: none; user-select: none; }
 .v-decor { position: absolute; transform: translateX(-50%); }
@@ -1070,3 +1070,11 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .room .furn.edit img { outline: none; }
 .room .furn.edit:hover img, .room .furn.edit.picked img { outline: 2px dashed rgba(255, 236, 170, 0.95); outline-offset: 2px; }
 .room .furn.edit.picked { z-index: 30; }
+
+/* 납작한 물건(양탄자·매트)은 발끝이 아니라 가운데를 그 자리에 맞춘다 */
+.room .furn.flat { transform: translate(-50%, 50%); }
+.room .furn.edit.flat { transform: translateY(50%); }
+/* 건물 안의 사람은 키를 맞춘다 (그림 폭이 달라도 같은 키) */
+.v-actor.tall { width: auto; height: 19%; }
+.v-actor.tall img { height: 100%; width: auto; }
+.v-actor.tall .v-dot { height: 60%; width: auto; }
