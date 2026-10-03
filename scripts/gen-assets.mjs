@@ -3,7 +3,7 @@
  * 오 나의 헤르메스 — 게임 아트 생성 스크립트 (Codex 로그인 또는 GPT-Image2-Skill의 `gpt-image` CLI)
  *
  * 사용법:
- *   node scripts/gen-assets.mjs codex [--only chars|rooms|title] [--match 이름] [--limit N] [--dry-run]
+ *   node scripts/gen-assets.mjs codex [--only chars|rooms|title|sprites] [--match 이름] [--limit N] [--dry-run]
  *     → Codex CLI의 ChatGPT 로그인으로 생성 (API 키 불필요, ChatGPT 요금제 사용량에서 차감)
  *       도구를 부르는 모델은 가장 가벼운 gpt-5.6-luna (바꾸려면 OMH_CODEX_MODEL)
  *   node scripts/gen-assets.mjs <model> [--quality low|medium|high] [...같은 옵션]
@@ -128,6 +128,29 @@ if (!only || only === 'title') {
     background: 'opaque',
     prompt: `${STYLE} Title key art: a cheerful baby apprentice of Hermes with tiny head wings and winged sandals floating among pastel clouds and sparkles above a dreamy Mount Olympus, a warm glowing window of a cozy house below. Leave the upper third calm and empty for a logo.`,
   })
+}
+
+// 🎞️ 움직임 프레임 — 방 안 2등신 모습의 눈 깜빡임·날갯짓 (한 장에 네 칸). ChatGPT 한도를 쓰므로 `--only sprites`로만 그린다.
+// 결과는 art-src/iso/anim/<이름>.png → scripts/sprite-split.py 가 잘라서 게임용으로 만든다.
+if (only === 'sprites') {
+  for (const name of ['char-spirit-girl-3-reasoning', 'char-human-girl-2-reasoning', 'char-demon-boy-2-art']) {
+    jobs.push({
+      file: join(originals, 'iso', 'anim', `${name}.png`),
+      size: '1024x1024',
+      background: 'opaque',
+      ref: join(originals, 'iso', `${name}.png`),
+      prompt:
+        'Sprite sheet for a 2D game: a 2x2 grid of four equally sized square cells on a flat pure white background. ' +
+        'Every cell shows the exact same chibi character as the reference image — same face, hair, outfit, colors, proportions, the same three-quarter isometric view — ' +
+        'drawn at the same size and standing at the same spot in the center of its cell, full body with a margin around it. ' +
+        'Only the eyes and the wings change between cells. ' +
+        'Top-left cell: exactly like the reference, eyes open, wings relaxed. ' +
+        'Top-right cell: eyes gently closed in a blink, wings relaxed. ' +
+        'Bottom-left cell: eyes open, wings lifted and spread upward. ' +
+        'Bottom-right cell: eyes open, wings lowered and folded down. ' +
+        'Flat pure white background everywhere, plain cells with empty space between the characters.',
+    })
+  }
 }
 
 const todo = jobs.filter((j) => !generated(j.file) && (!match || j.file.includes(match))).slice(0, limit)
