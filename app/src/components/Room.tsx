@@ -61,6 +61,8 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
   const bg = art(`iso/room-${wp.id}.png`) ?? art('iso/room-cottage.png')
   // 방 그림마다 바닥의 자리와 크기가 다르다
   const floor = floorOf(game.wallpaper)
+  // 🎨 방 테마에 맞춰 그린 가구가 있으면 그것을, 없으면 나무 가구를 쓴다 (iso/<테마>/<가구>)
+  const pic = (item: RoomItem) => art(item.art.replace('iso/', `iso/${wp.id}/`)) ?? art(item.art)
   const [menu, setMenu] = useState<string | null>(null)
   // ✏️ 꾸미기 중 고른 가구 — 그 가구에만 돌리기·보관 단추를 띄운다
   const [picked, setPicked] = useState<string | null>(null)
@@ -204,7 +206,7 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
     const style = { left: `${p.x}%`, bottom: `${100 - p.y}%`, width: `${p.w}%` }
     const interactive = item.actions.length > 0
     const badge = badges[item.id]
-    const img = <img src={art(item.art)} alt="" draggable={false} className={item.id === 'brain' ? 'brain-img' : undefined} style={p.flip ? { transform: 'scaleX(-1)' } : undefined} />
+    const img = <img src={pic(item)} alt="" draggable={false} className={item.id === 'brain' ? 'brain-img' : undefined} style={p.flip ? { transform: 'scaleX(-1)' } : undefined} />
     if (editing) {
       // 꾸미기 중에는 transform을 쓰지 않는다 — 가구마다 쌓임 맥락이 생기면 뒤 가구의 단추·이름표가 앞 가구에 묻힌다
       return (
@@ -340,7 +342,7 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
         <div className="edit-tray">
           {stored.map((i) => (
             <button key={i.id} onClick={() => onPlace?.(i.id)} title={`${i.name} 꺼내 놓기`}>
-              <img src={art(i.art)} alt="" />
+              <img src={pic(i)} alt="" />
               <small>{i.name}</small>
             </button>
           ))}
