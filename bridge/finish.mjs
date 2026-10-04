@@ -159,6 +159,14 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2.2em 0; }
 figure { margin: 1.4em 0; text-align: center; break-inside: avoid; }
 img { max-width: 100%; height: auto; border-radius: 8px; }
 figcaption { font-size: 13px; color: var(--soft); margin-top: 6px; }
+table.kv { margin: 0.8em 0; }
+table.kv th { width: 28%; background: var(--wash); font-weight: 600; color: #3b4252; white-space: normal; }
+table.kv td > ul, table.kv td > ol { margin: 0; }
+table.kv table.kv { margin: 0; font-size: 14px; }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: 4px 18px 10px; margin: 14px 0; break-inside: avoid; }
+.card h3 { margin-top: 0.9em; }
+.none { color: #a0a6b2; }
+.origin { margin-top: 2.2em; font-size: 13px; color: var(--soft); }
 .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
 .gallery figure { margin: 0; }
 footer { padding: 18px 64px 26px; border-top: 1px solid var(--line); font-size: 12.5px; color: #8a909c; display: flex; justify-content: space-between; gap: 12px; }
@@ -177,14 +185,82 @@ export function pickMain(workdir, report = '') {
     const rel = named.replace(/^.*\/(?=[^/]+$)/, (dir) => (existsSync(join(workdir, named)) ? dir : ''))
     for (const cand of [named, rel, named.split('/').pop()]) {
       const full = resolve(workdir, cand)
-      if (full.startsWith(workdir + sep) && existsSync(full) && statSync(full).isFile() && /\.(md|markdown|txt)$/i.test(full) && !cand.startsWith(FINAL_PREFIX)) return cand
+      if (full.startsWith(workdir + sep) && existsSync(full) && statSync(full).isFile() && /\.(md|markdown|txt|json|csv)$/i.test(full) && !cand.startsWith(FINAL_PREFIX)) return cand
     }
   }
   const top = readdirSync(workdir, { withFileTypes: true })
     .filter((e) => e.isFile() && /\.(md|markdown)$/i.test(e.name) && !NOT_MAIN.test(e.name) && !e.name.startsWith('.') && !e.name.startsWith(FINAL_PREFIX))
     .map((e) => ({ name: e.name, size: statSync(join(workdir, e.name)).size }))
     .sort((a, b) => b.size - a.size)
-  return top[0]?.name ?? null
+  if (top[0]) return top[0].name
+  // 글이 없고 자료 파일(JSON·CSV)이 하나뿐이면 그것이 대표 결과물이다
+  const data = readdirSync(workdir, { withFileTypes: true }).filter((e) => e.isFile() && /\.(json|csv)$/i.test(e.name) && !e.name.startsWith('.'))
+  return data.length === 1 ? data[0].name : null
+}
+
+/** 자료의 항목 이름을 읽기 좋게 (source_id → source id) */
+const label = (key) => esc(String(key).replace(/_/g, ' '))
+const scalar = (v) => v === null || ['string', 'number', 'boolean'].includes(typeof v)
+function scalarHtml(v) {
+  if (v === null || v === '') return '<span class="none">—</span>'
+  if (typeof v === 'string' && /^https?:\/\/\S+$/.test(v)) return `<a href="${esc(v)}">${esc(v)}</a>`
+  return esc(String(v)).replace(/\n/g, '<br>')
+}
+
+/** 자료(JSON)를 사람이 읽는 문서로: 낱값은 표의 한 줄, 낱값 목록은 글머리표, 묶음의 목록은 표나 카드로 */
+function dataHtml(v, depth = 0) {
+  if (scalar(v)) return scalarHtml(v)
+  if (Array.isArray(v)) {
+    if (!v.length) return '<span class="none">—</span>'
+    if (v.every(scalar)) return `<ul>${v.map((x) => `<li>${scalarHtml(x)}</li>`).join('')}</ul>`
+    if (v.every((x) => x && typeof x === 'object' && !Array.isArray(x))) {
+      const keys = [...new Set(v.flatMap((x) => Object.keys(x)))]
+      // 칸이 적고 값이 모두 짧으면 표 하나로, 아니면 묶음마다 카드로
+      const flat = keys.length <= 5 && v.every((x) => keys.every((k) => scalar(x[k]) && String(x[k] ?? '').length <= 60))
+      if (flat) return `<div class="table"><table><thead><tr>${keys.map((k) => `<th>${label(k)}</th>`).join('')}</tr></thead><tbody>${v.map((x) => `<tr>${keys.map((k) => `<td>${scalarHtml(x[k] ?? null)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      return v
+        .map((x, i) => {
+          const head = ['title', 'name', 'claim', 'label', 'id', 'source_id'].map((k) => x[k]).find((t) => typeof t === 'string' && t) ?? `${i + 1}`
+          return `<section class="card"><h3>${esc(head)}</h3>${dataHtml(x, depth + 1)}</section>`
+        })
+        .join('')
+    }
+    return `<ol>${v.map((x) => `<li>${dataHtml(x, depth + 1)}</li>`).join('')}</ol>`
+  }
+  return `<table class="kv"><tbody>${Object.entries(v).map(([k, x]) => `<tr><th>${label(k)}</th><td>${dataHtml(x, depth + 1)}</td></tr>`).join('')}</tbody></table>`
+}
+
+/** JSON 결과물 → { title, content } */
+function jsonDoc(text, fallbackTitle) {
+  const data = JSON.parse(text)
+  if (!data || typeof data !== 'object') return null
+  if (Array.isArray(data)) return { title: fallbackTitle, content: dataHtml(data) }
+  const titleKey = ['document_title', 'title', 'name', 'topic', 'subject'].find((k) => typeof data[k] === 'string' && data[k].trim())
+  const entries = Object.entries(data).filter(([k]) => k !== titleKey)
+  const facts = entries.filter(([, v]) => scalar(v))
+  const groups = entries.filter(([, v]) => !scalar(v))
+  const content = [facts.length ? dataHtml(Object.fromEntries(facts)) : '', ...groups.map(([k, v]) => `<h2>${label(k)}</h2>\n${dataHtml(v)}`)].join('\n')
+  return { title: titleKey ? data[titleKey] : fallbackTitle, content }
+}
+
+/** CSV 결과물 → 표 */
+function csvDoc(text, fallbackTitle) {
+  const rows = []
+  let row = [], cell = '', quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++ } else if (c === '"') quoted = false
+      else cell += c
+    } else if (c === '"') quoted = true
+    else if (c === ',') { row.push(cell); cell = '' }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.some((x) => x !== '')) rows.push(row); row = [] }
+    else cell += c
+  }
+  if (cell || row.length) { row.push(cell); if (row.some((x) => x !== '')) rows.push(row) }
+  if (rows.length < 2) return null
+  const [head, ...body] = rows
+  return { title: fallbackTitle, content: `<div class="table"><table><thead><tr>${head.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${body.slice(0, 2000).map((r) => `<tr>${head.map((_, k) => `<td>${scalarHtml(r[k] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` }
 }
 
 /** 본문에 안 쓰인 그림 (작업 폴더 맨 위와 images/) — 문서 끝에 모아 싣는다 */
@@ -248,12 +324,27 @@ export async function finishDeliverable(workdir, { report = '', author = '', kin
   if (!source) return null
   const md = readFileSync(join(workdir, source), 'utf8')
   if (md.trim().length < 40) return null
-  // 첫 제목(# …)은 문서의 얼굴로 올리고 본문에서는 뺀다
-  const first = md.match(/^\s*#\s+(.+?)\s*#*\s*$/m)
-  const title = (first && md.slice(0, first.index).trim() === '' ? first[1] : '') || fallbackTitle || source.replace(/\.[^.]+$/, '')
-  const body = first && md.slice(0, first.index).trim() === '' ? md.slice(first.index + first[0].length) : md
   const used = new Set()
-  let content = mdToHtml(body, workdir, used)
+  let title = ''
+  let content = ''
+  if (/\.(json|csv)$/i.test(source)) {
+    // 자료 파일이 결과물이면, 그 자료를 사람이 읽는 문서로 펼친다 (원본 파일은 그대로 둔다)
+    let doc = null
+    try {
+      doc = /\.json$/i.test(source) ? jsonDoc(md, fallbackTitle || source) : csvDoc(md, fallbackTitle || source)
+    } catch {
+      doc = null
+    }
+    if (!doc) return null
+    title = doc.title
+    content = `${doc.content}\n<p class="origin">원본 자료 파일: ${esc(source)}</p>`
+  } else {
+    // 첫 제목(# …)은 문서의 얼굴로 올리고 본문에서는 뺀다
+    const first = md.match(/^\s*#\s+(.+?)\s*#*\s*$/m)
+    const lead = first && md.slice(0, first.index).trim() === ''
+    title = (lead ? first[1] : '') || fallbackTitle || source.replace(/\.[^.]+$/, '')
+    content = mdToHtml(lead ? md.slice(first.index + first[0].length) : md, workdir, used)
+  }
   const extra = looseImages(workdir, used)
     .map((rel) => ({ rel, uri: dataUri(workdir, rel) }))
     .filter((x) => x.uri)

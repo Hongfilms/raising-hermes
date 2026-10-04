@@ -48,12 +48,19 @@ function existingSkill(profile, name) {
  */
 export function applySkill(profile, report, { name, category }) {
   const text = String(report ?? '')
-  const start = text.lastIndexOf(OPEN)
-  const end = start < 0 ? -1 : text.indexOf(CLOSE, start)
-  if (start < 0 || end < 0) return { saved: false, reason: '보고에 스킬이 적혀 있지 않아요', text }
-  const cleaned = `${text.slice(0, start).trimEnd()}\n${text.slice(end + CLOSE.length).trimStart()}`.trim()
+  // 주민이 표시를 조금 다르게 써도 읽는다 (실제로 끝을 "SKILL>>"로 쓴 적이 있다): 여는 표시 << 이상, 닫는 표시 >> 이상.
+  // 닫는 표시가 아예 없으면 FINAL:/RESULT:/WEB: 줄 앞까지를 스킬로 본다.
+  const opens = [...text.matchAll(/<{2,}\s*SKILL\b/g)]
+  if (!opens.length) return { saved: false, reason: '보고에 스킬이 적혀 있지 않아요', text }
+  const start = opens[opens.length - 1].index
+  const rest = text.slice(start)
+  const close = rest.match(/\n[ \t]*SKILL\s*>{2,}[^\n]*/)
+  const tail = close ? null : rest.slice(1).match(/\n[ \t]*[-*]?\s*(FINAL|RESULT|WEB)\s*:/)
+  const blockEnd = close ? close.index : tail ? tail.index + 1 : rest.length
+  const afterEnd = close ? close.index + close[0].length : blockEnd
+  const cleaned = `${text.slice(0, start).trimEnd()}\n${rest.slice(afterEnd).trimStart()}`.trim()
   if (!/^omh-[\w-]+$/.test(String(name)) || !/^[\w-]+$/.test(String(category))) return { saved: false, reason: '스킬 이름이 올바르지 않아요', text: cleaned }
-  const block = text.slice(start + OPEN.length, end).replace(/^[^\n]*\n/, '') // 첫 줄(이름)은 버린다 — 이름은 브릿지가 정한 것을 쓴다
+  const block = rest.slice(0, blockEnd).replace(/^[^\n]*\n/, '') // 첫 줄(표시와 이름)은 버린다 — 이름은 브릿지가 정한 것을 쓴다
   const m = block.match(/^\s*description:\s*(.+?)\s*\n\s*---\s*\n([\s\S]*)$/)
   if (!m) return { saved: false, reason: '스킬 모양이 맞지 않아요 (description 줄과 --- 가 필요해요)', text: cleaned }
   const description = m[1].replace(/[\r\n]+/g, ' ').slice(0, 300)

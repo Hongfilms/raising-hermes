@@ -19,7 +19,7 @@ interface ViewerProps {
 export function FileViewer({ files, load, imageUrl, onReveal, docUrl, onOpenDoc, onFinish }: ViewerProps) {
   const finalHtml = files.find((f) => f.final === 'html')
   const finalPdf = files.find((f) => f.final === 'pdf')
-  const canFinish = !finalHtml && !!onFinish && files.some((f) => f.text && /\.(md|markdown)$/i.test(f.name) && !f.name.includes('/'))
+  const canFinish = !finalHtml && !!onFinish && files.some((f) => f.text && /\.(md|markdown|json|csv)$/i.test(f.name) && !f.name.includes('/'))
   const [making, setMaking] = useState(false)
   const [open, setOpen] = useState<string>()
   const [content, setContent] = useState<string>()
@@ -90,7 +90,7 @@ export function FileViewer({ files, load, imageUrl, onReveal, docUrl, onOpenDoc,
           >
             {making ? '만드는 중…' : '📄 완성본으로 만들기'}
           </button>
-          <small>이미 쓴 글을 문서(HTML·PDF)로 만들 뿐이라 한도를 쓰지 않아요.</small>
+          <small>이미 만든 결과물을 문서(HTML·PDF)로 만들 뿐이라 한도를 쓰지 않아요.</small>
         </div>
       )}
       {finalHtml && <h4 className="work-files">작업 파일</h4>}
