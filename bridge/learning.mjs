@@ -13,7 +13,7 @@
  */
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
-import { BUTLER_PROFILE, CONTAINER_LESSONS, isDockerSandbox, oneshot, profileDir } from './hermes.mjs'
+import { BUTLER_PROFILE, CONTAINER_LESSONS, cachedImages, isDockerSandbox, oneshot, profileDir } from './hermes.mjs'
 import { DOMAINS, LESSON_TOOLSETS, LESSON_WEB_BUDGET, artGuideFor, lessonReasoning, lessonWorkdir } from './curriculum.mjs'
 import { EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
 import { gradeLesson } from './grading.mjs'
@@ -153,13 +153,11 @@ export function nextLearner(profiles) {
 
 // ── 실행 도우미 ──
 
-const cacheDir = (profile) => join(profileDir(profile), 'cache', 'images')
-const listCache = (profile) => new Set(existsSync(cacheDir(profile)) ? readdirSync(cacheDir(profile)) : [])
+const listCache = (profile) => new Set(cachedImages(profile).map((i) => i.name))
 function collectImages(profile, cwd, before) {
-  if (!existsSync(cacheDir(profile))) return
-  const fresh = readdirSync(cacheDir(profile)).filter((f) => !before.has(f) && /\.(png|jpe?g|webp|gif)$/i.test(f))
+  const fresh = cachedImages(profile).filter((i) => !before.has(i.name))
   if (fresh.length) mkdirSync(join(cwd, 'images'), { recursive: true })
-  for (const f of fresh) if (!existsSync(join(cwd, 'images', f))) cpSync(join(cacheDir(profile), f), join(cwd, 'images', f))
+  for (const i of fresh) if (!existsSync(join(cwd, 'images', i.name))) cpSync(i.full, join(cwd, 'images', i.name))
 }
 
 class PauseError extends Error {

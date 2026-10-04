@@ -27,6 +27,33 @@ function enqueue(profile, task) {
 
 /** hermes 프로세스 실행 (프로필 인자 없이 쓰는 건 status/version 같은 읽기 전용 명령뿐) */
 /** 프로필 설정의 model.provider (없으면 null) */
+/**
+ * 🖼️ 그림 도구가 그림을 저장하는 폴더들.
+ * Hermes 0.21.5부터 cache/generated/images 로 바뀌었다(전에는 cache/images). 예전 폴더만 보면
+ * 대화에 그림이 안 붙고 작품실에도 안 모인다 (실제로 겪은 일).
+ */
+export const imageCacheDirs = (profile) => [join(profileDir(profile), 'cache', 'generated', 'images'), join(profileDir(profile), 'cache', 'images')]
+
+/** 그 폴더들에 있는 그림 파일 (새 폴더 먼저, 같은 이름은 한 번만) */
+export function cachedImages(profile) {
+  const out = []
+  const seen = new Set()
+  for (const dir of imageCacheDirs(profile)) {
+    let names = []
+    try {
+      names = readdirSync(dir)
+    } catch {
+      continue
+    }
+    for (const name of names) {
+      if (seen.has(name) || !/\.(png|jpe?g|webp|gif)$/i.test(name)) continue
+      seen.add(name)
+      out.push({ name, full: join(dir, name) })
+    }
+  }
+  return out
+}
+
 export function providerOf(profile) {
   const config = readText(join(profileDir(profile), 'config.yaml'))
   return config.match(/^model:\n(?:[ \t]+.*\n)*?[ \t]+provider:\s*(\S+)/m)?.[1] ?? null

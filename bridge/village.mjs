@@ -4,7 +4,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AGENT_PROFILE, BUTLER_PROFILE, HERMES_ROOT, CONTAINER_LESSONS, oneshot, profileDir, readText, run } from './hermes.mjs'
+import { AGENT_PROFILE, BUTLER_PROFILE, HERMES_ROOT, CONTAINER_LESSONS, oneshot, profileDir, readText, run, cachedImages } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
 import { LESSON_TOOLSETS, DOMAINS, artGuideFor } from './curriculum.mjs'
 import { grantKey, mediaGuide, revokeKey } from './media.mjs'
@@ -423,22 +423,14 @@ export async function runQuest(job) {
 }
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|svg)$/i
-const imageCacheDir = (profile) => join(profileDir(profile), 'cache', 'images')
-
-function imageFiles(profile) {
-  try {
-    return readdirSync(imageCacheDir(profile)).filter((f) => IMAGE_EXT.test(f))
-  } catch {
-    return []
-  }
-}
+const imageFiles = (profile) => cachedImages(profile).map((i) => i.name)
 
 /** 이번 단계에서 새로 만든 그림을 의뢰 폴더로 복사한다 (에이전트가 못 옮겨도 결과에 남게) */
 function collectImages(profile, before, hostDir) {
-  for (const f of imageFiles(profile)) {
+  for (const { name: f, full } of cachedImages(profile)) {
     if (before.has(f)) continue
     try {
-      copyFileSync(join(imageCacheDir(profile), f), join(hostDir, f))
+      copyFileSync(full, join(hostDir, f))
     } catch {
       // 한 장을 못 옮겨도 나머지 결과는 그대로 둔다
     }

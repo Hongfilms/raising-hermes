@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { basename, extname, join, resolve, sep } from 'node:path'
-import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
+import { AGENT_PROFILE, CONTAINER_LESSONS, cachedImages, imageCacheDirs, isDockerSandbox, lessonsDir, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
 import { FINAL_PREFIX, finishDeliverable } from './finish.mjs'
 import { applySkill } from './skills.mjs'
@@ -239,7 +239,15 @@ async function chatOnce(profile, body) {
   }
   // 대화 중에 그린 그림은 답과 함께 돌려준다 (작품실에도 자동으로 모인다)
   const images = galleryItems(profile).filter((i) => !imagesBefore.has(i.id)).map((i) => i.id).slice(0, 6)
-  return { text: res.text, images, via: 'hermes', usage: summarizeUsage(res.usage) }
+  // 그림을 답에 붙여 보여 주므로, 글 속의 컴퓨터 파일 경로(…/cache/…/그림.png)와 "파일 경로:" 줄은 뺀다
+  const text = images.length
+    ? res.text
+        .replace(/^[ \t]*(파일(\s*경로)?|File(\s*path)?)[ \t]*:[ \t]*\n(?=[ \t]*\S*\/cache\/)/gim, '')
+        .replace(/^[ \t]*((파일(\s*경로)?|File(\s*path)?)[ \t]*:[ \t]*)?\S*\/cache\/\S+\.(png|jpe?g|webp|gif)[ \t]*\n?/gim, '')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+    : res.text
+  return { text, images, via: 'hermes', usage: summarizeUsage(res.usage) }
 }
 
 const runningJob = () => [...jobs.values()].find((j) => j.status === 'running')
@@ -263,7 +271,6 @@ function reveal(dir) {
 // ── 작품실: 주민이 그린 그림 모아 보기 (수업 결과물 · 대화 중에 그린 그림) ──
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml' }
 const GALLERY_FILE = join(VILLAGE_DIR, 'gallery.json')
-const imageCacheDir = (profile) => join(profileDir(profile), 'cache', 'images')
 
 /** base 폴더 안의 그림만 내보낸다 (SVG는 브라우저가 스크립트를 못 돌리게 응답 헤더로 막는다) */
 function serveImage(full, base) {
@@ -290,10 +297,12 @@ function writeGallery(all) {
 function artworkPath(profile, id) {
   const m = /^(lessons|cache)\/(.+)$/.exec(String(id ?? ''))
   if (!m) throw new HttpError(400, '작품 정보가 올바르지 않아요')
-  const base = m[1] === 'cache' ? imageCacheDir(profile) : lessonsDir(profile)
-  const full = resolve(base, m[2])
-  if (!full.startsWith(base + sep) || !IMAGE_TYPES[extname(full).toLowerCase()] || !existsSync(full)) throw new HttpError(404, '그림을 찾을 수 없어요')
-  return { base, full }
+  // 그림 도구의 그림은 새 폴더(cache/generated/images)와 예전 폴더(cache/images) 가운데 있는 곳에서 찾는다
+  for (const base of m[1] === 'cache' ? imageCacheDirs(profile) : [lessonsDir(profile)]) {
+    const full = resolve(base, m[2])
+    if (full.startsWith(base + sep) && IMAGE_TYPES[extname(full).toLowerCase()] && existsSync(full)) return { base, full }
+  }
+  throw new HttpError(404, '그림을 찾을 수 없어요')
 }
 
 /** 수업 폴더의 그림 + 그림 도구 캐시의 그림(수업 폴더로 복사된 것은 한 번만) */
@@ -314,13 +323,9 @@ function galleryItems(profile) {
     })
     seen.add(parts.at(-1))
   }
-  const cache = imageCacheDir(profile)
-  if (existsSync(cache)) {
-    for (const name of readdirSync(cache)) {
-      const full = join(cache, name)
-      if (seen.has(name) || !IMAGE_TYPES[extname(name).toLowerCase()] || !statSync(full).isFile()) continue
-      items.push({ id: `cache/${name}`, name, source: 'chat', lessonId: null, size: statSync(full).size, at: statSync(full).mtimeMs })
-    }
+  for (const { name, full } of cachedImages(profile)) {
+    if (seen.has(name) || !statSync(full).isFile()) continue
+    items.push({ id: `cache/${name}`, name, source: 'chat', lessonId: null, size: statSync(full).size, at: statSync(full).mtimeMs })
   }
   return items.sort((a, b) => b.at - a.at)
 }
@@ -386,8 +391,7 @@ async function runLesson(job) {
       mkdirSync(cwd, { recursive: true })
       writeFileSync(join(cwd, 'reference.md'), String(lesson.reference).slice(0, 20_000))
     }
-    const cacheImages = join(profileDir(profile), 'cache', 'images')
-    const imagesBefore = new Set(existsSync(cacheImages) ? readdirSync(cacheImages) : [])
+    const imagesBefore = new Set(cachedImages(profile).map((i) => i.name))
     // 맡긴 일·그림 수업에는 이 컴퓨터의 무료 그림·목소리 창구를 빌려 준다 (시험은 실력을 재는 거라 빼 둔다)
     const mediaKey = !isExam && (isWork || lesson.domain === 'art') ? (mkdirSync(cwd, { recursive: true }), grantKey(cwd, { ttlMs: 25 * 60_000, uses: 24 })) : null
     const media = mediaKey ? mediaGuide(mediaKey, toolCwd) : ''
@@ -404,10 +408,10 @@ async function runLesson(job) {
       job.settings.skill = sk.saved ? (sk.created ? '새로 만듦' : '고침') : sk.reason
     }
     // 그림 도구가 캐시에 저장한 그림을 수업 폴더 images/ 로 가져온다 (에이전트가 복사를 못 했어도 결과물로 보이게)
-    if (imageEnabled && existsSync(cacheImages)) {
-      const fresh = readdirSync(cacheImages).filter((f) => !imagesBefore.has(f) && IMAGE_EXT.has(extname(f).toLowerCase()))
+    if (imageEnabled) {
+      const fresh = cachedImages(profile).filter((i) => !imagesBefore.has(i.name))
       if (fresh.length) mkdirSync(join(cwd, 'images'), { recursive: true })
-      for (const f of fresh) if (!existsSync(join(cwd, 'images', f))) copyFileSync(join(cacheImages, f), join(cwd, 'images', f))
+      for (const i of fresh) if (!existsSync(join(cwd, 'images', i.name))) copyFileSync(i.full, join(cwd, 'images', i.name))
       job.settings.imagesCollected = fresh.length
     }
     job.phase = '배운 것 정리 중'
