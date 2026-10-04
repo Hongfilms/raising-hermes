@@ -2,21 +2,98 @@
  * Hermes CLI 래퍼.
  * 모든 호출은 오마이헤르메스 전용 프로필(-p)로만 실행한다 — 기본 프로필(다른 에이전트 시스템)과 절대 섞이지 않게.
  */
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readKey } from './openrouter.mjs'
+import { recordRun } from './activity.mjs'
 
 export const HERMES_BIN = process.env.OMH_HERMES_BIN ?? 'hermes'
 export const AGENT_PROFILE = process.env.OMH_AGENT_PROFILE ?? 'ohmyhermes'
 export const BUTLER_PROFILE = process.env.OMH_BUTLER_PROFILE ?? 'omhbutler'
 export const HERMES_ROOT = process.env.OMH_HERMES_ROOT ?? join(homedir(), '.hermes')
+const sepProfiles = `${join(HERMES_ROOT, 'profiles')}/`
 
 export const profileDir = (profile) => join(HERMES_ROOT, 'profiles', profile)
 export const lessonsDir = (profile = AGENT_PROFILE) => join(profileDir(profile), 'workspace', 'lessons')
 
 /** 같은 프로필에 동시에 여러 턴이 돌지 않도록 프로필별로 줄을 세운다 */
+/**
+ * 🛑 비상 정지 — 보호자가 누르면 주민들이 하던 일을 그 자리에서 멈추고, 다시 시작을 누를 때까지 아무 일도 시작하지 않는다.
+ * - 돌고 있는 hermes 프로세스를 (그 프로세스가 띄운 것까지 묶음으로) 끈다
+ * - 주민의 격리 방(Docker 컨테이너) 안에서 돌던 것도 멈춘다 — 그 주민의 폴더를 물고 있는 컨테이너만
+ * - 정지 표시(halt.json)가 있는 동안 oneshot()은 일을 받지 않는다 (자동으로 도는 것·화면에서 시킨 것 모두)
+ */
+const HALT_FILE = join(process.env.OMH_VILLAGE_DIR ?? join(process.env.OMH_HERMES_ROOT ?? join(homedir(), '.hermes'), 'ohmyhermes-village'), 'halt.json')
+const live = new Map() // child → { profile, note, startedAt }
+
+export function haltState() {
+  try {
+    const h = JSON.parse(readFileSync(HALT_FILE, 'utf8'))
+    return { halted: !!h.halted, at: h.at ?? null, stopped: h.stopped ?? 0 }
+  } catch {
+    return { halted: false, at: null, stopped: 0 }
+  }
+}
+
+/** 지금 돌고 있는 주민의 일 */
+export const runningNow = () => [...live.values()].filter((i) => i.agent).map(({ profile, note, startedAt }) => ({ profile, note, startedAt }))
+
+/**
+ * 돌고 있는 일을 끈다 (profile을 주면 그 주민 것만). 끈 개수를 돌려준다.
+ * residents = 격리 방을 멈춰도 되는 프로필들 (주민·집사). 그 밖의 Hermes 프로필이 쓰는 컨테이너는 건드리지 않는다
+ */
+export function killRunning(profile, residents = []) {
+  let n = 0
+  for (const [child, info] of live) {
+    if (profile && info.profile !== profile) continue
+    n++
+    const kill = (sig) => {
+      try {
+        process.kill(-child.pid, sig) // 묶음째 (hermes가 띄운 것까지)
+      } catch {
+        try {
+          child.kill(sig)
+        } catch {
+          // 이미 끝났다
+        }
+      }
+    }
+    kill('SIGTERM')
+    setTimeout(() => kill('SIGKILL'), 2500).unref()
+  }
+  // 격리 방 안에서 돌던 것 — 그 주민의 폴더를 물고 있는 컨테이너만 멈춘다 (다른 Docker 작업은 건드리지 않는다)
+  try {
+    const ids = spawnSync('docker', ['ps', '-q'], { encoding: 'utf8', timeout: 8000 }).stdout?.trim().split('\n').filter(Boolean) ?? []
+    if (ids.length) {
+      const rows = spawnSync('docker', ['inspect', '--format', '{{.Id}} {{range .Mounts}}{{.Source}}|{{end}}', ...ids], { encoding: 'utf8', timeout: 8000 }).stdout ?? ''
+      const marks = (profile ? [profile] : residents).map((name) => `${sepProfiles}${name}/`)
+      const mine = rows.split('\n').filter((r) => marks.some((m) => r.includes(m))).map((r) => r.split(' ')[0]).filter(Boolean)
+      if (mine.length) spawn('docker', ['stop', '-t', '2', ...mine], { stdio: 'ignore', detached: true }).unref()
+    }
+  } catch {
+    // Docker가 없거나 꺼져 있으면 건너뛴다
+  }
+  return n
+}
+
+/** 비상 정지를 켜거나 끈다 */
+export function setHalt(on, residents = []) {
+  const stopped = on ? killRunning(undefined, residents) : 0
+  mkdirSync(join(HALT_FILE, '..'), { recursive: true })
+  writeFileSync(HALT_FILE, JSON.stringify({ halted: !!on, at: Date.now(), stopped }))
+  return haltState()
+}
+
+// 브릿지가 꺼질 때 돌던 일을 함께 끈다 (묶음으로 띄워서 저절로는 안 꺼진다)
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.once(sig, () => {
+    killRunning()
+    process.exit(0)
+  })
+}
+
 const queues = new Map()
 function enqueue(profile, task) {
   const prev = queues.get(profile) ?? Promise.resolve()
@@ -66,12 +143,20 @@ function keyEnv(args) {
   return key ? { OPENROUTER_API_KEY: key } : {}
 }
 
-export function run(args, { cwd, env = {}, timeoutMs = 120_000, onLine } = {}) {
+export function run(args, { cwd, env = {}, timeoutMs = 120_000, onLine, note } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(HERMES_BIN, args, { cwd, env: { ...process.env, NO_COLOR: '1', ...keyEnv(args), ...env } })
+    // 묶음(프로세스 그룹)으로 띄운다 — 🛑 비상 정지 때 hermes가 띄운 것까지 한 번에 끄려고
+    const child = spawn(HERMES_BIN, args, { cwd, detached: true, env: { ...process.env, NO_COLOR: '1', ...keyEnv(args), ...env } })
+    if (args[0] === '-p') live.set(child, { profile: args[1], note: note ?? '', startedAt: Date.now(), agent: args.includes('-z') })
     let stdout = ''
     let stderr = ''
-    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs)
+    const timer = setTimeout(() => {
+      try {
+        process.kill(-child.pid, 'SIGTERM')
+      } catch {
+        child.kill('SIGTERM')
+      }
+    }, timeoutMs)
     child.stdout.on('data', (chunk) => {
       stdout += chunk
       if (onLine) for (const line of String(chunk).split('\n')) if (line.trim()) onLine(line)
@@ -79,10 +164,12 @@ export function run(args, { cwd, env = {}, timeoutMs = 120_000, onLine } = {}) {
     child.stderr.on('data', (chunk) => (stderr += chunk))
     child.on('error', (error) => {
       clearTimeout(timer)
+      live.delete(child)
       resolve({ code: -1, stdout, stderr: String(error) })
     })
     child.on('close', (code) => {
       clearTimeout(timer)
+      live.delete(child)
       resolve({ code, stdout, stderr })
     })
   })
@@ -108,7 +195,12 @@ export const CONTAINER_LESSONS = '/lessons'
  * 원샷 턴: 최종 답변 텍스트와 사용량 리포트를 돌려준다.
  * toolCwd — 에이전트 도구(파일·터미널)가 일할 폴더. Docker 격리면 컨테이너 안 경로를 준다.
  */
-export async function oneshot(profile, prompt, { cwd, toolCwd, resume, toolsets, reasoning, model, overrides = [], timeoutMs = 600_000 } = {}) {
+export async function oneshot(profile, prompt, { cwd, toolCwd, resume, toolsets, reasoning, model, overrides = [], timeoutMs = 600_000, note } = {}) {
+  // 🛑 비상 정지 중에는 어떤 일도 시작하지 않는다
+  if (haltState().halted) return { text: '', failed: true, halted: true, error: '🛑 비상 정지 중이에요. "다시 시작"을 눌러야 주민이 일할 수 있어요.', transient: false, usage: null }
+  const startedAt = Date.now()
+  // 활동 기록에 남길 이름 — 안 주면 지시문의 첫 줄
+  const what = note ?? String(prompt).split('\n')[0].replace(/^\[|\]$/g, '').slice(0, 80)
   const usageFile = join(tmpdir(), `omh-usage-${Date.now()}-${Math.random().toString(36).slice(2)}.json`)
   const args = ['-z', prompt, '--usage-file', usageFile]
   // 비용 절감: 필요한 도구 꾸러미만 켜서 매 호출마다 보내는 도구 설명서를 줄이고, 추론 강도를 과제에 맞춘다
@@ -133,7 +225,7 @@ export async function oneshot(profile, prompt, { cwd, toolCwd, resume, toolsets,
     // 긴 결과물을 한 번에 쓰는 동안 끊겨 버린다 → 넉넉히 준다 (비용은 늘지 않고 기다리는 시간만 늘어남)
     HERMES_CODEX_EVENT_STALE_TIMEOUT_SECONDS: process.env.OMH_CODEX_IDLE_SECONDS ?? '90',
   }
-  const exec = () => run(['-p', profile, ...args], { cwd: workdir, env, timeoutMs })
+  const exec = () => run(['-p', profile, ...args], { cwd: workdir, env, timeoutMs, note: what })
   // 같은 프로필 줄 안에서 "설정 적용 → 실행 → 복원"을 한 묶음으로 처리해 다른 요청이 끼어들지 않게 한다
   const res = await enqueue(profile, async () => {
     for (const s of sets) await run(['-p', profile, 'config', 'set', s.key, String(s.value)], { timeoutMs: 60_000 })
@@ -153,11 +245,17 @@ export async function oneshot(profile, prompt, { cwd, toolCwd, resume, toolsets,
   const failed = res.code !== 0 || usage?.failed === true
   // 실패 이유는 사용량 리포트 → stderr → stdout(원샷 모드는 에러 문장을 stdout에 찍는다) 순으로 찾는다
   const tail = (s) => String(s ?? '').trim().split('\n').filter(Boolean).slice(-3).join(' ')
+  // 🛑 도는 중에 비상 정지가 눌렸으면 그렇게 알린다 (일시적 오류로 보고 다시 시도하지 않게)
+  const stopped = failed && haltState().halted
+  const error = !failed ? null : stopped ? '🛑 비상 정지로 멈췄어요.' : usage?.failure || tail(res.stderr) || tail(res.stdout) || `종료 코드 ${res.code}`
+  // 🧾 무엇을 했는지 활동 기록에 남긴다 (도구 호출은 Hermes의 기록에서 읽는다)
+  recordRun({ profile, note: what, startedAt, endedAt: Date.now(), failed, error, usage })
   return {
     text: res.stdout.trim(),
     failed,
-    error: failed ? usage?.failure || tail(res.stderr) || tail(res.stdout) || `종료 코드 ${res.code}` : null,
-    transient: failed && isTransientError(`${usage?.failure ?? ''} ${res.stderr} ${res.stdout}`),
+    ...(stopped ? { halted: true } : {}),
+    error,
+    transient: failed && !stopped && isTransientError(`${usage?.failure ?? ''} ${res.stderr} ${res.stdout}`),
     usage,
   }
 }

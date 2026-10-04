@@ -559,6 +559,34 @@ export interface Wallet {
   key: { file: string; state: 'missing' | 'invalid' | 'ready'; loose?: boolean }
 }
 
+/** 🧾 활동 기록 한 줄 — 한 번의 실행에서 주민이 실제로 한 일 */
+export interface ActivityEntry {
+  at: number
+  ms: number
+  profile: string
+  name: string
+  note: string
+  ok: boolean
+  error?: string
+  tokens: number | null
+  tools: Record<string, number>
+  wrote: string[]
+  read: number
+  commands: string[]
+  web: string[]
+  drew: number
+}
+export interface HaltState {
+  halted: boolean
+  at: number | null
+  stopped: number
+}
+export interface ActivityInfo {
+  halt: HaltState
+  now: { profile: string; name: string; note: string; startedAt: number }[]
+  items: ActivityEntry[]
+}
+
 const OFFLINE = '브릿지에 연결할 수 없어요. 터미널에서 `node bridge/server.mjs`가 실행 중인지 확인해 주세요.'
 const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
 
@@ -680,6 +708,10 @@ export const bridge = {
   finishLesson: (profile: string, lessonId: string, title?: string) =>
     call<{ final: { html: string; pdf: string | null; title: string }; files: FileEntry[] }>('lessons/finish', { body: { profile, lesson: lessonId, title } }),
   openLessonDoc: (profile: string, lessonId: string, name: string) => call<{ ok: boolean }>('lessons/open', { body: { profile, lesson: lessonId, name } }),
+  /** 🧾 활동 기록과 지금 하는 일 (limit 0이면 상태만) */
+  activity: (profile?: string, limit = 60) => call<ActivityInfo>(`activity?limit=${limit}${profile ? `&${q(profile)}` : ''}`),
+  /** 🛑 비상 정지 켜기·끄기 */
+  halt: (on: boolean) => call<{ halt: HaltState }>('halt', { body: { on } }),
   exams: () => call<{ brains: string[]; exams: ExamInfo[] }>('exams'),
   brain: (profile: string) => call<BrainInfo>(`residents/brain?${q(profile)}`),
   setBrain: (profile: string, model: string) => call<BrainInfo>('residents/brain', { body: { profile, model } }),

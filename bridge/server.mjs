@@ -14,7 +14,8 @@ import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { basename, extname, join, resolve, sep } from 'node:path'
-import { AGENT_PROFILE, CONTAINER_LESSONS, cachedImages, imageCacheDirs, isDockerSandbox, lessonsDir, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
+import { AGENT_PROFILE, BUTLER_PROFILE, CONTAINER_LESSONS, cachedImages, haltState, imageCacheDirs, isDockerSandbox, killRunning, lessonsDir, oneshot, profileDir, readText, runningNow, setHalt, setupProfiles, status } from './hermes.mjs'
+import { listActivity } from './activity.mjs'
 import { diff, snapshot } from './growth.mjs'
 import { FINAL_PREFIX, finishDeliverable } from './finish.mjs'
 import { applySkill } from './skills.mjs'
@@ -224,8 +225,9 @@ async function chatOnce(profile, body) {
   const toolsets = [...CHAT_TOOLSETS, ...(residentInfo(profile).imageEnabled ? ['image_gen'] : [])]
   // 그사이 로컬 두뇌가 대신 답한 가벼운 대화가 있으면 한 번만 앞에 붙여 흐름을 잇는다
   const message = `${flushPrefix(profile)}${body.message}`
-  let res = await oneshot(profile, message, { resume, toolsets, timeoutMs: 300_000 })
-  if (res.failed && resume) res = await oneshot(profile, message, { toolsets, timeoutMs: 300_000 }) // 세션이 사라졌으면 새로 시작
+  const note = `대화 · ${String(body.message).replace(/\s+/g, ' ').slice(0, 40)}`
+  let res = await oneshot(profile, message, { resume, toolsets, timeoutMs: 300_000, note })
+  if (res.failed && resume && !res.halted) res = await oneshot(profile, message, { toolsets, timeoutMs: 300_000, note }) // 세션이 사라졌으면 새로 시작
   spend('chat', res.usage?.total_tokens, residentName(profile))
   if (res.failed) {
     // 한도가 바닥났거나 두뇌가 응답하지 않으면, 이 컴퓨터의 두뇌가 대신 말상대가 된다 (일은 하지 못한다고 분명히 알린다)
@@ -399,7 +401,7 @@ async function runLesson(job) {
         ? examPrompt(lesson, toolCwd, { imageEnabled })
         : isWork
         ? workPrompt(lesson, goal, toolCwd, { imageEnabled, hasReference: !!lesson.reference, guardianTitle: residentInfo(profile).meta.guardianTitle })
-        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled, hasReference: !!lesson.reference })) + media + (isWork ? workplaceGuide(profile) : ''), { cwd, toolCwd, toolsets, reasoning, model: job.settings.model, timeoutMs: 20 * 60_000 })
+        : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled, hasReference: !!lesson.reference })) + media + (isWork ? workplaceGuide(profile) : ''), { cwd, toolCwd, toolsets, reasoning, model: job.settings.model, timeoutMs: 20 * 60_000, note: `${isExam ? '시험' : isWork ? '맡긴 일' : '수업'} · ${lesson.title}` })
     if (mediaKey) revokeKey(mediaKey)
     // 📚 주민이 보고에 적은 스킬을 책장에 꽂는다 (Hermes가 한 번 실행에서는 skill_manage를 숨겨서 브릿지가 대신 한다). 시험은 스킬을 만들지 않는다
     if (!isExam && !res.failed) {
@@ -653,7 +655,7 @@ async function villageTick(reason, timeLabel) {
 }
 
 /** 화면 시험용 브릿지는 OMH_NO_TIMERS=1로 켠다 — 주민이 알아서 움직이는 타이머를 모두 끈다 */
-const every = (fn, ms) => (process.env.OMH_NO_TIMERS === '1' ? null : setInterval(fn, ms))
+const every = (fn, ms) => (process.env.OMH_NO_TIMERS === '1' ? null : setInterval(() => (haltState().halted ? undefined : fn()), ms))
 
 every(() => {
   const schedule = getSchedule()
@@ -1725,6 +1727,33 @@ const routes = {
     } catch (error) {
       throw new HttpError(400, error.message)
     }
+  },
+
+  /** 🧾 활동 기록과 지금 하는 일 · 🛑 비상 정지 상태 */
+  'GET /api/activity': async ({ url }) => {
+    const profile = url.searchParams.get('profile')
+    const names = Object.fromEntries([...residentProfiles(), BUTLER_PROFILE].map((p) => [p, p === BUTLER_PROFILE ? '집사' : residentName(p)]))
+    return {
+      halt: haltState(),
+      now: runningNow().map((r) => ({ ...r, name: names[r.profile] ?? r.profile })),
+      items: listActivity({ profile: profile && isResident(profile) ? profile : undefined, limit: Math.min(200, Number(url.searchParams.get('limit')) || 60) }).map((e) => ({ ...e, name: names[e.profile] ?? e.profile })),
+    }
+  },
+
+  /** 🛑 비상 정지 — 하던 일을 모두 끄고, 다시 시작을 누를 때까지 아무 일도 시작하지 않는다 (폰에서도 누를 수 있다) */
+  'POST /api/halt': async ({ body }) => {
+    const on = body?.on !== false
+    const before = haltState()
+    const state = setHalt(on, [...residentProfiles(), BUTLER_PROFILE])
+    if (on && !before.halted) addNews([{ icon: '🛑', text: `보호자가 비상 정지를 눌렀어요. 하던 일 ${state.stopped}개를 멈췄고, 다시 시작을 누를 때까지 아무 일도 하지 않아요.` }])
+    if (!on && before.halted) addNews([{ icon: '▶️', text: '보호자가 다시 시작을 눌렀어요. 주민들이 다시 일할 수 있어요.' }])
+    return { halt: state, now: runningNow() }
+  },
+
+  /** 한 주민이 하던 일만 멈춘다 (정지 표시는 켜지 않는다) */
+  'POST /api/halt/one': async ({ url, body }) => {
+    const profile = residentFrom(url, body)
+    return { stopped: killRunning(profile), now: runningNow() }
   },
 
   /** 🧠 두뇌 바꾸기 — 고를 수 있는 두뇌와 지금 두뇌 (ChatGPT 로그인 · OpenRouter 크레딧) */

@@ -27,6 +27,7 @@ import { LifePanel } from './components/LifePanel'
 import { SkillShelf } from './components/SkillShelf'
 import { MemoryBoard } from './components/MemoryBoard'
 import { ToolRack } from './components/ToolRack'
+import { ActivityPanel } from './components/ActivityPanel'
 import { WeekRecap } from './components/WeekRecap'
 import { ContestPanel } from './components/ContestPanel'
 import { VisitScene, type VisitorLook } from './components/VisitScene'
@@ -54,7 +55,7 @@ import { Modal } from './components/ui'
 import { Setup, StageUp, TitleScreen } from './components/Scenes'
 
 type Screen = 'title' | 'setup' | 'main'
-type ModalId = 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life' | 'recap' | 'contest' | 'skills' | 'brain' | 'memory' | 'tools'
+type ModalId = 'activity' | 'butler' | 'lessons' | 'talk' | 'shop' | 'room' | 'book' | 'settings' | 'village' | 'gallery' | 'work' | 'review' | 'exam' | 'stamina' | 'learning' | 'courier' | 'studio' | 'summon' | 'schedule' | 'life' | 'recap' | 'contest' | 'skills' | 'brain' | 'memory' | 'tools'
 
 export default function App() {
   const [profile, setProfile] = useState(() => activeProfile())
@@ -88,6 +89,19 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  // 🛑 비상 정지 상태 (다른 창·폰에서 눌러도 보이게 20초마다 본다)
+  const [halted, setHalted] = useState(false)
+  const loadHalt = useCallback(() => {
+    bridge
+      .activity(undefined, 1)
+      .then((r) => setHalted(r.halt.halted))
+      .catch(() => undefined)
+  }, [])
+  useEffect(() => {
+    loadHalt()
+    const t = window.setInterval(loadHalt, 20_000)
+    return () => window.clearInterval(t)
+  }, [loadHalt])
   const [runVisible, setRunVisible] = useState(true)
   const [stageUp, setStageUp] = useState<{ from: Stage; to: Stage }>()
   const [scene, setScene] = useState<ResultSceneData>()
@@ -603,6 +617,11 @@ export default function App() {
           </footer>
         </Modal>
       )}
+      {halted && (
+        <button className="halt-banner" onClick={() => setModal('activity')}>
+          🛑 비상 정지 중이에요 — 주민들이 아무 일도 하지 않아요. 눌러서 다시 시작할 수 있어요.
+        </button>
+      )}
       <header className="topbar frame">
         <h1 className="logo small" onClick={() => setScreen('title')}>
           오 나의 <span>헤르메스</span>
@@ -619,6 +638,9 @@ export default function App() {
             </button>
           )}
           {(!connected || loginNeeded) && <span className="pill warn">{!connected ? '연결 전' : '두뇌 로그인 필요'}</span>}
+          <button className={`pill halt-pill ${halted ? 'on' : ''}`} disabled={!connected} onClick={() => setModal('activity')} title="지금 하는 일 보기 · 비상 정지">
+            {halted ? '🛑 정지 중' : '🧾 활동'}
+          </button>
           <button className="pill summon-pill" disabled={!connected} onClick={() => setModal('summon')} title="@이름으로 주민을 불러 바로 일 시키기">
             📣 부르기
           </button>
@@ -780,6 +802,7 @@ export default function App() {
       )}
       {modal === 'memory' && <MemoryBoard game={game} onReview={() => setModal('review')} onClose={() => setModal(null)} />}
       {modal === 'tools' && <ToolRack game={game} imageEnabled={imageEnabled} onClose={() => setModal(null)} />}
+      {modal === 'activity' && <ActivityPanel profile={profile} name={game.name} onClose={() => setModal(null)} onChange={loadHalt} />}
       {modal === 'skills' && <SkillShelf game={game} onClose={() => setModal(null)} />}
       {modal === 'brain' && (
         <Modal title="🔮 두뇌 수정" onClose={() => setModal(null)}>

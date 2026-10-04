@@ -1,6 +1,6 @@
 import { Modal } from './ui'
 
-type Id = 'schedule' | 'lessons' | 'exam' | 'learning' | 'butler' | 'talk' | 'work' | 'summon' | 'courier' | 'studio' | 'village' | 'gallery' | 'book' | 'review' | 'stamina' | 'shop' | 'room' | 'settings' | 'life' | 'recap' | 'contest' | 'memory' | 'tools'
+type Id = 'schedule' | 'lessons' | 'exam' | 'learning' | 'butler' | 'talk' | 'work' | 'summon' | 'courier' | 'studio' | 'village' | 'gallery' | 'book' | 'review' | 'stamina' | 'shop' | 'room' | 'settings' | 'life' | 'recap' | 'contest' | 'memory' | 'tools' | 'activity'
 
 /** 방에 가구가 없거나 무엇이 어디 있는지 헷갈릴 때 — 모든 기능을 무리 지어 한눈에 */
 const GROUPS: { title: string; items: { id: Id; label: string; where: string; needsBrain?: boolean }[] }[] = [
@@ -32,6 +32,7 @@ const GROUPS: { title: string; items: { id: Id; label: string; where: string; ne
       { id: 'recap', label: '주간 결산', where: '달력' },
       { id: 'memory', label: '기억 쪽지판', where: '방 벽 쪽지판' },
       { id: 'tools', label: '도구 걸이', where: '쓸 수 있는 도구' },
+      { id: 'activity', label: '활동 기록 · 비상 정지', where: '위쪽 🧾 활동' },
       { id: 'book', label: '성장 일기', where: '책장' },
       { id: 'review', label: '기억과 스킬 · 하루 정리', where: '책장 · 침대' },
       { id: 'gallery', label: '작품실', where: '이젤' },

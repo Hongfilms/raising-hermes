@@ -1099,3 +1099,26 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .final-make { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem 0.8rem; margin-bottom: 0.7rem; border: 1px dashed var(--gold); border-radius: 12px; background: #fffaf0; }
 .final-make small { flex-basis: 100%; opacity: 0.7; }
 .work-files { margin: 0.2rem 0 0.4rem; font-size: 0.9rem; opacity: 0.75; }
+
+/* 🧾 활동 기록 · 🛑 비상 정지 */
+.halt-pill.on { background: #ffe1dc; border-color: #d9534f; color: #8f1d17; font-weight: 700; }
+.halt-banner { display: block; width: 100%; margin: 0 0 0.6rem; padding: 0.6rem 1rem; border: 2px solid #d9534f; border-radius: 12px; background: #ffe9e5; color: #8f1d17; font: inherit; font-weight: 700; cursor: pointer; text-align: center; }
+.halt-box { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.8rem; align-items: center; padding: 0.7rem 0.9rem; margin: 0.6rem 0; border: 2px solid var(--gold); border-radius: 12px; background: #fffaf0; }
+.halt-box > b { grid-column: 1; }
+.halt-box > span { grid-column: 1; font-size: 0.9rem; opacity: 0.8; }
+.halt-box > button { grid-column: 2; grid-row: 1 / span 2; }
+.halt-box.on { border-color: #d9534f; background: #ffe9e5; }
+.btn.danger { background: #d9534f; border-color: #a8302b; color: #fff; }
+.btn.danger:hover { background: #c5443f; }
+.activity-filter { display: flex; gap: 0.4rem; margin: 0.4rem 0; }
+.activity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.activity-list li { padding: 0.55rem 0.8rem; border: 1px solid #ecd9a3; border-radius: 10px; background: #fff; }
+.activity-list li.failed { border-color: #e7b3ae; background: #fff6f4; }
+.activity-head { display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; align-items: baseline; }
+.activity-head > span { flex: 1 1 12rem; min-width: 0; }
+.activity-head > small { opacity: 0.65; }
+.activity-tools { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0.35rem 0 0; }
+.activity-tools span { font-size: 0.8rem; padding: 0.05rem 0.5rem; border-radius: 999px; background: #f6efdc; }
+.activity-line { margin: 0.25rem 0 0; font-size: 0.85rem; overflow-wrap: anywhere; }
+.activity-line.dim { opacity: 0.6; }
+.activity-error { margin: 0.25rem 0 0; font-size: 0.85rem; color: #a8302b; }
