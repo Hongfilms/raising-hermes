@@ -559,23 +559,58 @@ export interface Wallet {
   key: { file: string; state: 'missing' | 'invalid' | 'ready'; loose?: boolean }
 }
 
+const OFFLINE = '브릿지에 연결할 수 없어요. 터미널에서 `node bridge/server.mjs`가 실행 중인지 확인해 주세요.'
+const wait = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
+
+/**
+ * 브릿지 부르기.
+ * 일을 시키는 요청(POST)은 ?async=1 로 보낸다 — 4초 안에 끝나면 바로 답이 오고, 더 걸리면 번호표(asyncId)를 받아 결과를 물어본다.
+ * (폰 브라우저는 60초쯤 답이 없으면 연결을 끊는다. 그림 그리는 대화처럼 오래 걸리는 일도 끊기지 않고, 잠깐 신호가 끊겨도 이어서 기다린다)
+ */
 async function call<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const method = init?.method ?? (init?.body ? 'POST' : 'GET')
   let res: Response
   try {
-    res = await fetch(`/api/${path}`, {
-      method: init?.method ?? (init?.body ? 'POST' : 'GET'),
+    res = await fetch(`/api/${path}${method === 'POST' ? (path.includes('?') ? '&' : '?') + 'async=1' : ''}`, {
+      method,
       headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
       body: init?.body ? JSON.stringify(init.body) : undefined,
     })
   } catch {
-    throw new Error('브릿지에 연결할 수 없어요. 터미널에서 `node bridge/server.mjs`가 실행 중인지 확인해 주세요.')
+    throw new Error(OFFLINE)
   }
-  const text = await res.text()
+  let text = await res.text()
   if (!text.startsWith('{')) throw new Error('브릿지가 꺼져 있어요. `node bridge/server.mjs`를 실행해 주세요.')
-  const data = JSON.parse(text)
+  let data = JSON.parse(text)
+  let status = res.status
+  if (status === 202 && data.asyncId) {
+    // 번호표를 받았다 → 끝날 때까지 물어본다 (최대 20분, 연결이 잠깐 끊기는 것은 참는다)
+    const started = Date.now()
+    let misses = 0
+    for (;;) {
+      await wait(1500)
+      if (Date.now() - started > 20 * 60_000) throw new Error('너무 오래 걸려서 기다리기를 멈췄어요. 잠시 뒤에 결과를 확인해 주세요.')
+      try {
+        const r = await fetch(`/api/async?id=${encodeURIComponent(data.asyncId)}`)
+        text = await r.text()
+        if (!text.startsWith('{')) throw new Error('not json')
+        const j = JSON.parse(text)
+        if (r.status === 401 && j.remoteLogin) window.location.assign('/')
+        if (r.status === 404) throw new Error(j.error ?? '기다리던 요청을 찾지 못했어요')
+        misses = 0
+        if (!j.done) continue
+        status = j.code
+        data = j.data
+        break
+      } catch (e) {
+        if (e instanceof Error && e.message.includes('기다리던 요청')) throw e
+        if (++misses > 40) throw new Error(OFFLINE)
+      }
+    }
+  }
   // 📱 폰 접속이 만료되면 PIN 화면으로
-  if (res.status === 401 && data.remoteLogin) window.location.assign('/')
-  if (!res.ok) throw new Error(data.error ?? `오류 ${res.status}`)
+  if (status === 401 && data.remoteLogin) window.location.assign('/')
+  if (status < 200 || status >= 300) throw new Error(data.error ?? `오류 ${status}`)
   return data as T
 }
 

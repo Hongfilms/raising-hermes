@@ -204,14 +204,35 @@ function looseImages(workdir, used) {
 function toPdf(html, pdf) {
   return new Promise((done) => {
     if (!existsSync(CHROME)) return done(false)
+    rmSync(pdf, { force: true })
     const profile = mkdtempSync(join(tmpdir(), 'omh-pdf-'))
-    const child = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${profile}`, '--no-pdf-header-footer', `--print-to-pdf=${pdf}`, pathToFileURL(html).href], { stdio: 'ignore' })
-    const timer = setTimeout(() => child.kill('SIGKILL'), 45_000)
+    // 크롬은 PDF를 다 쓰고도 바로 꺼지지 않을 때가 있다(40초 넘게 붙잡고 있는 것을 봤다) →
+    // 파일이 다 써진 것을 확인하면 기다리지 않고 우리가 끈다. 도우미 프로세스까지 함께 끄도록 묶음으로 띄운다.
+    const child = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions', `--user-data-dir=${profile}`, '--no-pdf-header-footer', `--print-to-pdf=${pdf}`, pathToFileURL(html).href], { stdio: 'ignore', detached: true })
+    let finished = false
+    let lastSize = -1
+    const stop = () => {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        child.kill('SIGKILL')
+      }
+    }
     const end = () => {
+      if (finished) return
+      finished = true
+      clearInterval(watch)
       clearTimeout(timer)
-      rmSync(profile, { recursive: true, force: true })
+      stop()
+      setTimeout(() => rmSync(profile, { recursive: true, force: true }), 500)
       done(existsSync(pdf) && statSync(pdf).size > 1000)
     }
+    const watch = setInterval(() => {
+      const size = existsSync(pdf) ? statSync(pdf).size : -1
+      if (size > 1000 && size === lastSize) return end()
+      lastSize = size
+    }, 400)
+    const timer = setTimeout(end, 30_000)
     child.on('error', end)
     child.on('close', end)
   })

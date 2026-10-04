@@ -195,6 +195,52 @@ async function brainInfo(profile) {
   }
 }
 
+const chatsRunning = new Map()
+
+/** 대화 한 번 (가벼운 말은 이 컴퓨터 두뇌, 나머지는 주민의 두뇌) */
+async function chatOnce(profile, body) {
+  // 💬 가벼운 수다는 이 컴퓨터의 두뇌가 답한다 (한도 0). 도구가 필요한 말과 "진짜로 물어보기"는 그대로 Hermes로.
+  if (routingSettings().enabled && body.via !== 'hermes') {
+    const route = classify(body.message)
+    if (route.where === 'local') {
+      const text = await localReply(profile, body.message, Array.isArray(body.history) ? body.history : []).catch(() => null)
+      if (text) {
+        pushLocal(profile, body.message, text)
+        return { text, images: [], via: 'local', why: route.why, usage: { total_tokens: 0 } }
+      }
+    }
+  }
+
+  const sessionFile = join(profileDir(profile), 'workspace', CHAT_SESSION_FILE)
+  // 이어가던 대화는 시작할 때의 두뇌에 묶여 있다 → 두뇌가 바뀌었으면 이어가지 않고 새 대화로 시작한다
+  // (안 그러면 화면에는 새 두뇌인데 실제로는 예전 두뇌가 계속 답한다. 기억과 스킬은 그대로 남는다)
+  const brainNow = (({ provider, model }) => `${provider}/${model}`)(residentInfo(profile))
+  const brainFile = `${sessionFile}-brain`
+  const brainThen = readText(brainFile).trim() || (brainNow.startsWith('openai-codex/') ? brainNow : '')
+  const resume = brainThen === brainNow ? readText(sessionFile).trim() || undefined : undefined
+  const imagesBefore = new Set(galleryItems(profile).map((i) => i.id))
+  // 대화는 가벼운 도구만 켠다 (도구 설명서가 매 호출 비용의 대부분) — 파일을 만드는 큰 일은 📮 일 맡기기로
+  const toolsets = [...CHAT_TOOLSETS, ...(residentInfo(profile).imageEnabled ? ['image_gen'] : [])]
+  // 그사이 로컬 두뇌가 대신 답한 가벼운 대화가 있으면 한 번만 앞에 붙여 흐름을 잇는다
+  const message = `${flushPrefix(profile)}${body.message}`
+  let res = await oneshot(profile, message, { resume, toolsets, timeoutMs: 300_000 })
+  if (res.failed && resume) res = await oneshot(profile, message, { toolsets, timeoutMs: 300_000 }) // 세션이 사라졌으면 새로 시작
+  spend('chat', res.usage?.total_tokens, residentName(profile))
+  if (res.failed) {
+    // 한도가 바닥났거나 두뇌가 응답하지 않으면, 이 컴퓨터의 두뇌가 대신 말상대가 된다 (일은 하지 못한다고 분명히 알린다)
+    const text = await localReply(profile, body.message, Array.isArray(body.history) ? body.history : []).catch(() => null)
+    if (text) return { text: `${text}\n\n(지금은 진짜 두뇌를 쓸 수 없어서 이 컴퓨터의 두뇌로 답했어요. 일은 아직 못 해요 — ${friendlyError(res)})`, images: [], via: 'local', why: 'fallback', usage: { total_tokens: 0 } }
+    throw new HttpError(502, friendlyError(res))
+  }
+  if (res.usage?.session_id) {
+    writeFileSync(sessionFile, res.usage.session_id)
+    writeFileSync(brainFile, brainNow)
+  }
+  // 대화 중에 그린 그림은 답과 함께 돌려준다 (작품실에도 자동으로 모인다)
+  const images = galleryItems(profile).filter((i) => !imagesBefore.has(i.id)).map((i) => i.id).slice(0, 6)
+  return { text: res.text, images, via: 'hermes', usage: summarizeUsage(res.usage) }
+}
+
 const runningJob = () => [...jobs.values()].find((j) => j.status === 'running')
 
 /** 주민의 수업 폴더 (수업 id는 영문·숫자·-_ 만 허용) */
@@ -995,47 +1041,12 @@ const routes = {
   'POST /api/chat': async ({ url, body }) => {
     const profile = residentFrom(url, body)
     if (!body.message?.trim()) throw new HttpError(400, '메시지가 비어 있어요')
-
-    // 💬 가벼운 수다는 이 컴퓨터의 두뇌가 답한다 (한도 0). 도구가 필요한 말과 "진짜로 물어보기"는 그대로 Hermes로.
-    if (routingSettings().enabled && body.via !== 'hermes') {
-      const route = classify(body.message)
-      if (route.where === 'local') {
-        const text = await localReply(profile, body.message, Array.isArray(body.history) ? body.history : []).catch(() => null)
-        if (text) {
-          pushLocal(profile, body.message, text)
-          return { text, images: [], via: 'local', why: route.why, usage: { total_tokens: 0 } }
-        }
-      }
-    }
-
-    const sessionFile = join(profileDir(profile), 'workspace', CHAT_SESSION_FILE)
-    // 이어가던 대화는 시작할 때의 두뇌에 묶여 있다 → 두뇌가 바뀌었으면 이어가지 않고 새 대화로 시작한다
-    // (안 그러면 화면에는 새 두뇌인데 실제로는 예전 두뇌가 계속 답한다. 기억과 스킬은 그대로 남는다)
-    const brainNow = (({ provider, model }) => `${provider}/${model}`)(residentInfo(profile))
-    const brainFile = `${sessionFile}-brain`
-    const brainThen = readText(brainFile).trim() || (brainNow.startsWith('openai-codex/') ? brainNow : '')
-    const resume = brainThen === brainNow ? readText(sessionFile).trim() || undefined : undefined
-    const imagesBefore = new Set(galleryItems(profile).map((i) => i.id))
-    // 대화는 가벼운 도구만 켠다 (도구 설명서가 매 호출 비용의 대부분) — 파일을 만드는 큰 일은 📮 일 맡기기로
-    const toolsets = [...CHAT_TOOLSETS, ...(residentInfo(profile).imageEnabled ? ['image_gen'] : [])]
-    // 그사이 로컬 두뇌가 대신 답한 가벼운 대화가 있으면 한 번만 앞에 붙여 흐름을 잇는다
-    const message = `${flushPrefix(profile)}${body.message}`
-    let res = await oneshot(profile, message, { resume, toolsets, timeoutMs: 300_000 })
-    if (res.failed && resume) res = await oneshot(profile, message, { toolsets, timeoutMs: 300_000 }) // 세션이 사라졌으면 새로 시작
-    spend('chat', res.usage?.total_tokens, residentName(profile))
-    if (res.failed) {
-      // 한도가 바닥났거나 두뇌가 응답하지 않으면, 이 컴퓨터의 두뇌가 대신 말상대가 된다 (일은 하지 못한다고 분명히 알린다)
-      const text = await localReply(profile, body.message, Array.isArray(body.history) ? body.history : []).catch(() => null)
-      if (text) return { text: `${text}\n\n(지금은 진짜 두뇌를 쓸 수 없어서 이 컴퓨터의 두뇌로 답했어요. 일은 아직 못 해요 — ${friendlyError(res)})`, images: [], via: 'local', why: 'fallback', usage: { total_tokens: 0 } }
-      throw new HttpError(502, friendlyError(res))
-    }
-    if (res.usage?.session_id) {
-      writeFileSync(sessionFile, res.usage.session_id)
-      writeFileSync(brainFile, brainNow)
-    }
-    // 대화 중에 그린 그림은 답과 함께 돌려준다 (작품실에도 자동으로 모인다)
-    const images = galleryItems(profile).filter((i) => !imagesBefore.has(i.id)).map((i) => i.id).slice(0, 6)
-    return { text: res.text, images, via: 'hermes', usage: summarizeUsage(res.usage) }
+    // 같은 말을 다시 보내면(답을 기다리다 또 누름) 새로 일하지 않고, 하고 있던 답을 같이 기다린다
+    const key = `${profile}\n${String(body.message).trim()}`
+    if (chatsRunning.has(key)) return chatsRunning.get(key)
+    const answer = chatOnce(profile, body).finally(() => chatsRunning.delete(key))
+    chatsRunning.set(key, answer)
+    return answer
   },
 
   'POST /api/butler': async ({ body }) => {
@@ -1869,12 +1880,42 @@ const routes = {
   },
 }
 
+/**
+ * ⏳ 오래 걸리는 요청 (그림 그리는 대화, 집사 상담, 두뇌 바꾸기…)
+ * 폰 브라우저는 60초쯤 답이 없으면 연결을 끊는다 → 브릿지는 일을 끝냈는데 화면에는 "브릿지에 연결할 수 없어요"가 뜨고,
+ * 다시 보내면 같은 일을 두 번 한다 (실제로 겪은 일: 미르가 그림을 두 장 그리고 폰에는 아무것도 안 보임).
+ * 그래서 화면은 POST에 ?async=1 을 붙여 보내고, 4초 안에 안 끝나면 번호표만 받아 가서 /api/async 로 결과를 물어본다.
+ */
+const SLOW_AFTER_MS = Number(process.env.OMH_SLOW_AFTER_MS ?? 4000)
+const slowJobs = new Map() // id → { at, done: null | { code, data } }
+const outcome = (out) => (Array.isArray(out) ? { code: out[0], data: out[1] } : { code: 200, data: out })
+const failure = (error) => ({ code: error instanceof HttpError ? error.code : 500, data: { error: String(error?.message ?? error) } })
+
 /** 요청 하나를 routes로 처리한다 — 로컬 창구와 📱 폰 창구(PIN 로그인 후)가 함께 쓴다 */
 async function handleApi(req, res, url) {
+  // 번호표로 결과 묻기
+  if (req.method === 'GET' && url.pathname === '/api/async') {
+    for (const [id, j] of slowJobs) if (Date.now() - j.at > 30 * 60_000) slowJobs.delete(id)
+    const job = slowJobs.get(url.searchParams.get('id') ?? '')
+    if (!job) return send(res, 404, { error: '기다리던 요청을 찾지 못했어요. 다시 시도해 주세요.' })
+    return send(res, 200, job.done ? { done: true, ...job.done } : { done: false })
+  }
   const handler = routes[`${req.method} ${url.pathname}`]
   if (!handler) return send(res, 404, { error: 'not found' })
   try {
     const body = req.method === 'POST' ? await readBody(req) : undefined
+    if (req.method === 'POST' && url.searchParams.get('async') === '1') {
+      const settled = Promise.resolve()
+        .then(() => handler({ req, url, body }))
+        .then(outcome, failure)
+      const quick = await Promise.race([settled, new Promise((r) => setTimeout(() => r(null), SLOW_AFTER_MS))])
+      if (quick && !quick.data?.__raw) return send(res, quick.code, quick.data)
+      const id = randomUUID()
+      const job = { at: Date.now(), done: null }
+      slowJobs.set(id, job)
+      void settled.then((r) => (job.done = r.data?.__raw ? { code: 500, data: { error: '이 요청은 기다렸다 받을 수 없어요' } } : r))
+      return send(res, 202, { asyncId: id })
+    }
     const out = await handler({ req, url, body })
     if (out?.__raw) {
       res.writeHead(200, {
