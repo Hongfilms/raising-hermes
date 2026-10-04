@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GameState } from '../game/types'
 import { bridge, type WorldActor, type WorldInfo } from '../agent/bridge'
 import { art } from '../assets/art'
+import { Chibi } from '../components/Chibi'
 import { josa } from '../game/josa'
 import type { VillageAction } from './VillageMap'
 
@@ -229,7 +230,7 @@ export function IsoVillage({ game, onGoHome, onOpen, onEnter }: { game: GameStat
       el: (
         <button key={a.id} className={`v-actor ${a.kind} ${a.busy ? 'busy' : ''}`} style={{ left: `${p.x}%`, bottom: `${100 - p.y}%` }} onClick={() => speakTo(a)} aria-label={`${a.name} — ${a.label}`}>
           {bubble && bubble.until > now && <span className="hero-bubble">{bubble.text}</span>}
-          {src ? <img src={src} alt="" draggable={false} style={{ transform: `scaleX(${j.flip ? -1 : 1})` }} /> : <span className="v-dot">{a.name.slice(0, 1)}</span>}
+          {src ? <Chibi name={a.id} src={src} flip={j.flip} /> : <span className="v-dot">{a.name.slice(0, 1)}</span>}
           <span className="v-name">{a.name}</span>
         </button>
       ),

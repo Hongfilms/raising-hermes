@@ -198,8 +198,27 @@ export function pickMain(workdir, report = '') {
   return data.length === 1 ? data[0].name : null
 }
 
-/** 자료의 항목 이름을 읽기 좋게 (source_id → source id) */
-const label = (key) => esc(String(key).replace(/_/g, ' '))
+/** 자료 파일에 자주 나오는 항목 이름 → 한국어 (모르는 낱말은 그대로 둔다) */
+const WORDS = {
+  title: '제목', name: '이름', purpose: '목적', summary: '요약', description: '설명', note: '메모', notes: '메모', source: '출처', sources: '출처',
+  url: '주소', link: '주소', author: '저자', organization: '기관', date: '날짜', publication: '발행', year: '연도', type: '종류', id: '번호',
+  claim: '주장', claims: '주장', caution: '주의', quality: '품질', checks: '점검', check: '점검', citation: '인용', style: '형식', basis: '근거',
+  used: '쓰임', for: '', in: '', text: '본문', map: '연결', to: '→', supporting: '뒷받침', bibliographic: '서지', journal: '학술지', volume: '권호',
+  or: '·', and: '·', items: '항목', item: '항목', steps: '단계', step: '단계', result: '결과', results: '결과', total: '합계', price: '가격',
+  cost: '비용', budget: '예산', plan: '계획', schedule: '일정', week: '주', day: '날', task: '할 일', tasks: '할 일', status: '상태', priority: '우선순위',
+  risk: '위험', risks: '위험', reason: '이유', example: '예시', examples: '예시', category: '분류', count: '개수', amount: '금액', document: '문서',
+}
+/** 자료의 항목 이름을 읽기 좋게 (source_id → 출처 번호) */
+const label = (key) =>
+  esc(
+    String(key)
+      .split(/[_\s]+/)
+      .map((w) => WORDS[w.toLowerCase()] ?? w)
+      .filter(Boolean)
+      .join(' ')
+      .replace(/\s*([·→])\s*/g, ' $1 ')
+      .trim() || String(key),
+  )
 const scalar = (v) => v === null || ['string', 'number', 'boolean'].includes(typeof v)
 function scalarHtml(v) {
   if (v === null || v === '') return '<span class="none">—</span>'

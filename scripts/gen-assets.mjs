@@ -133,6 +133,12 @@ if (!only || only === 'title') {
 // 🎞️ 움직임 프레임 — 방 안 2등신 모습의 눈 깜빡임·날갯짓 (한 장에 네 칸). ChatGPT 한도를 쓰므로 `--only sprites`로만 그린다.
 // 결과는 art-src/iso/anim/<이름>.png → scripts/sprite-split.py 가 잘라서 게임용으로 만든다.
 if (only === 'sprites') {
+  const SHEET =
+    'Sprite sheet for a 2D game: a 2x2 grid of four equally sized square cells on a flat pure white background. ' +
+    'Every cell shows the exact same chibi character as the reference image — same face, hair, outfit, colors, proportions, the same three-quarter isometric view — ' +
+    'drawn at the same size and standing at the same spot in the center of its cell, full body with a margin around it. '
+  const END = 'Flat pure white background everywhere, plain cells with empty space between the characters.'
+  // 주민: 눈과 날개만 움직인다
   for (const name of ['char-spirit-girl-3-reasoning', 'char-human-girl-2-reasoning', 'char-demon-boy-2-art']) {
     jobs.push({
       file: join(originals, 'iso', 'anim', `${name}.png`),
@@ -140,15 +146,30 @@ if (only === 'sprites') {
       background: 'opaque',
       ref: join(originals, 'iso', `${name}.png`),
       prompt:
-        'Sprite sheet for a 2D game: a 2x2 grid of four equally sized square cells on a flat pure white background. ' +
-        'Every cell shows the exact same chibi character as the reference image — same face, hair, outfit, colors, proportions, the same three-quarter isometric view — ' +
-        'drawn at the same size and standing at the same spot in the center of its cell, full body with a margin around it. ' +
+        SHEET +
         'Only the eyes and the wings change between cells. ' +
         'Top-left cell: exactly like the reference, eyes open, wings relaxed. ' +
         'Top-right cell: eyes gently closed in a blink, wings relaxed. ' +
         'Bottom-left cell: eyes open, wings lifted and spread upward. ' +
         'Bottom-right cell: eyes open, wings lowered and folded down. ' +
-        'Flat pure white background everywhere, plain cells with empty space between the characters.',
+        END,
+    })
+  }
+  // 마을 사람: 날개가 없으니 눈 깜빡임과 몸의 작은 흔들림 (발은 제자리)
+  for (const name of ['npc-lumi', 'npc-felix', 'npc-mocha', 'npc-dotori', 'npc-bolt', 'npc-sage']) {
+    jobs.push({
+      file: join(originals, 'iso', 'anim', `${name}.png`),
+      size: '1024x1024',
+      background: 'opaque',
+      ref: join(originals, 'village', `${name}.png`),
+      prompt:
+        SHEET +
+        'The feet stay planted at the same spot in every cell; only the eyes and a small idle sway change. ' +
+        'Top-left cell: exactly like the reference, eyes open. ' +
+        'Top-right cell: eyes gently closed in a blink, same pose. ' +
+        'Bottom-left cell: eyes open, head and shoulders tilted slightly to the left, hair and clothes swaying a little. ' +
+        'Bottom-right cell: eyes open, head and shoulders tilted slightly to the right, one hand lifted a little. ' +
+        END,
     })
   }
 }

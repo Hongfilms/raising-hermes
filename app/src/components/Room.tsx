@@ -6,6 +6,7 @@ import { cellUnder, freeCell, itemCell, itemPos, occupied, placedItems, storedIt
 import { animOf, art } from '../assets/art'
 import { HermesSprite } from './HermesSprite'
 import { josa } from '../game/josa'
+import { useChibiFrame } from './Chibi'
 
 type Mood = 'happy' | 'normal' | 'tired' | 'upset'
 
@@ -158,37 +159,7 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
   // 🎞️ 움직임 프레임이 있으면 눈을 깜빡이고 날갯짓을 한다
   const anim = own ? animOf(ownName) : undefined
   const animKey = anim?.frames[0]
-  const [frame, setFrame] = useState(0)
-  useEffect(() => {
-    if (!animKey || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-    // 날갯짓: 기본 → 올림 → 기본 → 내림을 천천히 되풀이하고, 몇 초에 한 번 눈을 깜빡인다
-    const seq = [0, 2, 0, 3]
-    let k = 0
-    let blinking = false
-    const flap = window.setInterval(() => {
-      k = (k + 1) % seq.length
-      if (!blinking) setFrame(seq[k])
-    }, 440)
-    let wait = 0
-    let open = 0
-    const blink = () => {
-      wait = window.setTimeout(() => {
-        blinking = true
-        setFrame(1)
-        open = window.setTimeout(() => {
-          blinking = false
-          setFrame(seq[k])
-        }, 170)
-        blink()
-      }, 2600 + Math.random() * 3400)
-    }
-    blink()
-    return () => {
-      window.clearInterval(flap)
-      window.clearTimeout(wait)
-      window.clearTimeout(open)
-    }
-  }, [animKey])
+  const frame = useChibiFrame(animKey)
   const heroW = (own ? 12 * Math.max(0.8, STAGE_SCALE[stage]) : 12 * STAGE_SCALE[stage]) * (floor.halfW / 46) * (anim?.scale ?? 1)
 
   const pick = (item: RoomItem) => {

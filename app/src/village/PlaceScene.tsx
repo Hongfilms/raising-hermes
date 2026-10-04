@@ -4,6 +4,7 @@ import { bridge } from '../agent/bridge'
 import { art } from '../assets/art'
 import { josa } from '../game/josa'
 import { actorArt, NPC_CHOICES } from './IsoVillage'
+import { Chibi } from '../components/Chibi'
 import type { VillageAction } from './VillageMap'
 
 type PlaceId = 'library' | 'workshop' | 'training' | 'cafe' | 'shop'
@@ -184,7 +185,7 @@ export function PlaceScene({ place, guardianTitle, onLeave, onOpen }: { place: P
       y: q.y,
       el: (
         <button key={a.id} className={`v-actor tall ${a.kind}`} style={{ left: `${q.x}%`, bottom: `${100 - q.y}%` }} onClick={() => speak(a)} aria-label={a.name}>
-          {src ? <img src={src} alt="" draggable={false} /> : <span className="v-dot">{a.name.slice(0, 1)}</span>}
+          {src ? <Chibi name={a.id} src={src} /> : <span className="v-dot">{a.name.slice(0, 1)}</span>}
           <span className="v-name">{a.name}</span>
         </button>
       ),
