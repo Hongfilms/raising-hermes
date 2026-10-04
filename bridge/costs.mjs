@@ -8,6 +8,7 @@
 import { runProfile, oneshot } from './hermes.mjs'
 import { DOMAINS, LESSON_TOOLSETS } from './curriculum.mjs'
 import { learnedSkills, reviewAction } from './review.mjs'
+import { applySkill, skillGuide } from './skills.mjs'
 
 /** 대화는 가벼운 도구만: 파일·터미널처럼 큰 일은 📮 일 맡기기로 */
 export const CHAT_TOOLSETS = ['web', 'skills', 'memory', 'vision']
@@ -120,14 +121,17 @@ export async function mergeSkills(profile, keep, drop) {
 두 스킬 "${keep}"와 "${drop}"는 내용이 겹쳐.
 할 일 (반드시 모두):
 1) skill_view로 두 스킬을 읽어.
-2) skill_manage patch로 "${keep}"에 "${drop}"의 쓸모 있는 절차·주의점을 빠짐없이 합쳐. 겹치는 내용은 한 번만 쓰고, 설명(description)은 두 쓰임을 모두 담게 한국어로 고쳐.
+2) "${keep}"에 "${drop}"의 쓸모 있는 절차·주의점을 빠짐없이 합친 전체 내용을 아래 방법으로 적어. 겹치는 내용은 한 번만 쓰고, 설명(description)은 두 쓰임을 모두 담게 한국어로 써.
+${skillGuide(keep)}
 3) "${drop}"는 고치거나 지우지 마 (보관함으로는 오마이헤르메스가 옮긴다).
 4) 마지막 줄에 RESULT: 합침 완료 를 출력해.
 
-비용 예산: skill_view 두 번, skill_manage 한 번. 파일 검색 금지.`
+비용 예산: skill_view 두 번. 파일 검색 금지.`
   const res = await oneshot(profile, prompt, { toolsets: ['skills'], reasoning: 'low', timeoutMs: 300_000 })
-  const ok = !res.failed && /RESULT:\s*합침 완료/.test(res.text)
+  // 📚 합친 내용을 책장에 꽂는다 (한 번 실행에서는 skill_manage가 없다). 꽂지 못했으면 아무것도 치우지 않는다
+  const saved = res.failed ? { saved: false, reason: res.error } : applySkill(profile, res.text, { name: keep, category: 'productivity' })
+  const ok = saved.saved && /RESULT:\s*합침 완료/.test(res.text)
   if (ok) await reviewAction(profile, { action: 'archive', id: drop })
   weightCache.delete(profile)
-  return { ok, error: res.failed ? res.error : ok ? null : '합치기 보고가 없어서 원래 스킬은 그대로 두었어요', tokens: res.usage?.total_tokens ?? 0 }
+  return { ok, error: res.failed ? res.error : ok ? null : `합치지 못해서 원래 스킬은 그대로 두었어요${saved.reason ? ` (${saved.reason})` : ''}`, tokens: res.usage?.total_tokens ?? 0 }
 }
