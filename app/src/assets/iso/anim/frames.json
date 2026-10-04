@@ -10,5 +10,29 @@
   "char-spirit-girl-3-reasoning": {
     "frames": 4,
     "scale": 1.073
+  },
+  "npc-bolt": {
+    "frames": 4,
+    "scale": 1.0
+  },
+  "npc-dotori": {
+    "frames": 4,
+    "scale": 1.0
+  },
+  "npc-felix": {
+    "frames": 4,
+    "scale": 1.0
+  },
+  "npc-lumi": {
+    "frames": 4,
+    "scale": 1.0
+  },
+  "npc-mocha": {
+    "frames": 4,
+    "scale": 1.0
+  },
+  "npc-sage": {
+    "frames": 4,
+    "scale": 1.0
   }
 }
