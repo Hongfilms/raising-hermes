@@ -17,6 +17,7 @@ import { basename, extname, join, resolve, sep } from 'node:path'
 import { AGENT_PROFILE, CONTAINER_LESSONS, isDockerSandbox, lessonsDir, oneshot, profileDir, readText, setupProfiles, status } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
 import { FINAL_PREFIX, finishDeliverable } from './finish.mjs'
+import { applySkill } from './skills.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { OR_BRAINS, saveSettings, wallet } from './openrouter.mjs'
@@ -396,6 +397,12 @@ async function runLesson(job) {
         ? workPrompt(lesson, goal, toolCwd, { imageEnabled, hasReference: !!lesson.reference, guardianTitle: residentInfo(profile).meta.guardianTitle })
         : lessonPrompt(lesson, goal, toolCwd, previous, { imageEnabled, hasReference: !!lesson.reference })) + media + (isWork ? workplaceGuide(profile) : ''), { cwd, toolCwd, toolsets, reasoning, model: job.settings.model, timeoutMs: 20 * 60_000 })
     if (mediaKey) revokeKey(mediaKey)
+    // 📚 주민이 보고에 적은 스킬을 책장에 꽂는다 (Hermes가 한 번 실행에서는 skill_manage를 숨겨서 브릿지가 대신 한다). 시험은 스킬을 만들지 않는다
+    if (!isExam && !res.failed) {
+      const sk = applySkill(profile, res.text, { name: lesson.skillName, category: (DOMAINS[lesson.domain] ?? DOMAINS.planning).category })
+      res.text = sk.text
+      job.settings.skill = sk.saved ? (sk.created ? '새로 만듦' : '고침') : sk.reason
+    }
     // 그림 도구가 캐시에 저장한 그림을 수업 폴더 images/ 로 가져온다 (에이전트가 복사를 못 했어도 결과물로 보이게)
     if (imageEnabled && existsSync(cacheImages)) {
       const fresh = readdirSync(cacheImages).filter((f) => !imagesBefore.has(f) && IMAGE_EXT.has(extname(f).toLowerCase()))

@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_PROFILE, BUTLER_PROFILE, lessonsDir, oneshot } from './hermes.mjs'
 import { josa, particle } from './village.mjs'
+import { skillGuide } from './skills.mjs'
 
 /**
  * 수업 분야별 도구 꾸러미. 스킬·기억 저장(skills, memory)과 결과물 파일(file)은 모든 수업에 필요하다.
@@ -26,7 +27,7 @@ export const LESSON_TOOLSETS = {
 export const LESSON_WEB_BUDGET = `비용 예산 (꼭 지켜):
 - web_search는 최대 3번, web_extract는 최대 1번(페이지 2개까지). 검색 결과 요약으로 충분하면 추출하지 마.
 - 결과물은 완성한 뒤 write_file 한 번으로 저장하고, 다시 읽거나 고쳐 쓰지 마.
-- 스킬 저장은 skill_manage 한 번으로 끝내.
+- 스킬은 마지막 보고에 한 번만 적어 (아래 "스킬 저장 방법").
 `
 
 /**
@@ -231,7 +232,8 @@ ${LESSON_TOOLSETS[lesson.domain]?.includes('web') ? LESSON_WEB_BUDGET + WEB_RULE
 - 패키지 전역 설치, 시스템 설정 변경, 로그인, 결제, 메시지 발송은 하지 마.
 
 수업 마무리 (반드시 모두 수행):
-1) 이번에 익힌 재사용 가능한 절차를 skill_manage 도구로 이름 ${lesson.skillName}, category ${domain.category} 인 스킬로 저장해. 이미 있으면 patch로 더 낫게 고쳐. 스킬 설명(description)과 본문은 한국어로 써.
+1) 이번에 익힌 재사용 가능한 절차를 ${lesson.skillName} 스킬로 남겨. 이미 있으면 더 낫게 고쳐.
+${skillGuide(lesson.skillName)}
 2) memory 도구로 이번 수업에서 배운 핵심을 한 줄 저장해.
 3) 만든 결과물 파일 이름을 알려주고, 마지막 줄에 RESULT: 성공 또는 RESULT: 실패 - 이유 를 출력해.`
 }
@@ -267,7 +269,8 @@ ${LESSON_TOOLSETS[lesson.domain]?.includes('web') ? LESSON_WEB_BUDGET + WEB_RULE
 - 패키지 전역 설치, 시스템 설정 변경, 로그인, 결제, 메시지 발송은 하지 마.
 
 마무리 (반드시 모두 수행):
-1) 이 일을 하며 알게 된 ${who} 맞춤 요령(선호하는 형식·말투·기준·주의점)을 skill_manage 도구로 이름 ${lesson.skillName}, category ${domain.category} 인 스킬에 저장해. 이미 있으면 patch로 보태. 설명과 본문은 한국어로 써.
+1) 이 일을 하며 알게 된 ${who} 맞춤 요령(선호하는 형식·말투·기준·주의점)을 ${lesson.skillName} 스킬에 보태. 이미 있으면 읽고 보탠 전체를 다시 적어.
+${skillGuide(lesson.skillName)}
 2) ${who}에 대해 새로 알게 된 점이 있을 때만 memory 도구로 한 줄 저장해.
 3) 만든 결과물 파일 이름과 한두 줄 요약을 알려주고, 마지막 줄에 RESULT: 성공 또는 RESULT: 실패 - 이유 를 출력해.`
 }

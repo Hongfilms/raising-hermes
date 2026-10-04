@@ -9,6 +9,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { BUTLER_PROFILE, oneshot } from './hermes.mjs'
 import { diff, snapshot } from './growth.mjs'
+import { applySkill, skillGuide } from './skills.mjs'
 import { DOMAINS, LESSON_TOOLSETS, WEB_RULES_FOR_GRADER } from './curriculum.mjs'
 
 export const PASS_SCORE = 60
@@ -245,13 +246,15 @@ ${grade?.improvements?.length ? `집사가 짚은 개선점: ${grade.improvement
 
 이건 보호자가 너를 직접 훈련하는 시간이야. 보호자의 기준이 집사 채점보다 우선이야.
 할 일 (반드시 모두):
-1) skill_view로 ${lesson.skillName} 스킬을 읽고, ${liked ? '보호자가 좋아한 점이 다음에도 반복되도록' : '보호자가 아쉬워한 점이 다시 생기지 않도록'} skill_manage patch로 한 번에 고쳐.
+1) skill_view로 ${lesson.skillName} 스킬을 읽고, ${liked ? '보호자가 좋아한 점이 다음에도 반복되도록' : '보호자가 아쉬워한 점이 다시 생기지 않도록'} 스킬을 고쳐 (고친 전체 내용을 아래 방법으로 적어).
+${skillGuide(lesson.skillName)}
 2) memory 도구로 보호자의 기준이나 취향을 한 줄 저장해.
 3) 마지막 줄에 RESULT: 반영 완료 를 출력해.
 
-비용 예산: 파일 검색 금지, skill_manage 한 번, memory 한 번.`
+비용 예산: 파일 검색 금지, skill_view 한 번, memory 한 번.`
   const before = await snapshot(profile)
   const res = await oneshot(profile, prompt, { toolsets: ['skills', 'memory'], reasoning: 'low', timeoutMs: 300_000 })
+  if (!res.failed) res.text = applySkill(profile, res.text, { name: lesson.skillName, category: (DOMAINS[lesson.domain] ?? DOMAINS.planning).category }).text
   const after = await snapshot(profile)
   const learned = diff(before, after)
   return {

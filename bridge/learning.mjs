@@ -18,6 +18,7 @@ import { DOMAINS, LESSON_TOOLSETS, LESSON_WEB_BUDGET, artGuideFor, lessonReasoni
 import { EXAMS, examLesson, examPrompt, examToolsets } from './exams.mjs'
 import { gradeLesson } from './grading.mjs'
 import { learnedSkills, reviewAction } from './review.mjs'
+import { applySkill, skillGuide } from './skills.mjs'
 import { readSave } from './saves.mjs'
 import { VILLAGE_RESERVE, accountStamina, staminaDelta } from './stamina.mjs'
 import { isResident, josa, particle, residentInfo, residentName, residentProfiles } from './village.mjs'
@@ -265,7 +266,8 @@ ${LESSON_TOOLSETS[domain]?.includes('web') ? LESSON_WEB_BUDGET : ''}
 
 마무리 (반드시 모두 수행):
 1) 먼저 skill_view로 ${skillName} 스킬이 있으면 읽고, 그 절차를 따라 과제를 해.
-2) 끝나면 약점 "${weakness}"${particle(weakness, '이', '가')} 다시 생기지 않게 하는 구체적인 절차·점검 항목을 skill_manage로 ${skillName} 스킬(category ${d.category})에 반영해. 이미 있으면 patch, 없으면 새로 만들어. 다른 스킬은 고치지 마. 설명과 본문은 한국어로.
+2) 끝나면 약점 "${weakness}"${particle(weakness, '이', '가')} 다시 생기지 않게 하는 구체적인 절차·점검 항목을 ${skillName} 스킬에 반영해. 다른 스킬은 고치지 마.
+${skillGuide(skillName)}
 3) 만든 결과물 파일 이름을 알려주고, 마지막 줄에 RESULT: 성공 또는 RESULT: 실패 - 이유 를 출력해.`
 }
 
@@ -277,10 +279,11 @@ function reflectPrompt({ skillName, score, improvements, weakCriteria }) {
 
 할 일 (반드시 모두):
 1) skill_view로 ${skillName} 스킬을 읽어.
-2) 위 고칠 점이 다음에는 생기지 않도록 skill_manage patch로 ${josa(skillName, '을', '를')} 한 번에 고쳐. 막연한 다짐이 아니라 따라 할 수 있는 점검 항목으로 써. 다른 스킬은 고치지 마.
+2) 위 고칠 점이 다음에는 생기지 않도록 ${josa(skillName, '을', '를')} 고쳐. 막연한 다짐이 아니라 따라 할 수 있는 점검 항목으로 써. 다른 스킬은 고치지 마.
+${skillGuide(skillName)}
 3) 마지막 줄에 RESULT: 반영 완료 를 출력해.
 
-비용 예산: 파일 검색 금지, skill_view 한 번, skill_manage 한 번.`
+비용 예산: 파일 검색 금지, skill_view 한 번.`
 }
 
 /** 순환 전 스킬 전부의 사본 (작아서 통째로) */
@@ -385,6 +388,8 @@ export async function runLearningCycle(job, { spend, addNews, josa }) {
     collectImages(profile, cwd, cache)
     add(res.usage?.total_tokens)
     if (res.failed) throw new Error(`연습을 끝내지 못했어요: ${res.error}`)
+    // 📚 보고에 적은 스킬을 책장에 꽂는다 (한 번 실행에서는 skill_manage가 없다)
+    res.text = applySkill(profile, res.text, { name: plan.skillName, category: (DOMAINS[target.domain] ?? DOMAINS.planning).category }).text
 
     job.phase = '집사가 연습을 채점하는 중'
     const grade = await gradeLesson({ lesson, goal: null, workdir: cwd, report: res.text, agentName: name })
@@ -402,6 +407,7 @@ export async function runLearningCycle(job, { spend, addNews, josa }) {
       })
       failIfQuota(r)
       add(r.usage?.total_tokens)
+      if (!r.failed) r.text = applySkill(profile, r.text, { name: plan.skillName, category: (DOMAINS[target.domain] ?? DOMAINS.planning).category }).text
       cycle.reflected = !r.failed && /RESULT:\s*반영 완료/.test(r.text)
     }
     cycle.changedSkills = await changedSkills(profile, before)
