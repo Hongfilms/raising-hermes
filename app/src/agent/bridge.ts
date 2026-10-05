@@ -435,7 +435,9 @@ export interface CourierRequest {
   domain: Domain
   title: string
   task: string
-  source: 'rule' | 'local'
+  source: 'rule' | 'local' | 'jev'
+  /** 🧭 Jev가 본 "조심할 일"일 가능성 (0~1) — 0.5 넘으면 알아서 시작하지 않는다 */
+  risk?: number
   profile: string | null
   profileName: string | null
   why: string
@@ -591,6 +593,16 @@ export interface ActivityEntry {
   web: string[]
   drew: number
 }
+/** 🧭 Jev 길잡이 — OpenRouter의 결정 모델에게 "어디로 보낼까 · 위험한가"를 묻는다 */
+export interface JevStatus {
+  enabled: boolean
+  hasKey: boolean
+  ready: boolean
+  calls: number
+  usd: number
+  misses: number
+  lastError: string | null
+}
 export interface HaltState {
   halted: boolean
   at: number | null
@@ -723,6 +735,9 @@ export const bridge = {
   finishLesson: (profile: string, lessonId: string, title?: string) =>
     call<{ final: { html: string; pdf: string | null; title: string }; files: FileEntry[] }>('lessons/finish', { body: { profile, lesson: lessonId, title } }),
   openLessonDoc: (profile: string, lessonId: string, name: string) => call<{ ok: boolean }>('lessons/open', { body: { profile, lesson: lessonId, name } }),
+  /** 🧭 Jev 길잡이 상태 · 켜고 끄기 */
+  jev: () => call<JevStatus>('jev'),
+  setJev: (enabled: boolean) => call<JevStatus>('jev', { body: { enabled } }),
   /** 🧾 활동 기록과 지금 하는 일 (limit 0이면 상태만) */
   activity: (profile?: string, limit = 60) => call<ActivityInfo>(`activity?limit=${limit}${profile ? `&${q(profile)}` : ''}`),
   /** 🛑 비상 정지 켜기·끄기 */

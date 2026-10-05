@@ -14,6 +14,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameS
 import { extname, join } from 'node:path'
 import { DOMAINS } from './curriculum.mjs'
 import { thinkJson } from './localbrain.mjs'
+import { judgeRequest } from './jev.mjs'
 import { readLearning } from './learning.mjs'
 import { readSave } from './saves.mjs'
 import { josa, residentInfo, residentName, residentProfiles, VILLAGE_DIR } from './village.mjs'
@@ -100,6 +101,25 @@ function preview(file) {
   }
 }
 
+/** Jev에게 분야를 물을 때 쓰는 설명 */
+const JEV_DOMAINS = {
+  coding: 'Programming, scripts, fixing code.',
+  research: 'Finding information and summarizing it with sources.',
+  writing: 'Writing or editing text such as posts, emails, notices.',
+  planning: 'Plans, schedules, priorities, budgets, organizing tasks.',
+  empathy: 'Emotional support, replies to people, conversation.',
+  trust: 'Safety checks, scams, verifying claims, privacy.',
+  art: 'Drawing images, illustration, visual design, video.',
+}
+
+/** 분야와 "조심할 일"은 Jev에게 한 번 더 묻는다 (켜져 있을 때). 제목·할 일 정리는 그대로 이 컴퓨터 두뇌가 한다 */
+async function withJev(info, name, body) {
+  const j = await judgeRequest(name, body || info.task, JEV_DOMAINS).catch(() => null)
+  if (!j) return info
+  const domain = j.domain && DOMAINS[j.domain] && (j.confidence ?? 0) >= 0.5 ? j.domain : info.domain
+  return { ...info, domain, ...(j.risk != null ? { risk: Math.round(j.risk * 100) / 100 } : {}), ...(domain !== info.domain ? { source: 'jev' } : {}) }
+}
+
 async function understand(name, body) {
   const fallbackDomain = guessDomain(`${name} ${body}`)
   const base = {
@@ -119,10 +139,10 @@ async function understand(name, body) {
 JSON만 출력: {"domain":"...","title":"...","task":"..."}`,
     { maxTokens: 260, timeoutMs: 30_000 },
   ).catch(() => null)
-  if (!out || !DOMAINS[out.domain]) return base
+  if (!out || !DOMAINS[out.domain]) return withJev(base, name, body)
   const title = clean(out.title, 32)
   const task = clean(out.task, 1200)
-  return { domain: out.domain, title: title || base.title, task: task || base.task, source: 'local' }
+  return withJev({ domain: out.domain, title: title || base.title, task: task || base.task, source: 'local' }, name, body)
 }
 
 // ── 누가 맡을지: 그 분야에서 실제로 점수가 가장 높은 주민 ──

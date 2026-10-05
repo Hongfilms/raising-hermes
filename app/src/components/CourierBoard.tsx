@@ -272,6 +272,7 @@ export function CourierBoard({ game, running, onClose }: { game: GameState; runn
                     </p>
                     <small className="review-kind">
                       {DOMAIN_ICON[r.domain]} {DOMAIN_LABEL[r.domain]} · {r.profileName ? `${r.profileName} — ${r.why}` : r.why}
+                      {(r.risk ?? 0) >= 0.5 && <b className="risk-tag" title="결제·보내기·삭제·로그인처럼 조심할 일로 보여요. 알아서 시작하지 않고 승인을 기다려요"> ⚠️ 조심할 일</b>}
                     </small>
                     <div className="review-actions">
                       <button className="btn small" disabled={!!busy || running || !r.profile} onClick={() => approve(r)} title={running ? '다른 일이 진행 중이에요' : ''}>

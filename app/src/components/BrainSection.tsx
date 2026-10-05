@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { DOMAIN_LABEL } from '../game/growth'
 import type { Domain } from '../game/types'
-import { bridge, type BrainInfo } from '../agent/bridge'
+import { bridge, type BrainInfo, type JevStatus } from '../agent/bridge'
 import { josa } from '../game/josa'
 import { Intro } from './ui'
 
@@ -52,6 +52,11 @@ export function BrainSection({ profile, name }: { profile: string; name: string 
     }
   }
 
+  // 🧭 Jev 길잡이 상태
+  const [jev, setJev] = useState<JevStatus>()
+  useEffect(() => {
+    bridge.jev().then(setJev).catch(() => undefined)
+  }, [])
   const or = info?.openrouter
   const w = or?.wallet
 
@@ -164,6 +169,27 @@ export function BrainSection({ profile, name }: { profile: string; name: string 
                 })}
               </div>
               <p className="hint">하루 예산의 40%보다 적게 남으면 일과표·전령처럼 자동으로 도는 일은 쉬어요. 직접 시키는 일은 그대로 돼요.</p>
+              {jev && (
+                <label className="jev-toggle" title="Jev는 글을 쓰지 않고 답만 고르는 결정 모델이에요. 켜면 대화 한마디와 받는곳의 일이 판단을 위해 OpenRouter(TypeSafe)로 나가요.">
+                  <input
+                    type="checkbox"
+                    checked={jev.enabled}
+                    onChange={(e) =>
+                      bridge
+                        .setJev(e.target.checked)
+                        .then(setJev)
+                        .catch(() => undefined)
+                    }
+                  />
+                  <span>
+                    🧭 Jev 길잡이 — 이 말이 가벼운 수다인지 진짜 일인지, 받는곳의 일이 조심할 일인지 판단해요
+                    <small>
+                      {jev.ready ? `오늘 ${jev.calls}번 물었고 $${jev.usd.toFixed(5)} 썼어요` : jev.enabled ? '열쇠가 있어야 켜져요' : '꺼져 있어요 — 규칙과 이 컴퓨터 두뇌가 판단해요'}
+                      {jev.misses ? ` · 답을 못 받은 것 ${jev.misses}번` : ''}
+                    </small>
+                  </span>
+                </label>
+              )}
             </>
           )}
         </>

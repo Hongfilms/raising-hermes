@@ -21,6 +21,7 @@ import { FINAL_PREFIX, finishDeliverable } from './finish.mjs'
 import { applySkill } from './skills.mjs'
 import { trustOf } from './trust.mjs'
 import { brainFit } from './brainfit.mjs'
+import { jevStatus, needsRealBrain, saveJev } from './jev.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { OR_BRAINS, saveSettings, wallet } from './openrouter.mjs'
@@ -210,7 +211,10 @@ const chatsRunning = new Map()
 async function chatOnce(profile, body) {
   // 💬 가벼운 수다는 이 컴퓨터의 두뇌가 답한다 (한도 0). 도구가 필요한 말과 "진짜로 물어보기"는 그대로 Hermes로.
   if (routingSettings().enabled && body.via !== 'hermes') {
-    const route = classify(body.message)
+    let route = classify(body.message)
+    // 🧭 Jev가 켜져 있으면 Jev에게 묻는다 (규칙은 낱말만 보지만 Jev는 뜻을 본다). 답이 없으면 규칙의 판단 그대로
+    const need = route.why === '빈 메시지' ? null : await needsRealBrain(body.message)
+    if (need != null) route = need >= 0.5 ? { where: 'hermes', why: `Jev: 진짜 일이 필요한 말 (${Math.round(need * 100)}%)` } : { where: 'local', why: `Jev: 가벼운 말 (${Math.round((1 - need) * 100)}%)` }
     if (route.where === 'local') {
       const text = await localReply(profile, body.message, Array.isArray(body.history) ? body.history : []).catch(() => null)
       if (text) {
@@ -996,7 +1000,7 @@ every(async () => {
     if (!settings.autoRun) return
     const info = courierInfo()
     // 🪪 "승인 없이 일 받기" 자격(시험 + 보호자의 👍 기록)이 있는 주민의 일만 알아서 시작한다. 없으면 승인을 기다린다
-    const next = info.requests.find((r) => r.status === 'pending' && r.profile && !restingToday(r.profile) && trustOf(r.profile).can.auto)
+    const next = info.requests.find((r) => r.status === 'pending' && r.profile && !restingToday(r.profile) && !(r.risk >= 0.5) && trustOf(r.profile).can.auto)
     if (!next) return
     // 마찬가지로, 체력을 확인하지 못하면 알아서 시작하지 않는다
     const s = await accountStamina(next.profile, { fresh: false }).catch(() => null)
@@ -1753,6 +1757,10 @@ const routes = {
       throw new HttpError(400, error.message)
     }
   },
+
+  /** 🧭 Jev 길잡이 — 켜짐 여부와 오늘 물어본 횟수·비용 */
+  'GET /api/jev': async () => jevStatus(),
+  'POST /api/jev': async ({ body }) => saveJev(body),
 
   /** 🧾 활동 기록과 지금 하는 일 · 🛑 비상 정지 상태 */
   'GET /api/activity': async ({ url }) => {
