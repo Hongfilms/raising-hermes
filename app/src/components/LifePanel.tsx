@@ -99,6 +99,24 @@ export function LifePanel({ game, onClose, onGiveWork }: { game: GameState; onCl
         ))}
       </div>
 
+      {info.trust && (
+        <section className="book-section">
+          <h3>🪪 자격과 신용</h3>
+          <p className="hint">나이만으로는 열리지 않아요. 시험 점수와 보호자의 👍 기록이 근거가 돼요. 주민이 스스로 바꿀 수 없어요.</p>
+          <ul className="license-list">
+            {info.trust.licenses.map((l) => (
+              <li key={l.id} className={l.ok ? 'on' : ''}>
+                <b>
+                  {l.ok ? '✅' : '🔒'} {l.name}
+                </b>
+                <span>조건: {l.need}</span>
+                <em>지금: {l.have}</em>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="book-section">
         <h3>
           📂 일터 ({info.workplaces.length}/{r.workplaces})

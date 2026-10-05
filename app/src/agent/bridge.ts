@@ -544,6 +544,14 @@ export interface LifeInfo {
   alias: string | null
   aliasOnPath: boolean
   log: { at: number; type: string; path?: string; mode?: string; name?: string }[]
+  /** 🪪 자격과 신용 — 무엇이 열렸고 그 근거가 무엇인지 (시험 점수 · 보호자의 👍/👎) */
+  trust?: {
+    stage: number
+    exams: Record<string, number>
+    works: { good: number; bad: number; total: number; recentBad: boolean }
+    can: { read: boolean; write: boolean; alias: boolean; auto: boolean }
+    licenses: { id: string; name: string; ok: boolean; need: string; have: string }[]
+  }
 }
 
 /** 🌐 OpenRouter 지갑 — 열쇠 값은 절대 오지 않는다 */

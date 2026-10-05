@@ -19,6 +19,7 @@ import { listActivity } from './activity.mjs'
 import { diff, snapshot } from './growth.mjs'
 import { FINAL_PREFIX, finishDeliverable } from './finish.mjs'
 import { applySkill } from './skills.mjs'
+import { trustOf } from './trust.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { OR_BRAINS, saveSettings, wallet } from './openrouter.mjs'
@@ -141,13 +142,16 @@ function residentFrom(url, body) {
 
 const SHARED = { dir: SHARED_DIR, container: CONTAINER_VILLAGE }
 /** 일터·이름을 바꾸는 일 — 일이 도는 중에는 격리 공간 설정을 건드리지 않는다 */
+/** 일터 정보에 🪪 자격과 신용(근거 포함)을 붙인다 */
+const withTrust = (profile, info) => (info && Array.isArray(info.workplaces) ? { ...info, trust: trustOf(profile) } : info)
+
 async function lifeChange(profile, change, news) {
   if (runningJob()) throw new HttpError(409, '수업이나 의뢰가 끝난 뒤에 바꿔 주세요')
   try {
     const info = await change(profile)
     const text = news?.(info, profile)
     if (text) addNews([{ icon: '🎓', profile, text }])
-    return info
+    return withTrust(profile, info)
   } catch (error) {
     throw new HttpError(400, error.message)
   }
@@ -981,7 +985,8 @@ every(async () => {
 
     if (!settings.autoRun) return
     const info = courierInfo()
-    const next = info.requests.find((r) => r.status === 'pending' && r.profile && !restingToday(r.profile))
+    // 🪪 "승인 없이 일 받기" 자격(시험 + 보호자의 👍 기록)이 있는 주민의 일만 알아서 시작한다. 없으면 승인을 기다린다
+    const next = info.requests.find((r) => r.status === 'pending' && r.profile && !restingToday(r.profile) && trustOf(r.profile).can.auto)
     if (!next) return
     // 마찬가지로, 체력을 확인하지 못하면 알아서 시작하지 않는다
     const s = await accountStamina(next.profile, { fresh: false }).catch(() => null)
@@ -1778,10 +1783,10 @@ const routes = {
   'POST /api/contest/start': async ({ body }) => startContest(body),
 
   /** 🎓 독립 — 다 큰 주민에게 이 컴퓨터의 진짜 폴더(일터)와 터미널 이름을 준다. 바꾸는 건 이 컴퓨터에서만 */
-  'GET /api/life': async ({ url }) => lifeInfo(residentFrom(url, {})),
+  'GET /api/life': async ({ url }) => withTrust(residentFrom(url, {}), lifeInfo(residentFrom(url, {}))),
   'POST /api/life/choose': async ({ url, body }) => chooseFolder(residentName(residentFrom(url, body))),
-  'POST /api/life/workplace': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => addWorkplace(p, SHARED, { path: body?.path, mode: body?.mode }), (i, p) => `${josa(residentName(p), '이', '가')} 새 일터를 얻었어요: "${i.workplaces.at(-1)?.name}"`),
-  'POST /api/life/workplace/create': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => createWorkplace(p, SHARED, { name: body?.name, owner: residentName(p) }), (i, p) => `${josa(residentName(p), '이', '가')} 새 일터를 얻었어요: "${i.workplaces.at(-1)?.name}"`),
+  'POST /api/life/workplace': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => addWorkplace(p, SHARED, { path: body?.path, mode: body?.mode, canWrite: trustOf(p).can.write }), (i, p) => `${josa(residentName(p), '이', '가')} 새 일터를 얻었어요: "${i.workplaces.at(-1)?.name}"`),
+  'POST /api/life/workplace/create': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => createWorkplace(p, SHARED, { name: body?.name, owner: residentName(p), canWrite: trustOf(p).can.write }), (i, p) => `${josa(residentName(p), '이', '가')} 새 일터를 얻었어요: "${i.workplaces.at(-1)?.name}"`),
   'POST /api/life/workplace/note': async ({ url, body }) => {
     try {
       return setWorkplaceNote(residentFrom(url, body), String(body?.id ?? ''), body?.note)
@@ -1804,7 +1809,7 @@ const routes = {
     }
   },
   'POST /api/life/workplace/remove': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => removeWorkplace(p, SHARED, String(body?.id ?? ''))),
-  'POST /api/life/workplace/mode': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => setWorkplaceMode(p, SHARED, String(body?.id ?? ''), body?.mode)),
+  'POST /api/life/workplace/mode': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => setWorkplaceMode(p, SHARED, String(body?.id ?? ''), body?.mode, { canWrite: trustOf(p).can.write })),
   'POST /api/life/alias': async ({ url, body }) => lifeChange(residentFrom(url, body), (p) => setAlias(p, body?.name ? String(body.name) : null), (i, p) => (i.alias ? `${josa(residentName(p), '은', '는')} 이제 터미널에서 "${i.alias}"${particle(i.alias, '이라고', '라고')} 부르면 와요.` : null)),
 
   /** 🌐 OpenRouter 지갑 — 열쇠 상태(값은 주지 않는다) · 오늘 쓴 돈 · 하루 예산 */

@@ -106,7 +106,8 @@ export function lifeInfo(profile) {
   }
 }
 
-export async function addWorkplace(profile, shared, { path, mode }) {
+/** canWrite = 쓰기 자격(🪪 신뢰·안전 시험)이 있는가 — 브릿지가 trust.mjs에서 확인해 넘긴다 */
+export async function addWorkplace(profile, shared, { path, mode, canWrite = true }) {
   const rules = rulesFor(stageOf(profile))
   const life = readLife(profile)
   if (!rules.workplaces) throw new Error('아직 어려서 일터를 가질 수 없어요. 사춘기가 되면 열려요')
@@ -115,6 +116,7 @@ export async function addWorkplace(profile, shared, { path, mode }) {
   if (life.workplaces.some((w) => inside(real, w.path) || inside(w.path, real))) throw new Error('이미 열어 준 폴더와 겹쳐요')
   const want = mode === 'rw' ? 'rw' : 'ro'
   if (want === 'rw' && !rules.write) throw new Error('쓰기는 청년이 되어야 맡길 수 있어요. 지금은 읽기만 돼요')
+  if (want === 'rw' && !canWrite) throw new Error('쓰기를 열려면 자격이 필요해요 — 칠판에서 「신뢰·안전」 실력 시험을 보고 70점을 넘으면 열려요')
   const used = new Set(life.workplaces.map((w) => w.id))
   let n = 1
   while (used.has(`w${n}`)) n++
@@ -134,11 +136,12 @@ export async function removeWorkplace(profile, shared, id) {
   return lifeInfo(profile)
 }
 
-export async function setWorkplaceMode(profile, shared, id, mode) {
+export async function setWorkplaceMode(profile, shared, id, mode, { canWrite = true } = {}) {
   const life = readLife(profile)
   const want = mode === 'rw' ? 'rw' : 'ro'
   if (!life.workplaces.some((w) => w.id === id)) throw new Error('그런 일터가 없어요')
   if (want === 'rw' && !rulesFor(stageOf(profile)).write) throw new Error('쓰기는 청년이 되어야 맡길 수 있어요')
+  if (want === 'rw' && !canWrite) throw new Error('쓰기를 열려면 자격이 필요해요 — 칠판에서 「신뢰·안전」 실력 시험을 보고 70점을 넘으면 열려요')
   const next = { ...life, workplaces: life.workplaces.map((w) => (w.id === id ? { ...w, mode: want } : w)) }
   await apply(profile, shared, next)
   writeLife(profile, next, { type: 'mode', path: next.workplaces.find((w) => w.id === id).path, mode: want })
@@ -149,7 +152,7 @@ export async function setWorkplaceMode(profile, shared, id, mode) {
 export const WORK_BASE = process.env.OMH_WORK_BASE ?? join(HOME, 'Documents', 'OhMyHermes')
 
 /** 📁 폴더를 새로 만들어 바로 일터로 연다 (화면·폰에서는 폴더를 못 만드니 브릿지가 대신) */
-export async function createWorkplace(profile, shared, { name, owner }) {
+export async function createWorkplace(profile, shared, { name, owner, canWrite = true }) {
   const clean = String(name ?? '').trim().replace(/\s+/g, ' ')
   if (!clean || clean.length > 40 || /^[.]|[\/:,"\n]/.test(clean)) throw new Error('폴더 이름은 40자 안쪽으로, / : , " 없이 적어 주세요')
   const dir = join(WORK_BASE, String(owner || profile).replace(/[\/:,"\n]/g, ''), clean)
@@ -160,8 +163,8 @@ export async function createWorkplace(profile, shared, { name, owner }) {
   if (!rules.workplaces) throw new Error('아직 어려서 일터를 가질 수 없어요. 사춘기가 되면 열려요')
   if (life.workplaces.length >= rules.workplaces) throw new Error(`지금은 일터를 ${rules.workplaces}곳까지 가질 수 있어요`)
   mkdirSync(dir, { recursive: true })
-  // 주민을 위해 새로 만든 빈 폴더라, 쓸 수 있는 나이면 쓰게 연다
-  return addWorkplace(profile, shared, { path: dir, mode: rules.write ? 'rw' : 'ro' })
+  // 주민을 위해 새로 만든 빈 폴더라, 쓰기 자격이 있으면 쓰게 연다 (없으면 읽기만 — 자격을 얻은 뒤 보호자가 바꿔 준다)
+  return addWorkplace(profile, shared, { path: dir, mode: rules.write && canWrite ? 'rw' : 'ro', canWrite })
 }
 
 /** 📝 이 일터에서 지킬 것 — 일을 맡길 때마다 주민에게 함께 전한다 */
