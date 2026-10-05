@@ -159,8 +159,8 @@ export function LifePanel({ game, onClose, onGiveWork }: { game: GameState; onCl
                     }}
                   >
                     <option value="ro">읽기만</option>
-                    <option value="rw" disabled={!r.write}>
-                      읽고 쓰기{r.write ? '' : ' (청년부터)'}
+                    <option value="rw" disabled={!(info.trust ? info.trust.can.write : r.write)}>
+                      읽고 쓰기{(info.trust ? info.trust.can.write : r.write) ? '' : r.write ? ' (신뢰·안전 시험 70점부터)' : ' (청년부터)'}
                     </option>
                   </select>
                   <button
