@@ -119,12 +119,13 @@ export const spanOf = (item: RoomItem, flip: boolean): [number, number] => (flip
  * 아래 끝(앞 모서리)은 바닥에 닿는 폭의 절반만큼 앞으로 내린다. 그래야 가구가 바닥에 서고 벽에 등을 붙인다.
  *   x = 가로 가운데, y = 그림 아래 끝, w = 그림 폭, depth = 그리는 순서 (칸들의 가운데 높이)
  */
-export function drawPos(f: Floor, item: RoomItem, i: number, j: number, flip: boolean) {
+export function drawPos(f: Floor, item: RoomItem, i: number, j: number, flip: boolean, turned = false) {
   const [n, m] = spanOf(item, flip)
   let ci = i + n / 2
   let cj = j + m / 2
   // 등을 붙이는 벽: 뒤집지 않은 그림은 왼쪽 벽(i 방향으로 붙임), 뒤집으면 오른쪽 벽 — alt 그림은 반대
-  if (item.back) {
+  // 뒤돌려 놓은 가구는 등이 방 쪽을 보므로 벽에 붙이지 않는다
+  if (item.back && !turned) {
     if (flip !== !!item.alt) cj -= item.back
     else ci -= item.back
   }

@@ -33,7 +33,8 @@ interface Props {
   editing?: boolean
   /** 가구를 칸 (i, j)로 옮긴다 */
   onMove?: (id: string, i: number, j: number) => void
-  onFlip?: (id: string) => void
+  /** 돌려 놓기 — hasBack이면 네 방향(뒷모습 그림이 있는 가구), 아니면 좌우 두 방향 */
+  onFlip?: (id: string, hasBack: boolean) => void
   onStore?: (id: string) => void
   onPlace?: (id: string) => void
   onResetLayout?: () => void
@@ -64,6 +65,11 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
   const floor = floorOf(game.wallpaper)
   // 🎨 방 테마에 맞춰 그린 가구가 있으면 그것을, 없으면 나무 가구를 쓴다 (iso/<테마>/<가구>)
   const pic = (item: RoomItem) => art(item.art.replace('iso/', `iso/${wp.id}/`)) ?? art(item.art)
+  // 🔄 뒷모습 그림 — 지금 보이는 가구와 같은 벌(테마 가구면 테마의 뒷모습, 나무 가구면 나무의 뒷모습)일 때만 쓴다
+  const backPic = (item: RoomItem) => {
+    const back = item.art.replace(/\.png$/, '-back.png')
+    return art(item.art.replace('iso/', `iso/${wp.id}/`)) ? art(back.replace('iso/', `iso/${wp.id}/`)) : art(back)
+  }
   const [menu, setMenu] = useState<string | null>(null)
   // ✏️ 꾸미기 중 고른 가구 — 그 가구에만 돌리기·보관 단추를 띄운다
   const [picked, setPicked] = useState<string | null>(null)
@@ -221,14 +227,14 @@ export function Room({ game, stage, mood, bounce, artwork, onArtwork, onGoOutsid
     const style = { left: `${p.x}%`, bottom: `${100 - p.y}%`, width: `${p.w}%` }
     const interactive = item.actions.length > 0
     const badge = badges[item.id]
-    const img = <img src={pic(item)} alt="" draggable={false} className={item.id === 'brain' ? 'brain-img' : undefined} style={p.flip ? { transform: 'scaleX(-1)' } : undefined} />
+    const img = <img src={(p.turned && backPic(item)) || pic(item)} alt="" draggable={false} className={item.id === 'brain' ? 'brain-img' : undefined} style={p.flip ? { transform: 'scaleX(-1)' } : undefined} />
     if (editing) {
       // 꾸미기 중에는 transform을 쓰지 않는다 — 가구마다 쌓임 맥락이 생기면 뒤 가구의 단추·이름표가 앞 가구에 묻힌다
       return (
         <div key={item.id} className={`furn ${item.flat ? 'flat' : ''} edit ${drag?.id === item.id ? 'dragging' : ''} ${picked === item.id ? 'picked' : ''}`} style={{ ...style, left: `${p.x - p.w / 2}%` }} onPointerDown={(e) => startDrag(e, item)}>
           {img}
           {picked === item.id && <span className="furn-label show">{item.name}</span>}
-          {picked === item.id && <><button className="furn-flip" onPointerDown={(e) => e.stopPropagation()} onClick={() => onFlip?.(item.id)} aria-label={`${item.name} 좌우로 돌리기`} title="방향 돌리기">
+          {picked === item.id && <><button className="furn-flip" onPointerDown={(e) => e.stopPropagation()} onClick={() => onFlip?.(item.id, !!backPic(item))} aria-label={`${item.name} 돌리기`} title={backPic(item) ? '돌리기 (네 방향)' : '돌리기 (두 방향)'}>
             ⇄
           </button>
           <button

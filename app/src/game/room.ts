@@ -16,18 +16,19 @@ export function itemCell(g: GameState, id: string) {
   const item = roomItem(id)
   const moved = g.isoLayout?.[id]
   const flip = moved?.flip ?? item?.flip ?? false
+  const turned = moved?.turned ?? false
   const [n, m] = item ? spanOf(item, flip) : [1, 1]
   const first = floorOf(g.wallpaper).cells?.[id] ?? item?.cell ?? [5, 5]
   const fit = (v: number, s: number) => Math.min(GRID - s, Math.max(0, Math.round(v)))
-  return { i: fit(moved?.i ?? first[0], n), j: fit(moved?.j ?? first[1], m), flip, n, m }
+  return { i: fit(moved?.i ?? first[0], n), j: fit(moved?.j ?? first[1], m), flip, turned, n, m }
 }
 
 /** 가구 그림을 그릴 자리 (방 그림 기준 %) */
 export function itemPos(g: GameState, id: string, at?: { i: number; j: number }) {
   const item = roomItem(id)
   const c = itemCell(g, id)
-  if (!item) return { x: 50, y: 80, w: 8, depth: 80, flip: false }
-  return { ...drawPos(floorOf(g.wallpaper), item, at?.i ?? c.i, at?.j ?? c.j, c.flip), flip: c.flip }
+  if (!item) return { x: 50, y: 80, w: 8, depth: 80, flip: false, turned: false }
+  return { ...drawPos(floorOf(g.wallpaper), item, at?.i ?? c.i, at?.j ?? c.j, c.flip, c.turned), flip: c.flip, turned: c.turned }
 }
 
 /** 지금 가구들이 차지한 칸 (깔개처럼 납작한 것은 빼고, 옮기는 가구도 뺀다) + 방 그림에 막힌 칸 */
@@ -101,14 +102,22 @@ export function placeItem(g: GameState, id: string): GameState {
 /** 끌어다 놓으면 그 칸에 딱 맞춰 놓인다 (다른 가구가 있으면 옆 빈 칸으로) */
 export function moveItem(g: GameState, id: string, i: number, j: number): GameState {
   const c = freeCell(g, id, { i, j })
-  return { ...g, isoLayout: { ...(g.isoLayout ?? {}), [id]: { flip: itemCell(g, id).flip, i: c.i, j: c.j } } }
+  const cur = itemCell(g, id)
+  return { ...g, isoLayout: { ...(g.isoLayout ?? {}), [id]: { flip: cur.flip, turned: cur.turned, i: c.i, j: c.j } } }
 }
 
-/** ↔ 가구를 좌우로 돌려 놓는다 — 차지하는 칸의 가로세로가 바뀌므로, 겹치면 옆 빈 칸으로 옮긴다 */
-export function flipItem(g: GameState, id: string): GameState {
+/**
+ * 🔄 가구를 돌려 놓는다 — 차지하는 칸의 가로세로가 바뀌므로, 겹치면 옆 빈 칸으로 옮긴다.
+ * 뒷모습 그림이 있는 가구(hasBack)는 네 방향으로 돈다: 앞(오른쪽 아래) → 앞(왼쪽 아래) → 뒤(왼쪽 위) → 뒤(오른쪽 위).
+ * 뒷모습 그림이 없으면 지금처럼 좌우 두 방향만.
+ */
+export function flipItem(g: GameState, id: string, hasBack = false): GameState {
   const cur = itemCell(g, id)
-  const c = freeCell(g, id, { i: cur.i, j: cur.j }, !cur.flip)
-  return { ...g, isoLayout: { ...(g.isoLayout ?? {}), [id]: { flip: !cur.flip, i: c.i, j: c.j } } }
+  // (flip, turned): (F,F) → (T,F) → (F,T) → (T,T) → 처음으로
+  const flip = !cur.flip
+  const turned = hasBack ? (cur.flip ? !cur.turned : cur.turned) : false
+  const c = freeCell(g, id, { i: cur.i, j: cur.j }, flip)
+  return { ...g, isoLayout: { ...(g.isoLayout ?? {}), [id]: { flip, turned, i: c.i, j: c.j } } }
 }
 
 /** 처음 자리로 */

@@ -682,7 +682,7 @@ export default function App() {
               badges={{ shelf: reviewPending, mailbox: courierPending }}
               editing={editing}
               onMove={(id, i, j) => update((g) => moveItem(g, id, i, j))}
-              onFlip={(id) => update((g) => flipItem(g, id))}
+              onFlip={(id, hasBack) => update((g) => flipItem(g, id, hasBack))}
               onStore={(id) => update((g) => storeItem(g, id))}
               onPlace={(id) => update((g) => placeItem(g, id))}
               onResetLayout={() => update((g) => resetLayout(g))}

@@ -325,7 +325,7 @@ export interface GameState {
   /** 꾸미기에서 옮긴 자리 (방 그림 기준 %) */
   roomLayout?: Record<string, { x: number; y: number }>
   /** 🧊 아이소메트릭 방에서 옮긴 칸(i, j)과 좌우 뒤집기 (예전 방의 roomLayout, 예전의 x·y는 쓰지 않는다) */
-  isoLayout?: Record<string, { i?: number; j?: number; flip?: boolean; x?: number; y?: number }>
+  isoLayout?: Record<string, { i?: number; j?: number; flip?: boolean; /** 🔄 돌려서 뒷모습이 보이게 놓았다 (뒷모습 그림이 있는 가구만) */ turned?: boolean; x?: number; y?: number }>
   /** 배치 규칙의 판 번호 — 규칙이 바뀌면 그 전에 옮긴 자리는 한 번 처음 자리로 (2: 가구가 차지하는 칸 수를 다시 잼) */
   isoGrid?: number
   /** 💼 지금 직업의 분야 — 한 번 정해지면 다른 분야가 충분히 앞서기 전에는 바뀌지 않는다 (growth.ts CAREER_SWITCH) */
