@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { DOMAIN_LABEL } from '../game/growth'
+import type { Domain } from '../game/types'
 import { bridge, type BrainInfo } from '../agent/bridge'
 import { josa } from '../game/josa'
 import { Intro } from './ui'
@@ -62,6 +64,37 @@ export function BrainSection({ profile, name }: { profile: string; name: string 
         <Intro more="배운 스킬과 기억은 두뇌를 바꿔도 그대로예요. 어떤 두뇌가 잘 맞는지는 📊 실력 시험으로 견줘 볼 수 있어요.">
           수업·대화를 누구의 머리로 할지 골라요.
         </Intro>
+      )}
+
+      {info?.fit && (
+        <div className="brain-fit">
+          <h4 className="brain-group">🔍 두뇌 맞춰 보기</h4>
+          {info.fit.pick ? (
+            <p className="ok-line">
+              {info.fit.pick.already ? `지금 두뇌(${info.fit.pick.label})가 가장 잘 맞아요.` : `${name}에게는 ${info.fit.pick.label} 두뇌가 더 잘 맞아 보여요.`} {info.fit.pick.why}
+            </p>
+          ) : (
+            <p className="hint">{info.fit.need}</p>
+          )}
+          {!!info.fit.rows.length && (
+            <ul className="fit-rows">
+              {info.fit.rows.map((r) => (
+                <li key={r.model} className={r.current ? 'on' : ''}>
+                  <b>
+                    {r.label}
+                    {r.current ? ' (지금)' : ''}
+                  </b>
+                  <span>
+                    {Object.entries(r.domains)
+                      .map(([d, s]) => `${DOMAIN_LABEL[d as Domain] ?? d} ${s}점`)
+                      .join(' · ')}
+                  </span>
+                  <em>{r.kind === 'chatgpt' ? `한도 ×${r.quotaX ?? '?'}` : r.usd != null ? `시험 한 번에 약 $${r.usd.toFixed(3)}` : 'OpenRouter'}</em>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       {info?.ok === false && (

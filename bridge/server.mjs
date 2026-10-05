@@ -20,6 +20,7 @@ import { diff, snapshot } from './growth.mjs'
 import { FINAL_PREFIX, finishDeliverable } from './finish.mjs'
 import { applySkill } from './skills.mjs'
 import { trustOf } from './trust.mjs'
+import { brainFit } from './brainfit.mjs'
 import { DOMAINS, LESSON_TOOLSETS, butlerReply, designCurriculum, lessonPrompt, lessonReasoning, lessonWorkdir, workPrompt } from './curriculum.mjs'
 import { reviewAction, reviewInbox, reviewSkillText } from './review.mjs'
 import { OR_BRAINS, saveSettings, wallet } from './openrouter.mjs'
@@ -196,6 +197,8 @@ async function brainInfo(profile) {
     provider: info.provider,
     // 두뇌 회사와 요청 주소가 어긋나 있으면 화면에 알린다 (그 두뇌는 실제로는 답하지 못한다)
     ok: info.brainUrlOk,
+    // 🧠 두뇌 맞춰 보기 — 같은 시험을 푼 기록으로 견준 추천 (기록이 모자라면 추천하지 않는다)
+    fit: brainFit(profile, info.model),
     options: codexLogin ? BRAINS.map((id) => ({ id, ...BRAIN_INFO[id] })) : [],
     openrouter: { brains: OR_BRAINS, wallet: await wallet() },
   }

@@ -491,6 +491,13 @@ export interface BrainInfo {
   provider: string | null
   /** 두뇌 회사와 요청 주소가 맞는가 — false면 그 두뇌는 실제로는 답하지 못한다 */
   ok?: boolean
+  /** 🧠 두뇌 맞춰 보기 — 같은 시험 문제를 푼 기록으로 견준 것 */
+  fit?: {
+    rows: { model: string; label: string; kind: 'chatgpt' | 'openrouter'; current: boolean; domains: Record<string, number>; exams: number; tokens: number | null; usd: number | null; quotaX: number | null }[]
+    shared: string[]
+    pick: { model: string; label: string; mean: number; why: string; already: boolean } | null
+    need: string | null
+  }
   /** ChatGPT 로그인으로 쓰는 두뇌 (구독 한도) */
   options: { id: string; label: string; cost: number; note: string }[]
   /** OpenRouter로 쓰는 두뇌 (쓴 만큼 크레딧) */

@@ -1131,3 +1131,11 @@ code { background: var(--parchment-2); padding: 0 0.3rem; border-radius: 6px; fo
 .license-list li > span { font-size: 0.85rem; }
 .license-list li > em { font-size: 0.85rem; font-style: normal; opacity: 0.75; }
 @media (max-width: 560px) { .license-list li { grid-template-columns: 1fr; } .license-list li > b { grid-row: auto; } }
+
+/* 🔍 두뇌 맞춰 보기 */
+.brain-fit { margin: 0.6rem 0 0.9rem; padding: 0.6rem 0.8rem; border: 1px dashed var(--gold); border-radius: 12px; background: #fffaf0; }
+.fit-rows { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.3rem; }
+.fit-rows li { display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; align-items: baseline; padding: 0.35rem 0.6rem; border-radius: 8px; background: #fff; border: 1px solid #ecd9a3; }
+.fit-rows li.on { border-color: var(--gold); }
+.fit-rows li > span { flex: 1 1 10rem; font-size: 0.88rem; }
+.fit-rows li > em { font-style: normal; font-size: 0.82rem; opacity: 0.7; }
