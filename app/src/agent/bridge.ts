@@ -769,6 +769,8 @@ export const bridge = {
   createBackup: (profile: string) => call<BackupEntry>('backups', { body: { profile } }),
   restoreBackup: (file: string) => call<{ profile: string; name: string }>('backups/restore', { body: { file } }),
   revealBackups: () => call<{ ok: boolean }>('backups/reveal', { body: {} }),
+  /** 📥 다른 컴퓨터에서 가져온 꾸러미를 골라 넣는다 (파일 고르는 창이 이 맥에 뜬다) */
+  importBackup: () => call<{ imported: string | null; backups: BackupEntry[] }>('backups/import', { body: {} }),
   gallery: (profile: string) => call<{ items: GalleryItem[] }>(`gallery?${q(profile)}`),
   featureArtwork: (profile: string, id: string, featured: boolean, title = '') => call<{ ok: boolean }>('gallery/feature', { body: { profile, id, featured, title } }),
   revealArtwork: (profile: string, id: string) => call<{ ok: boolean }>('gallery/reveal', { body: { profile, id } }),

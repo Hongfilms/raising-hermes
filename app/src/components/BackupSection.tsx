@@ -81,6 +81,21 @@ export function BackupSection({ game, beforeBackup, onRestored }: Props) {
         <button className="btn small ghost" onClick={() => bridge.revealBackups().catch((e) => setError(message(e)))}>
           📂 백업 폴더 열기
         </button>
+        <button
+          className="btn small ghost"
+          title="다른 컴퓨터에서 만든 꾸러미(.tar.gz)를 골라 넣어요. 넣은 뒤 아래 목록에서 되살려요"
+          onClick={() =>
+            bridge
+              .importBackup()
+              .then((r) => {
+                setList(r.backups)
+                if (r.imported) setDone(`"${r.imported}" 꾸러미를 넣었어요. 아래 목록에서 되살릴 수 있어요. 되살린 뒤 두뇌 로그인과 일터는 이 컴퓨터에서 다시 열어 주세요.`)
+              })
+              .catch((e) => setError(message(e)))
+          }
+        >
+          📥 다른 컴퓨터의 꾸러미 넣기
+        </button>
       </div>
       {done && <p className="hint">{done}</p>}
       {error && <p className="error">{error}</p>}

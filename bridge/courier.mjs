@@ -402,7 +402,7 @@ const stamp = (at) => {
 const safeName = (text) => clean(text, 40).replace(/[/\\:*?"<>|]/g, '_') || '일'
 
 /** 맥 알림 (없는 환경이면 조용히 넘어간다) */
-function notify(title, text) {
+export function notify(title, text) {
   if (process.platform !== 'darwin') return
   const esc = (s) => String(s).replace(/["\\]/g, '')
   try {

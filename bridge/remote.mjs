@@ -22,7 +22,7 @@ const FILE = join(VILLAGE_DIR, 'remote.json')
 const COOKIE = 'omh_session'
 const SESSION_DAYS = 30
 // 🎓 일터·터미널 이름처럼 이 컴퓨터의 문을 여는 일은 폰에서 바꿀 수 없다 (보기만)
-const REMOTE_DENY = [/^\w+ \/api\/remote(\/|$)/, /^POST \/api\/setup$/, /\/reveal$/, /\/lessons\/open$/, /^POST \/api\/life(\/|$)/]
+const REMOTE_DENY = [/^\w+ \/api\/remote(\/|$)/, /^POST \/api\/setup$/, /\/reveal$/, /\/lessons\/open$/, /\/backups\/import$/, /^POST \/api\/life(\/|$)/]
 const SECURITY = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }
 const TYPES = {
   '.html': 'text/html; charset=utf-8',

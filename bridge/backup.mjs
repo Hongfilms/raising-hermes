@@ -6,8 +6,8 @@
  *   → 모델 이름·제공자·그림 도구 여부만 기록해 두고, 되살릴 때 다시 설정한다. 로그인은 보호자가 다시 한다.
  * 되살리기는 언제나 "새 주민"으로 한다 (지금 있는 주민을 덮어쓰지 않는다).
  */
-import { spawn } from 'node:child_process'
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFile, spawn } from 'node:child_process'
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { profileDir, run } from './hermes.mjs'
@@ -16,7 +16,7 @@ import { VILLAGE_DIR, createResident, isResident, residentInfo, saveMeta, setIma
 
 export const BACKUP_DIR = join(VILLAGE_DIR, 'backups')
 const FORMAT = 1
-const INCLUDE = ['SOUL.md', 'memories', 'skills', 'workspace', 'plans', 'omh', 'cache/images']
+const INCLUDE = ['SOUL.md', 'memories', 'skills', 'workspace', 'plans', 'omh', 'cache/images', 'cache/generated/images']
 const NEVER = new Set(['auth.json', 'auth.lock', '.env', 'config.yaml'])
 const FILE_RE = /^(ohmyhermes|omh\d{2,3})-\d{8}-\d{6}\.tar\.gz$/
 const SETTING_RE = /^[\w.:/-]{1,80}$/
@@ -119,6 +119,31 @@ export async function createBackup(profile, { gallery = {} } = {}) {
   } finally {
     rmSync(stage, { recursive: true, force: true })
   }
+}
+
+/**
+ * 📥 다른 컴퓨터에서 가져온 꾸러미 넣기 — 파일 고르는 창을 띄워 백업 폴더로 복사한다 (원본은 그대로).
+ * 꾸러미에는 로그인·열쇠·일터가 들어 있지 않다. 되살린 뒤 새 컴퓨터의 보호자가 두뇌 로그인과 일터를 다시 열어 준다.
+ */
+export async function importBackup() {
+  const picked = await new Promise((resolve) =>
+    execFile('osascript', ['-e', 'POSIX path of (choose file with prompt "가져올 주민 꾸러미(.tar.gz)를 골라 주세요")'], { timeout: 180_000 }, (error, stdout) => resolve(error ? '' : String(stdout).trim())),
+  )
+  if (!picked) return { imported: null }
+  const name = basename(picked)
+  if (!FILE_RE.test(name)) throw new Error('오 나의 헤르메스가 만든 꾸러미가 아니에요 (이름이 "주민-날짜-시각.tar.gz" 모양이어야 해요)')
+  if (statSync(picked).size > 2_000_000_000) throw new Error('꾸러미가 너무 커요')
+  // 안에 꾸러미 설명서가 있는지 먼저 본다
+  const meta = await exec('tar', ['-xzOf', picked, 'omh-backup.json'])
+  try {
+    JSON.parse(meta.stdout)
+  } catch {
+    throw new Error('꾸러미를 읽지 못했어요 (설명서가 없어요)')
+  }
+  mkdirSync(BACKUP_DIR, { recursive: true })
+  const dest = join(BACKUP_DIR, name)
+  if (!existsSync(dest)) copyFileSync(picked, dest)
+  return { imported: name }
 }
 
 export async function listBackups() {

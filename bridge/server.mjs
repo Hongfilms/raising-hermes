@@ -36,12 +36,12 @@ import { draw, grantKey, mediaGuide, mediaStatus, render, revokeKey, sheet, spea
 import { hobbyBusy, hobbyFile, hobbySettings, hobbyWorks, makeHobby, nextHobbyist, saveHobbySettings } from './hobby.mjs'
 import { ACTIVITIES, GIVE_UP_HOUR, doneToday, logToday, nextLesson, readSchedule, restingToday, scheduleInfo, todayDay, updateSchedule as updateWeek } from './schedule.mjs'
 import { addToBasket, hangOnWall, lineToQuest, placeItem, removeFromBasket, removeItem, studioInfo, unhang } from './studio.mjs'
-import { AUTO_MIN_STAMINA, addDuty, courierInfo, parseSummon, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR } from './courier.mjs'
+import { AUTO_MIN_STAMINA, addDuty, courierInfo, parseSummon, courierSettings, declineRequest, deliver, dropNote, dueDuty, ensureCourier, markRunning, scanInbox, takeDuty, takeRequest, updateDuty, INBOX_DIR, OUTBOX_DIR, notify } from './courier.mjs'
 import { LEARNING_ESTIMATE, learningInfo, nextLearner, readLearning, runLearningCycle, shareSkill, updateLearning } from './learning.mjs'
 import { remoteInfo, remoteRevoke, remoteRotatePin, setRemoteEnabled, startRemoteIfEnabled } from './remote.mjs'
 import { IMAGE_EXT, PASS_SCORE, gradeLesson, listFiles, planRetest, trainFromFeedback } from './grading.mjs'
 import { readSave, writeSave } from './saves.mjs'
-import { BACKUP_DIR, createBackup, listBackups, restoreBackup } from './backup.mjs'
+import { BACKUP_DIR, createBackup, listBackups, restoreBackup, importBackup } from './backup.mjs'
 import { addNews, CONTAINER_VILLAGE, createResident, isResident, josa, news, particle, QUEST_ROLES, questDir, readQuestFile, RESEARCH_DEPTHS, residentInfo, residentName, repairBrains, residentProfiles, runQuest, saveMeta, setBrain, setImageTool, SHARED_DIR, VILLAGE_DIR } from './village.mjs'
 import {
   STEP_ESTIMATE,
@@ -488,6 +488,13 @@ async function runLesson(job) {
     if (job.result && quota) job.result.quota = quota
     spend('lesson', job.result?.usage?.totalTokens, `${residentName(profile)} · ${isExam ? '📊 ' : isWork ? '📮 ' : ''}${lesson.title}`, quota ? { quota } : {})
     persistJob(job)
+    // 🔔 화면에서 시킨 일도 끝나면 맥 알림으로 알린다 (전령 일은 아래 배달이 알린다). 1분 넘게 걸린 일만 — 지켜보고 있었을 짧은 일은 조용히
+    if (!job.courierId && job.finishedAt - job.startedAt > 60_000) {
+      const who = residentName(profile)
+      const kind = isExam ? '시험' : isWork ? '맡긴 일' : '수업'
+      const ok = job.result?.success
+      notify(ok ? `${josa(who, '이', '가')} ${kind}${particle(kind, '을', '를')} 끝냈어요` : `${josa(who, '이', '가')} ${kind}${particle(kind, '을', '를')} 끝내지 못했어요`, `${lesson.title}${job.result?.final?.title ? ` · 완성본: ${job.result.final.title}` : ''}${!ok && job.result?.reason ? ` · ${String(job.result.reason).slice(0, 80)}` : ''}`)
+    }
     // 🕊️ 전령으로 들어온 일이면 결과함에 배달하고 맥 알림을 띄운다
     if (job.courierId) {
       try {
@@ -1048,6 +1055,16 @@ const routes = {
       return { profile: r.profile, name: r.name }
     } catch (error) {
       throw new HttpError(400, `되살리지 못했어요: ${error.message}`)
+    }
+  },
+
+  /** 📥 다른 컴퓨터에서 가져온 꾸러미 넣기 (이 컴퓨터 앞에서만 — 파일 고르는 창이 뜬다) */
+  'POST /api/backups/import': async () => {
+    try {
+      const r = await importBackup()
+      return { ...r, dir: BACKUP_DIR, backups: await listBackups() }
+    } catch (error) {
+      throw new HttpError(400, error.message)
     }
   },
 
