@@ -1,6 +1,6 @@
 /**
  * 로컬 브릿지(bridge/server.mjs) 클라이언트.
- * 개발 서버가 /api 를 127.0.0.1:8787 로 넘겨준다. 주민별 요청에는 Hermes 프로필 이름을 붙인다.
+ * 개발 서버가 /api 를 127.0.0.1:8790 으로 넘겨준다. 주민별 요청에는 Hermes 프로필 이름을 붙인다.
  */
 import type {
   BoardItem,
@@ -22,6 +22,9 @@ import type {
   VillageSchedule,
   VillageTime,
 } from '../game/types'
+
+/** 쪽지를 어디서 남겼는지 — 폰 창구는 빌드된 화면을 내보내고, 이 컴퓨터는 개발 서버로 본다 */
+const VIA = import.meta.env.DEV ? 'screen' : 'phone'
 
 export interface FileEntry {
   name: string
@@ -683,7 +686,7 @@ export const bridge = {
   courierScan: () => call<CourierInfo>('courier/scan', { body: {} }),
   summon: (text: string) =>
     call<{ started?: boolean; queued?: boolean; jobId?: string; name: string; request: CourierRequest }>('summon', {
-      body: { text, from: window.location.port === '8788' ? 'phone' : 'screen' },
+      body: { text, from: VIA },
     }),
   schedule: (profile: string) => call<ScheduleInfo>(`schedule?${q(profile)}`),
   saveSchedule: (profile: string, change: { enabled?: boolean; hour?: number; week?: Partial<Record<DayId, Activity>> }) =>
@@ -705,7 +708,7 @@ export const bridge = {
   refreshProposals: () => call<ProposalList>('proposals/refresh', { body: {} }),
   decideProposal: (id: string, action: 'approve' | 'decline') =>
     call<ProposalList & { started: { kind: string; jobId?: string; title?: string; skillName?: string } | null }>('proposals/decide', { body: { id, action } }),
-  courierDrop: (text: string) => call<CourierInfo>('courier/drop', { body: { text, from: window.location.port === '8788' ? 'phone' : 'screen' } }),
+  courierDrop: (text: string) => call<CourierInfo>('courier/drop', { body: { text, from: VIA } }),
   courierApprove: (id: string, profile?: string) => call<CourierInfo & { jobId: string }>('courier/approve', { body: { id, profile } }),
   courierDecline: (id: string) => call<CourierInfo>('courier/decline', { body: { id } }),
   courierSettings: (autoRun: boolean) => call<CourierInfo>('courier/settings', { body: { autoRun } }),

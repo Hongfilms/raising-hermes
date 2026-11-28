@@ -22,7 +22,7 @@
       "runtimeArgs": [
         "bridge/server.mjs"
       ],
-      "port": 8787
+      "port": 8790
     },
     {
       "name": "omh-test",

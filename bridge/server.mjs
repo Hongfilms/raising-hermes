@@ -2,7 +2,7 @@
 /**
  * 오마이헤르메스 브릿지 — 웹 게임과 이 컴퓨터의 Hermes Agent를 잇는 로컬 서버.
  *
- *   node bridge/server.mjs            (기본 127.0.0.1:8787)
+ *   node bridge/server.mjs            (기본 127.0.0.1:8790, OMH_BRIDGE_PORT로 바꿀 수 있다)
  *
  * 보안: 127.0.0.1에만 바인드하고, 브라우저 요청은 허용된 로컬 origin에서 온 것만 받는다.
  * (수업은 Hermes가 승인 없이 도구를 실행하는 원샷 모드라, 아무 웹사이트나 호출하면 안 된다)
@@ -67,9 +67,10 @@ import {
   writeDiaries,
 } from './villageTime.mjs'
 
-const PORT = Number(process.env.OMH_BRIDGE_PORT ?? 8787)
+const PORT = Number(process.env.OMH_BRIDGE_PORT ?? 8790)
+const APP_PORT = Number(process.env.OMH_APP_PORT ?? 5173)
 const ALLOWED_ORIGINS = new Set(
-  (process.env.OMH_ALLOWED_ORIGINS ?? 'http://localhost:5173,http://127.0.0.1:5173').split(','),
+  (process.env.OMH_ALLOWED_ORIGINS ?? `http://localhost:${APP_PORT},http://127.0.0.1:${APP_PORT}`).split(','),
 )
 const CHAT_SESSION_FILE = '.omh-chat-session'
 const SOUL_MARK = '<!-- oh-my-hermes:soul -->'

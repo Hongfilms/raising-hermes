@@ -212,7 +212,7 @@ export const revokeKey = (token) => keys.delete(String(token ?? ''))
 export function mediaGuide(token, containerDir) {
   const status = mediaStatus()
   if (!token || (!status.tts.ready && !status.image.ready)) return ''
-  const url = `http://host.docker.internal:${process.env.OMH_BRIDGE_PORT ?? 8787}/api/media`
+  const url = `http://host.docker.internal:${process.env.OMH_BRIDGE_PORT ?? 8790}/api/media`
   return `
 [이 컴퓨터의 무료 도구 — 사용 한도를 쓰지 않는다]
 그림은 이 순서로 고른다 (위 그림 안내보다 이 규칙이 먼저다):
