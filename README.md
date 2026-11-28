@@ -1,52 +1,128 @@
-# 오 나의 헤르메스 (Oh My Hermes)
+# Oh My Hermes · 오 나의 헤르메스
 
-**쓸수록 진짜로 자라는 AI 에이전트**에 프린세스메이커식 게이미피케이션을 입힌 프로토타입.
-에이전트는 사용자 컴퓨터에 설치된 [Hermes Agent](https://github.com/NousResearch/hermes-agent)이고, 게임은 그 에이전트가 실제로 쌓은 스킬·기억을 성장 단계·능력치·직업으로 보여 준다.
+**A raising game where you grow a real AI agent on your own computer — and it earns your trust step by step.**
 
-- 구조: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ← 현재 기준
-- 초기 기획서(세계관·아트·사업 모델): [docs/GDD.md](docs/GDD.md)
+<p align="center">
+  <img src="docs/screenshots/room.jpg" width="49%" alt="A resident's room — growth stage, abilities and job come from real agent records" />
+  <img src="docs/screenshots/village.jpg" width="49%" alt="The village where residents live, work and visit each other" />
+</p>
 
-## 준비물
+> ⚠️ **Experimental.** macOS only, Korean UI only, built by one person. It runs a real agent with real tools on your machine — read [SECURITY.md](SECURITY.md) first. Not for children.
 
-- Hermes Agent 설치 (`hermes --version`)
-- 도구 호출이 되는 모델 — 수업에서 실제로 스킬·기억을 만들려면 필요 (전용 프로필에만 설정)
+[한국어 설명은 아래에 있어요 ↓](#한국어)
 
-## 실행
+## What is this?
+
+Most people don't hand work to an AI agent because they can't tell **how far to trust it**. Oh My Hermes turns that question into a raising sim.
+
+You adopt a newborn resident. It is a real [Hermes Agent](https://github.com/NousResearch/hermes-agent) profile on your Mac, not a chatbot skin. You give it lessons, talk with it and review its work. As it grows up, it earns access to your computer:
+
+| Stage | What opens | What it's based on |
+|---|---|---|
+| Child | Lessons in an isolated Docker room only | — |
+| Adolescent | Read folders you open for it | Growth stage |
+| Young adult | Write to those folders · called by name from the terminal | Stage **+ Trust & Safety exam ≥ 70** |
+| Trusted | Takes delegated work without asking first | Write license **+ your 👍 record** (≥ 3, ≥ 80%, no recent 👎) |
+
+**Every number in the game comes from real records.** Skills are the `SKILL.md` files the agent wrote. Memories are its memory entries. Exam scores come from graded tasks, and costs are actual token usage. The activity log reads tool calls from Hermes' own `state.db`, not from the agent's self-report. Furniture, coins and room decoration are just for fun and don't affect the agent.
+
+The full loop:
+
+- 🏫 **Lessons** are real tasks. The agent writes files, then saves what it learned as skills and memories.
+- 📊 **Exams** measure skill per domain. Licenses unlock from scores, never from age alone.
+- 🏘️ **Village**: up to several residents with their own brains (models), schedules, hobbies and requests to each other.
+- 🎓 **Independence**: grown residents work in real folders you open for them, deliver notes through a courier inbox and answer to their own terminal name.
+- 🛑 **Emergency stop** and 🧾 **activity log**, from day one.
+
+It was inspired by classic raising sims. It is an original game and not affiliated with any of them.
+
+## Requirements
+
+- macOS (Apple Silicon recommended) · Node.js 22+
+- [Hermes Agent](https://github.com/NousResearch/hermes-agent) (tested with v0.23.4)
+- Docker Desktop. **Required**: lessons run tools without approval, so they run in a container
+- A tool-calling model for the resident, e.g. ChatGPT login through Hermes (`hermes -p ohmyhermes model`) or an OpenRouter key
+- Optional: Ollama (free local small talk), Z-Image via mflux (free local images)
+
+## Install & run
 
 ```bash
-node bridge/server.mjs
+scripts/install.sh --dry-run   # show what would be installed
+scripts/install.sh             # install only what's missing, asking each step
+./start.sh                     # bridge + game screen, opens the browser
 ```
+
+Then open the game, choose **새로 키우기** (new game) and connect Hermes. It creates its own profiles (`ohmyhermes`, `omhbutler`) and never touches your default Hermes profile.
+
+| Port | What | Change with |
+|---|---|---|
+| 8790 | Local bridge (127.0.0.1 only) | `OMH_BRIDGE_PORT` |
+| 5173 | Game screen | `OMH_APP_PORT` (saves are per address) |
+| 8788 | Phone access (off by default, PIN) | `OMH_REMOTE_PORT` |
 
 ```bash
-npm --prefix app install
-npm --prefix app run dev
+npm test                       # smoke tests with a fake Hermes (no model, no Docker)
 ```
 
-http://localhost:5173 → 새로 키우기 → 헤르메스 연결(전용 프로필 자동 생성) → 집사 상담 → 수업.
+## How it's built
 
-## 전용 프로필
+```
+[Browser game (React)] ──/api──▶ [Local bridge (Node, 127.0.0.1)] ──hermes -p <profile>──▶ [Hermes Agent on your Mac]
+                                                                                              └─ tools run in Docker
+```
 
-오마이헤르메스는 기본 헤르메스 프로필을 건드리지 않는다.
+- `app/`: game screen (React + Vite)
+- `bridge/`: local server that talks to Hermes, keeps village time and enforces licenses
+- `docs/ARCHITECTURE.md`: detailed design log (Korean)
+- `docs/GROWN-AGENT.md`: what a grown resident can do and how it was verified
 
-| 프로필 | 역할 |
-|---|---|
-| `ohmyhermes` | 자라나는 에이전트 (스킬·기억·세션 분리) |
-| `omhbutler` | 커리큘럼을 짜는 집사 (기억 저장 안 함) |
+## Status
 
-에이전트의 두뇌(모델) 바꾸기 — 이 프로필에만 적용된다:
+The core loop works end to end with real residents. Known gaps:
+
+- Korean only
+- macOS only (osascript, Finder, Swift)
+- Depends on Hermes internals (CLI flags, `state.db`) that can change between versions
+
+Issues and ideas are welcome.
+
+## License & credits
+
+- Code: [MIT](LICENSE)
+- [Hermes Agent](https://github.com/NousResearch/hermes-agent) by Nous Research (MIT), installed separately
+- Village tiles and characters: [Kenney](https://kenney.nl) Tiny Town / Tiny Dungeon (CC0)
+- Fonts: Jua, Gowun Dodum via Google Fonts (OFL)
+- Other game art was generated by the author with image models (Z-Image, Qwen Image Edit, GPT image) and is included under the same MIT license
+
+---
+
+## 한국어
+
+**내 컴퓨터에서 진짜 AI 에이전트를 키우는 육성 게임. 키운 만큼 믿고 맡길 수 있게 된다.**
+
+에이전트에게 일을 못 맡기는 이유는 대개 "얼마나 믿어도 되는지 몰라서"입니다. 오 나의 헤르메스는 그 질문을 육성 게임으로 바꿉니다.
+
+- 주민은 게임 캐릭터가 아니라 내 맥에 있는 **진짜 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 프로필**입니다.
+- **수업은 진짜 과제**입니다. 결과 파일을 만들고, 배운 것을 스킬과 기억으로 저장합니다.
+- 게임 속 숫자는 모두 **실제 기록**에서 나옵니다. 스킬 파일, 기억, 채점된 시험, 실제 토큰 사용량이 근거입니다.
+- 자라면서 권한이 열립니다.
+  - 사춘기: 열어 준 폴더 읽기
+  - 청년 + 신뢰·안전 시험 70점: 쓰기와 터미널 이름
+  - 보호자 👍 기록이 쌓이면: 묻지 않고 일하기
+- 🛑 비상 정지와 🧾 활동 기록이 처음부터 있습니다.
+- 고전 육성 게임에서 영감을 받은 독자 작품이며, 그 게임들과는 관계가 없습니다.
+
+### 실행
 
 ```bash
-hermes -p ohmyhermes model
+scripts/install.sh   # 없는 것만 하나씩 물어보고 깔기 (--dry-run은 보여 주기만)
+./start.sh           # 브릿지 + 게임 화면 (다시 켜기: ./start.sh --restart)
 ```
 
-에이전트가 실제로 배운 것 확인:
+게임에서 **새로 키우기 → 헤르메스 연결**을 누르면 전용 프로필이 생깁니다. 기본 Hermes 프로필은 건드리지 않습니다. 주민의 두뇌는 `hermes -p ohmyhermes model`로 로그인합니다.
 
-```bash
-hermes -p ohmyhermes journey
-```
+### 꼭 읽어 주세요
 
-## 게임 아트
-
-`scripts/gen-assets.mjs codex` — ChatGPT 로그인된 Codex CLI로 생성 (API 키 불필요).
-생성 후 `swift scripts/cutout.swift <png…>` → `uv run --with pillow python scripts/clean-alpha.py` → `uv run --with pillow python scripts/optimize-assets.py`.
-원본은 `art-src/`, 게임에는 WebP만 들어간다.
+- Docker Desktop이 켜져 있어야 합니다. 수업은 승인 없이 도구를 실행하므로 격리된 방에서만 돕니다.
+- 어른이 자기 컴퓨터에서 쓰는 **실험작**입니다. 아이용이 아닙니다.
+- 자세한 안전 안내: [SECURITY.md](SECURITY.md) · 설계 기록: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)

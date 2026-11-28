@@ -40,6 +40,18 @@
         "--strictPort"
       ],
       "port": 5199
+    },
+    {
+      "name": "omh-test-bridge",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "OMH_NO_TIMERS=1",
+        "OMH_BRIDGE_PORT=8797",
+        "OMH_APP_PORT=5199",
+        "node",
+        "bridge/server.mjs"
+      ],
+      "port": 8797
     }
   ]
 }
