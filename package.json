@@ -1,0 +1,12 @@
+{
+  "name": "oh-my-hermes",
+  "private": true,
+  "license": "MIT",
+  "description": "A raising game where you grow a real local AI agent (Hermes Agent) and earn its trust step by step.",
+  "scripts": {
+    "start": "./start.sh",
+    "test": "node --test tests/*.test.mjs",
+    "build": "npm --prefix app run build"
+  },
+  "engines": { "node": ">=22" }
+}

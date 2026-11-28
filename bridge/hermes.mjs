@@ -191,6 +191,35 @@ export function isDockerSandbox(profile) {
 /** 수업 폴더의 컨테이너 안 경로 (docker_volumes: lessons → /lessons) */
 export const CONTAINER_LESSONS = '/lessons'
 
+/** 격리 방 이미지 (scripts/install.sh·setup.sh와 같은 것) */
+export const SANDBOX_IMAGE = 'nikolaik/python-nodejs:python3.11-nodejs20'
+
+/** 파일·터미널·코드 실행처럼 컴퓨터에 손대는 도구 꾸러미 — 격리 없이는 주민에게 주지 않는다 */
+const HOST_TOOLSETS = new Set(['file', 'terminal', 'code_execution'])
+
+/** 이 실행이 격리 없이 컴퓨터에 손댈 수 있는지 (도구 꾸러미를 안 고르면 Hermes는 전부 켠다) */
+const touchesHost = (toolsets) => !toolsets?.length || toolsets.some((t) => HOST_TOOLSETS.has(t))
+
+/**
+ * 주민 프로필을 Docker 격리 실행으로 맞춘다. 수업은 승인 없이 도구를 실행하므로, 컴퓨터에서 보이는 곳은 수업 폴더뿐이어야 한다.
+ * 이미 격리돼 있으면 아무것도 바꾸지 않는다 (일터 폴더 목록은 life.mjs가 관리).
+ */
+export async function ensureSandbox(profile) {
+  if (isDockerSandbox(profile)) return false
+  mkdirSync(lessonsDir(profile), { recursive: true })
+  for (const [key, value] of [
+    ['terminal.backend', 'docker'],
+    ['terminal.docker_image', SANDBOX_IMAGE],
+    ['terminal.docker_volumes', JSON.stringify([`${lessonsDir(profile)}:${CONTAINER_LESSONS}`])],
+    ['terminal.docker_mount_cwd_to_workspace', 'false'],
+    ['terminal.cwd', CONTAINER_LESSONS],
+  ]) {
+    const res = await run(['-p', profile, 'config', 'set', key, value], { timeoutMs: 60_000 })
+    if (res.code !== 0) throw new Error(`${profile} 격리 설정 실패 (${key}): ${res.stderr || res.stdout}`)
+  }
+  return true
+}
+
 /**
  * 원샷 턴: 최종 답변 텍스트와 사용량 리포트를 돌려준다.
  * toolCwd — 에이전트 도구(파일·터미널)가 일할 폴더. Docker 격리면 컨테이너 안 경로를 준다.
@@ -214,6 +243,9 @@ export async function oneshot(profile, prompt, { cwd, toolCwd, resume, toolsets,
   args.push('--in', workdir)
   if (resume) args.push('--no-restore-cwd')
   const docker = isDockerSandbox(profile)
+  // 🧱 격리 없는 주민에게는 컴퓨터에 손대는 도구를 주지 않는다 (집사는 todo·vision만 쓴다)
+  if (!docker && profile !== BUTLER_PROFILE && touchesHost(toolsets) && process.env.OMH_ALLOW_UNSANDBOXED !== '1')
+    return { text: '', failed: true, error: '🧱 이 주민은 아직 격리된 방(Docker)에서 돌지 않아요. 설정에서 헤르메스 연결을 다시 하거나 scripts/setup.sh로 점검해 주세요.', transient: false, usage: null }
   // 이 실행에만 적용할 설정 (예: 심층 조사의 호출 한도). 끝나면 restore 값으로 되돌린다.
   const sets = [...overrides]
   // Docker 격리는 TERMINAL_CWD 환경변수를 무시하고 설정의 terminal.cwd만 따른다.
@@ -306,6 +338,8 @@ export async function setupProfiles() {
     }
     log.push(`${profile}: 생성됨`)
   }
+  // 첫 주민은 격리된 방에서 돈다 (마을의 다른 주민은 이 설정을 복제해 태어난다)
+  if (await ensureSandbox(AGENT_PROFILE)) log.push(`${AGENT_PROFILE}: 격리된 방(Docker) 설정`)
   return log
 }
 
