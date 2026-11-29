@@ -1,4 +1,4 @@
-# Oh My Hermes · 오 나의 헤르메스
+# Raising Hermes · 오 나의 헤르메스
 
 **A raising game where you grow a real AI agent on your own computer — and it earns your trust step by step.**
 
@@ -8,6 +8,8 @@
 </p>
 
 > ⚠️ **Experimental.** macOS only, Korean UI only, built by one person. It runs a real agent with real tools on your machine — read [SECURITY.md](SECURITY.md) first. Not for children.
+
+The Korean title, 오 나의 헤르메스, means "Oh my Hermes". This project is unrelated to other repositories named oh-my-hermes.
 
 [한국어 설명은 아래에 있어요 ↓](#한국어)
 

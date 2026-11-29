@@ -1,5 +1,5 @@
 {
-  "name": "oh-my-hermes",
+  "name": "raising-hermes",
   "private": true,
   "license": "MIT",
   "description": "A raising game where you grow a real local AI agent (Hermes Agent) and earn its trust step by step.",
