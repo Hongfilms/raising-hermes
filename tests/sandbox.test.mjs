@@ -20,6 +20,17 @@ test('격리 안 된 주민은 파일·터미널 도구로 실행하지 않는�
   }
 })
 
+test('집사도 격리 없이는 컴퓨터에 손대는 도구를 받지 못한다', async () => {
+  mkdirSync(join(env.OMH_HERMES_ROOT, 'profiles', 'omhbutler', 'workspace'), { recursive: true })
+  for (const toolsets of [['terminal'], undefined]) {
+    const res = await hermes.oneshot('omhbutler', '안녕', { toolsets })
+    assert.equal(res.failed, true)
+    assert.match(res.error, /격리/)
+  }
+  const ok = await hermes.oneshot('omhbutler', '안녕', { toolsets: ['todo'] })
+  assert.equal(ok.failed, false, ok.error)
+})
+
 test('격리 안 돼도 컴퓨터에 손대지 않는 도구는 돈다', async () => {
   const res = await hermes.oneshot('ohmyhermes', '안녕', { toolsets: ['todo'] })
   assert.equal(res.failed, false, res.error)

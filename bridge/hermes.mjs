@@ -243,8 +243,8 @@ export async function oneshot(profile, prompt, { cwd, toolCwd, resume, toolsets,
   args.push('--in', workdir)
   if (resume) args.push('--no-restore-cwd')
   const docker = isDockerSandbox(profile)
-  // 🧱 격리 없는 주민에게는 컴퓨터에 손대는 도구를 주지 않는다 (집사는 todo·vision만 쓴다)
-  if (!docker && profile !== BUTLER_PROFILE && touchesHost(toolsets) && process.env.OMH_ALLOW_UNSANDBOXED !== '1')
+  // 🧱 격리 없는 프로필에게는 컴퓨터에 손대는 도구를 주지 않는다 — 집사도 예외 없음 (집사는 todo·vision만 쓰므로 걸리지 않는다)
+  if (!docker && touchesHost(toolsets) && process.env.OMH_ALLOW_UNSANDBOXED !== '1')
     return { text: '', failed: true, error: '🧱 이 주민은 아직 격리된 방(Docker)에서 돌지 않아요. 설정에서 헤르메스 연결을 다시 하거나 scripts/setup.sh로 점검해 주세요.', transient: false, usage: null }
   // 이 실행에만 적용할 설정 (예: 심층 조사의 호출 한도). 끝나면 restore 값으로 되돌린다.
   const sets = [...overrides]
