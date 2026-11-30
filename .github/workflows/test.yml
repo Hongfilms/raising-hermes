@@ -1,5 +1,8 @@
 name: test
 on: [push, pull_request]
+# 시험은 코드를 읽기만 한다 — 저장소에 쓰는 권한은 주지 않는다
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: macos-latest
