@@ -7,7 +7,7 @@ Oh My Hermes drives a **real AI agent on your own computer**. Read this before y
 
 | Capability | When it opens | Guard rails |
 |---|---|---|
-| Run tools (files, terminal) during lessons | Always (that is how it learns) | Runs inside a **Docker container**; the only host folder it sees is its own lesson folder |
+| Run tools (files, terminal) during lessons | Always (that is how it learns) | Runs inside a **Docker container**. It sees only folders inside its own profile: the lesson folder and Hermes' own sandbox home (read-write), plus its skills and caches (read-only). No home folder, no login files, no `.env` |
 | Read a folder you open for it ("workplace") | Adolescent stage, opened by you | Real-path checks: inside home / external disks only; never `~`, a whole disk, `~/.hermes`, `~/.ssh`, `~/Library`, or a parent of those |
 | Write to a workplace | Young-adult stage **and** Trust & Safety exam ≥ 70 | You switch each folder to read-write yourself; mounted per folder |
 | Run delegated work without asking | Write license **and** 3+ 👍, ≥ 80% 👍, no recent 👎 | Risky-looking requests (payments, sending, deleting, logins) are never auto-run |
